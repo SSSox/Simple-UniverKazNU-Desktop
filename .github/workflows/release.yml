@@ -17,8 +17,10 @@ jobs:
     # Leaves room to approve both signing requests.
     timeout-minutes: 350
     permissions:
-      contents: write
+      contents: read
       actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         shell: pwsh
@@ -34,10 +36,12 @@ jobs:
           node-version: 26
 
       - name: Read the version
+        id: version
         run: |
           $version = ([xml](Get-Content -LiteralPath src\Univer.Desktop\Univer.Desktop.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match project version $version." }
           "VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Run the tests
         run: |
@@ -136,8 +140,8 @@ jobs:
       - name: Build the browser extension
         run: .\scripts\build-extension.ps1 -OutputRoot artifacts\ci\extension
 
-      - name: Keep the files of a manual run
-        if: github.ref_type != 'tag'
+      # The publish job downloads this artifact; a manual run keeps it for a week.
+      - name: Keep the release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
@@ -149,11 +153,25 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The only job with a write token; the build above never holds one.
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: release
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: artifacts/ci
       - name: Publish the release
-        if: github.ref_type == 'tag'
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+          VERSION: ${{ needs.release.outputs.version }}
         run: |
           $files = @(Get-ChildItem -LiteralPath artifacts\ci -File | Where-Object Extension -in '.zip', '.exe', '.sha256', '.json' | ForEach-Object FullName)
           $notes = "Which file to download: [README]($env:REPOSITORY_URL#readme). [Code signing policy]($env:REPOSITORY_URL/blob/main/README.en.md#code-signing-policy)."
