@@ -52,9 +52,17 @@
         } finally { clearTimeout(timeout); abort.abort(); }
     }
     // A failed read (timeout, network) is forgotten so the next render tries again instead of reusing the rejection.
+    // A read is shared only in the same language: after a language switch the rebuilt panel asks the site again (it
+    // answers in the page's language). Original and back reuses it; a released panel drops its answer by generation.
     function once(key, url) {
-        if (!loads.has(key)) { var load = read(url); loads.set(key, load); load.catch(function () { if (loads.get(key) === load) loads.delete(key); }); }
-        return loads.get(key);
+        var load = loads.get(key);
+        if (!load || load.language !== language) {
+            var promise = read(url);
+            load = {promise:promise, language:language};
+            loads.set(key, load);
+            promise.catch(function () { if (loads.get(key) === load) loads.delete(key); });
+        }
+        return load.promise;
     }
     // The last visit's panels. They belong to the account that signed in here (the mark the sign-in form leaves) and to one
     // language; without the mark nothing is read or written, and another account's or a damaged record is removed. Only
@@ -149,7 +157,10 @@
             var slot = line[column]; if (!slot || slot.start !== i + 1 || !clean(slot.cell)) return;
             var from = clean(grid[slot.start]?.[0]?.cell).match(/\d{1,2}:\d{2}/g) || [], to = clean(grid[Math.min(slot.end, grid.length - 1)]?.[0]?.cell).match(/\d{1,2}:\d{2}/g) || [];
             if (!from.length || !to.length) return;
-            var groups = Array.from(slot.cell.querySelectorAll('.groups>div')); if (!groups.length) groups = [slot.cell];
+            var all = Array.from(slot.cell.querySelectorAll('.groups>div'));
+            // A group the site keeps hidden is not the student's class: only the shown groups carry one.
+            var groups = all.filter(function (group) { return !group.hidden && !/display\s*:\s*none/i.test(group.getAttribute('style') || ''); });
+            if (!all.length) groups = [slot.cell];
             groups.forEach(function (group) {
                 var parts = Array.from(group.querySelectorAll('p')); if (!parts.length) parts = [group];
                 var texts = parts.map(function (p) { return p.classList.contains('params') ? Array.from(p.childNodes).map(clean).filter(Boolean).join(' / ') : clean(p); }).filter(Boolean);
@@ -187,9 +198,12 @@
             .filter(function (o) { return o.range && o.range[0] > range[range.length - 1]; }).sort(function (a, b) { return a.range[0] - b.range[0]; })[0];
         if (!next || !/^\/student\/myschedule\//.test(next.option.value)) return null;
         var following = await once('schedule:' + next.option.value, next.option.value);
+        // Column 1 is the Monday of that week, which may start midweek; columns the site does not date are not that week.
+        var start = next.range[0], first = start.getTime(), last = next.range[next.range.length - 1].getTime();
+        var monday = new Date(start.getFullYear(), start.getMonth(), start.getDate() - (start.getDay() + 6) % 7);
         for (var c = 1; c < columns(following); c++) {
-            var lessons = lessonsOn(following, c);
-            if (lessons && lessons.length) return {date:new Date(next.range[0].getFullYear(), next.range[0].getMonth(), next.range[0].getDate() + c - 1), lessons:lessons};
+            var date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + c - 1), lessons = lessonsOn(following, c);
+            if (date.getTime() >= first && date.getTime() <= last && lessons && lessons.length) return {date:date, lessons:lessons};
         }
         return null;
     }
@@ -287,15 +301,17 @@
     }
     // A panel with one list: drawn at once from the last visit, then read from the site and redrawn only if it differs.
     function listed(box, name, url, valid, parse, render) {
-        var epoch = generation, old = saved(name, valid), shown = '';
+        var epoch = generation, lang = language, old = saved(name, valid), shown = '';
         if (old) {
             try { render(box.body, old.list); shown = JSON.stringify(old.list); }
             catch (_) { shown = ''; box.body.replaceChildren(pending()); }
         }
         once(name, url).then(function (doc) {
+            // The record keeps the language this panel was asked in, and a released page keeps nothing.
+            if (epoch !== generation) return;
             var list = parse(doc);
-            keep(name, {list:list}, valid);
-            if (epoch === generation && JSON.stringify(list) !== shown) settled(box.body, function () { render(box.body, list); });
+            keep(name, {list:list}, valid, lang);
+            if (JSON.stringify(list) !== shown) settled(box.body, function () { render(box.body, list); });
         }, function () { if (epoch !== generation) return; if (shown) stale(box.body, old.at); else fail(box.body); });
     }
     function renderToday(body, lessons, upcoming) {
@@ -424,7 +440,7 @@
         grid.append(today.box, grades.box);
         if (anchor.classList.contains('univer-app-gpa')) anchor.after(grid); else anchor.before(grid);
         var weekWork = work(grid);
-        var epoch = generation, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
+        var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
         function show(lessons, upcoming, now, instant) {
             var at = now.getHours() * 60 + now.getMinutes();
             var key = now.toDateString() + JSON.stringify([lessons, upcoming, (lessons || []).map(function (l) { return at < l.start ? 'next' : at < l.end ? 'now' : 'done'; })]);
@@ -444,7 +460,7 @@
             var following = upcoming && upcoming.date.getTime() >= end ? {date:upcoming.date.getTime(), lessons:upcoming.lessons} : null, mark = start + '|' + !!following;
             if (doc === keptDoc && mark === keptMark) return;
             if (!following) { var old = saved('schedule', isWeek); if (old && old.start === start) following = old.following || null; }
-            keptDoc = doc; keptMark = mark; keep('schedule', {start:start, end:end, days:shown.days, following:following}, isWeek);
+            keptDoc = doc; keptMark = mark; keep('schedule', {start:start, end:end, days:shown.days, following:following}, isWeek, lang);
         }
         // This week's classes from the last visit, until the site's page arrives.
         var week = saved('schedule', isWeek), first = new Date();
@@ -474,8 +490,9 @@
                     }
                     var lessons = lessonsToday(scheduleDoc, now), upcoming = null;
                     if (over(lessons, now.getHours() * 60 + now.getMinutes())) { try { upcoming = await nextClasses(scheduleDoc, now); } catch (_) { upcoming = null; } }
+                    if (epoch !== generation) return;
                     keepWeek(scheduleDoc, now, upcoming);
-                    if (epoch === generation) { show(lessons, upcoming, now, false); live = true; }
+                    show(lessons, upcoming, now, false); live = true;
                 } finally { updating = false; }
             }
             await update();

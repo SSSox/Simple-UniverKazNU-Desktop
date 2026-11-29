@@ -232,3 +232,17 @@ test('render batches course insertion and offsetHeight reads when opening and wh
  assert.deepEqual(bigCounts,[1,1,1,1,1,1,1,1,1,1,1,4],'each oversized course gets a page until page 12 holds the rest');
  pBig.close();
 });
+
+// The app answers a print request of its own while the sheet still says «preparing» (the print it asked for the PDF):
+// that answer ends the wait, so «preparing» must go; a print that failed still says what went wrong.
+test('an ok print answer clears «preparing» and a failed one still reports it',()=>{
+ const p=page(),api=p.w.__univerReportV1;
+ p.d.querySelector('.univer-app-attendance-report').click();
+ const root=sheet(p),st=root.querySelector('.status');
+ const pdf=()=>Array.from(root.querySelectorAll('.actions button')).find(b=>/PDF/.test(b.textContent));
+ trustedClick(p.w,pdf());assert.equal(st.textContent,'Готовим файл…');
+ api.done({action:'print',ok:true,name:''});assert.equal(st.hidden,true,'the print finished, so «preparing» goes');
+ trustedClick(p.w,pdf());assert.equal(st.textContent,'Готовим файл…');
+ api.done({action:'print',ok:false,name:''});assert.equal(st.hidden,false);assert.match(st.textContent,/Не удалось сохранить/);
+ p.close();
+});

@@ -426,7 +426,11 @@
             idle();
             // The app was still making an earlier file: the buttons are free again and «preparing» goes, nothing else to tell.
             if (answer && answer.busy) { if (preparing) say(''); return; }
-            if (!answer || answer.action === 'print') { if (answer && !answer.ok) say(words().failed, true); return; }
+            if (!answer || answer.action === 'print') {
+                if (answer && !answer.ok) say(words().failed, true);
+                else if (answer && preparing) say('');
+                return;
+            }
             var w = words(), number = String(answer.page || ''), count = Number(answer.count) || 1;
             if (!answer.ok) say(answer.action === 'copy' ? w.copyFailed : w.failed, true);
             else if (answer.action === 'copy') say(answer.page ? w.copiedPage.replace('{0}', number) : w.copied, false);

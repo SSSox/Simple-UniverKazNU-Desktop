@@ -28,7 +28,7 @@
     // The mark is taken from the press (capture phase, before the site's own handler encrypts the form); a submit only marks
     // when no press did just before, since by then the site's script may have changed the field the login was typed in.
     var markedAt = 0;
-    if (window === window.top && /^\/user\/login\/?$/i.test(location.pathname)) ['click', 'keydown', 'submit'].forEach(function (type) {
+    if (window === window.top && /^\/user\/login(?:moodle)?\/?$/i.test(location.pathname)) ['click', 'keydown', 'submit'].forEach(function (type) {
         document.addEventListener(type, function (event) {
             if (type === 'submit' && Date.now() - markedAt < 2000) return;
             var form = event.target && event.target.closest ? event.target.closest('form#login_frm') : null;

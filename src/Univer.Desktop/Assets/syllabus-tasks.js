@@ -284,7 +284,7 @@
        the site's storage inside the app profile and go with it on logout. */
     // The account that signed in last (univer-automation.js notes it at the login form). Another account's programme,
     // course list and weeks are dropped; course plans are the same for everyone and stay.
-    var storeCache = null, storeOwner = null;
+    var storeCache = null, storeOwner = null, weekMemory = null, weekMemoryOwner = null;
     function mayKeep() { return window.__univerSyllabusKeep !== false; }
     function account() { try { return mayKeep() ? localStorage.getItem('univer.app.account.v1') || '' : ''; } catch (_) { return ''; } }
     function stored(key) {
@@ -293,14 +293,27 @@
             if (storeCache && storeOwner === who) return storeCache;
             storeCache = null; storeOwner = null;
             try {
+                // Course plans are shared by everyone and are read without an account mark; the programme, course list and
+                // pattern are the student's own, so without the mark (or on another account) they are left out: they would be
+                // one student's on the next sign-in. The document still keeps its own copy in memory, so one document does not
+                // fetch the same syllabi twice.
                 var cached = (mayKeep() && JSON.parse(localStorage.getItem(STORE) || 'null')) || {};
-                if ((cached.owner || '') !== who) { delete cached.program; delete cached.list; delete cached.pattern; cached.owner = who; }
+                if (!cached || typeof cached !== 'object' || Array.isArray(cached)) cached = {};
+                if (!who || (cached.owner || '') !== who) { delete cached.program; delete cached.list; delete cached.pattern; }
+                cached.owner = who;
                 storeCache = cached; storeOwner = who;
                 return cached;
             } catch (_) { return {}; }
         }
+        // Weeks never reach the disk without a mark; the document keeps one copy of them instead of reading the site again.
+        var mark = key === WEEKS ? account() : '';
+        if (key === WEEKS && (!mayKeep() || !mark)) {
+            if (!weekMemory || weekMemoryOwner !== mark) { weekMemory = { owner: mark, terms: {} }; weekMemoryOwner = mark; }
+            return weekMemory;
+        }
         try {
-            return ((key === PREFS || mayKeep()) && JSON.parse(localStorage.getItem(key) || 'null')) || {};
+            if (key !== PREFS && !mayKeep()) return {};
+            return JSON.parse(localStorage.getItem(key) || 'null') || {};
         } catch (_) { return {}; }
     }
     // Strict lower bound on JSON.stringify(node).length, used to evict excess plans before serializing.
@@ -331,7 +344,11 @@
         try {
             var who = key === STORE ? account() : '';
             if (key === STORE) value.owner = who;
-            if (key !== PREFS && !mayKeep()) return;
+            // Nothing personal is written without an account mark: the file would be one student's on another student's sign-in.
+            // The shared course plans are not personal and are written with or without it.
+            var shared = key === STORE && mayKeep() && !who;
+            var save = key === PREFS || shared || (mayKeep() && (key !== STORE || who) && (key !== WEEKS || account()));
+            if (!save && key !== STORE) return;
             var order = null;
             if (value && value.courses) {
                 var courses = value.courses, courseKeys = Object.keys(courses), entrySizes = {}, total = 2, topCount = 0;
@@ -378,7 +395,18 @@
                     serialized = JSON.stringify(value);
                 }
             }
-            if (key !== WEEKS || serialized.length <= LIMITS.store) localStorage.setItem(key, serialized);
+            if (save && (key !== WEEKS || serialized.length <= LIMITS.store)) {
+                if (shared) {
+                    // Without the mark only the shared plans are written: the record's own fields stay as the student's
+                    // sign-in left them, so a later sign-in still finds them.
+                    var disk = null;
+                    try { disk = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { disk = null; }
+                    var merged = disk && typeof disk === 'object' && !Array.isArray(disk) ? disk : {};
+                    merged.courses = value.courses;
+                    var text = JSON.stringify(merged);
+                    if ((value.courses !== undefined || (disk && 'courses' in disk)) && text.length <= LIMITS.store) localStorage.setItem(key, text);
+                } else localStorage.setItem(key, serialized);
+            }
             if (key === STORE) { storeCache = value; storeOwner = who; }
         } catch (_) {
             if (key === STORE) { storeCache = null; storeOwner = null; }

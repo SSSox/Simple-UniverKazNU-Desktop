@@ -265,6 +265,37 @@ test('a day off shows the next classes from the following week, and long lists o
   p.w.__univerDesktop.apply(false, false, 'ru'); p.close();
 });
 
+test('a following week that starts midweek dates its classes from that Monday and skips days the site does not date', async () => {
+  // The site's following week runs Wednesday to Tuesday: the class of the 25th sits in the Ср column, and a class the
+  // site leaves in the Пн column is a day before that week, so it is not the 25th.
+  const table = days => '<table class="schedule"><tr><th></th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Сб</th></tr>' +
+    '<tr><td class="time">09:00 09:50</td>' + days.map(subject => '<td>' + (subject ? '<p>' + subject + '</p>' : '') + '</td>').join('') + '</tr></table>';
+  const current = '<select id="weekSelect"><option selected value="/student/myschedule/1/2/16.11.2026/22.11.2026/">16.11.2026 - 22.11.2026</option>' +
+    '<option value="/student/myschedule/1/3/25.11.2026/01.12.2026/">25.11.2026 - 01.12.2026</option></select>' + table(['', '', '', '', '', '']);
+  const following = '<select id="weekSelect"><option value="/student/myschedule/1/2/16.11.2026/22.11.2026/">16.11.2026 - 22.11.2026</option>' +
+    '<option selected value="/student/myschedule/1/3/25.11.2026/01.12.2026/">25.11.2026 - 01.12.2026</option></select>' + table(['Химия', '', 'Физика', '', '', '']);
+  const pages = {'/student/myschedule/1/3/25.11.2026/01.12.2026/': following};
+  const p = page('', 'https://univer.kaznu.kz/student/bachelor/');
+  p.w.fetch = url => Promise.resolve({status: 200, url: 'https://univer.kaznu.kz' + url, text: () => Promise.resolve(pages[url])});
+  const parse = html => new p.w.DOMParser().parseFromString('<html><body>' + html + '</body></html>', 'text/html');
+  const next = await p.w.__univerOverviewV1.nextClasses(parse(current), new Date(2026, 10, 19, 20, 0));
+  assert.equal(next.lessons[0].subject, 'Физика', 'the 25th is the Sr column; the column before the week is not that day');
+  assert.deepEqual([next.date.getFullYear(), next.date.getMonth(), next.date.getDate()], [2026, 10, 25]);
+  p.w.__univerDesktop.apply(false, false, 'ru'); p.close();
+});
+
+test('a class cell whose groups the site keeps hidden is not the student\'s class', () => {
+  const p = page('', 'https://univer.kaznu.kz/student/bachelor/');
+  const parse = html => new p.w.DOMParser().parseFromString('<html><body>' + html + '</body></html>', 'text/html');
+  const hidden = '<div class="groups"><div hidden><p>Физика</p><p>Чужая группа</p></div><div><p>Политология</p><p>Учителева А. П.</p></div></div>';
+  const allHidden = '<div class="groups"><div style="display: none"><p>Химия</p><p>Языкова Я. Я.</p></div></div>';
+  const doc = parse('<table class="schedule"><tr><th></th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Сб</th></tr>' +
+    '<tr><td class="time">09:00 09:50</td><td>' + hidden + '</td><td>' + allHidden + '</td><td></td><td></td><td></td><td></td></tr></table>');
+  assert.deepEqual(Array.from(p.w.__univerOverviewV1.lessonsToday(doc, new Date(2026, 10, 9, 10)), l => l.subject), ['Политология'], 'only the shown group is read');
+  assert.deepEqual(Array.from(p.w.__univerOverviewV1.lessonsToday(doc, new Date(2026, 10, 10, 10))), [], 'a slot whose groups are all hidden has no class');
+  p.w.__univerDesktop.apply(false, false, 'ru'); p.close();
+});
+
 test('on Бакалавр the sign-in section under its own title gets the same hidden password and copy buttons', () => {
   const p = page('<table class="mt"><tr><td class="ct">Личные данные</td></tr><tr><td class="ct"><b>Здравствуйте</b></td></tr>' +
     '<tr><td class="ct">Логин и пароль для системы print.kaznu.kz и WiFi-сети КазНУ.</td></tr><tr><td class="ct" id="cred">Логин: fixture_user<br>Пароль: fixture-pass1</td></tr></table>',

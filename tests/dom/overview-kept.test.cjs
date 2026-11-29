@@ -260,3 +260,93 @@ test('overview panel reads stop at the 4 MB byte cap while streaming and cancel 
     assert.match(w.document.querySelector('.univer-app-overview-grades .univer-app-overview-body').textContent, /Не удалось загрузить/);
   } finally { w.close(); }
 });
+
+// A panel is answered after the page changed language and let its panels go: the ru answer belongs to the ru page and
+// must not be written as a kz record for the next visit.
+test('a panel asked in one language is not kept under another after the page switched and released it', async () => {
+  const p = visit({hold: true});
+  try {
+    p.w.__univerOverviewV1.apply('kz');
+    p.w.__univerOverviewV1.release();
+    await p.open();
+    assert.equal(p.stored(), null, 'the ru page\'s answer is not kept as a kz record');
+  } finally { p.close(); }
+});
+
+// The page changes language while the ru panels are still waiting for the site: the rebuilt kz panels ask in their own
+// language, and the ru answer that arrives afterwards is neither drawn in them nor kept as the kz record.
+test('a language switch makes the rebuilt panels ask again, and the late other-language answer is not kept under the new one', async () => {
+  const dom = new JSDOM('<body><div id="l4"><table class="mt"><tr><td>x</td></tr></table><a id="out" href="/user/logout">Выход</a></div></body>', {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
+  const w = dom.window, RealDate = w.Date, at = [2026, 10, 9, 8, 30], calls = [], seen = {};
+  w.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : at)); } static now() { return new RealDate(...at).getTime(); } };
+  w.localStorage.setItem(MARK, 'a1');
+  let open; const gate = new Promise(resolve => { open = resolve; });
+  w.fetch = async url => {
+    calls.push(String(url)); const n = seen[url] = (seen[url] || 0) + 1;
+    await gate;
+    return {status: 200, url: 'https://univer.kaznu.kz' + url,
+      text: async () => url === '/student/attendance/full/' ? grades(n === 1 ? 51 : 77) : SITE[url] || '<html><body></body></html>'};
+  };
+  w.eval(read('page-common.js')); w.eval(read('overview.js'));
+  const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    w.__univerOverviewV1.apply('ru');
+    await settle();
+    w.__univerOverviewV1.apply('kz');
+    await settle();
+    open(); await settle();
+    assert.equal(calls.filter(address => address === '/student/attendance/full/').length, 2, 'the rebuilt grades panel asked the site again');
+    assert.equal(calls.filter(address => address === '/student/myschedule/').length, 2, 'the rebuilt classes panel asked the site again');
+    const kept = JSON.parse(w.localStorage.getItem(KEY));
+    assert.equal(kept.language, 'kz');
+    const values = kept.grades.list.flatMap(course => course.scores.map(score => score.value));
+    assert.deepEqual(values, ['77', '60'], 'the kz page\'s own answer is kept, not the ru one');
+    const drawn = w.document.querySelector('.univer-app-overview-grades').textContent;
+    assert.match(drawn, /77/);
+    assert.ok(!drawn.includes('51'), 'the ru answer is not drawn in the kz panel');
+  } finally { w.close(); }
+});
+
+test('Original and back in the same language reads the site no second time', async () => {
+  const p = visit();
+  try {
+    await p.settle();
+    const read = p.calls.length;
+    p.w.__univerOverviewV1.release();
+    p.w.__univerOverviewV1.apply('ru');
+    await p.settle();
+    assert.equal(p.calls.length, read, 'the document\'s reads are reused');
+    assert.deepEqual(p.lessons(), ['Политология']);
+  } finally { p.close(); }
+});
+
+// The day is over, so the next classes come from the following week; while that read runs the page is released. What it
+// finally read is not kept for the next visit.
+test('a following-week read that finishes after the page was released keeps no week', async () => {
+  const week = subject => `<html><body><select id="weekSelect"><option selected value="/student/myschedule/2026/1/09.11.2026/15.11.2026/">09.11.2026 - 15.11.2026</option>
+<option value="/student/myschedule/2026/1/16.11.2026/22.11.2026/">16.11.2026 - 22.11.2026</option></select>
+<table class="schedule"><tr><th>Время</th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Сб</th></tr>
+<tr><td>09:00-10:00</td>${subject}<td></td><td></td><td></td><td></td><td></td></tr></table></body></html>`;
+  const dom = new JSDOM('<body><div id="l4"><table class="mt"><tr><td>x</td></tr></table><a id="out" href="/user/logout">Выход</a></div></body>', {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
+  const w = dom.window, RealDate = w.Date, at = [2026, 10, 9, 20, 0], calls = [];
+  w.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : at)); } static now() { return new RealDate(...at).getTime(); } };
+  w.localStorage.setItem(MARK, 'a1');
+  let first, second; const one = new Promise(resolve => { first = resolve; }), two = new Promise(resolve => { second = resolve; });
+  w.fetch = async url => {
+    calls.push(String(url));
+    if (url === '/student/myschedule/') { await one; return {status: 200, url: 'https://univer.kaznu.kz' + url, text: async () => week(cell('Политология', '305'))}; }
+    if (url === '/student/attendance/full/') { await one; return {status: 200, url: 'https://univer.kaznu.kz' + url, text: async () => grades(51)}; }
+    await two; return {status: 200, url: 'https://univer.kaznu.kz' + url, text: async () => week('')};
+  };
+  w.eval(read('page-common.js')); w.eval(read('overview.js'));
+  w.__univerOverviewV1.apply('ru');
+  const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    first(); await settle();
+    assert.ok(calls.includes('/student/myschedule/2026/1/16.11.2026/22.11.2026/'), 'the day is over, so the following week is read');
+    w.__univerOverviewV1.release();
+    second(); await settle();
+    const kept = w.localStorage.getItem(KEY);
+    assert.ok(!kept || JSON.parse(kept).schedule === undefined, 'the week of a released page is not kept');
+  } finally { w.close(); }
+});

@@ -218,7 +218,7 @@ test('long topics are cut and expand on demand, and extra entries of one class w
 });
 
 test('a task folds on its own button, the switch hides all of them, and both choices survive a reload', async () => {
-  const p = page(schedule(lessons), { routes: routes() });
+  const p = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
   apply(p); await until(done(p));
   let lecture = lessonOf(p, 'Политология', 'лекция'), opened = 0;
   p.d.querySelector('.univer-app-lesson-name').addEventListener('click', event => { opened++; event.preventDefault(); });
@@ -240,7 +240,7 @@ test('a task folds on its own button, the switch hides all of them, and both cho
   assert.equal(p.d.querySelector('.univer-app-syl-sro-body').hidden, false);
   click(p, p.d.querySelector('.univer-app-syl-panel .univer-app-syl-fold'));
   assert.equal(p.d.querySelector('.univer-app-syl-sro-body').hidden, true);
-  const local = { [STORE]: p.w.localStorage.getItem(STORE), [PREFS]: p.w.localStorage.getItem(PREFS) };
+  const local = { [ACCOUNT]: 'a1', [STORE]: p.w.localStorage.getItem(STORE), [PREFS]: p.w.localStorage.getItem(PREFS) };
   apply(p, false); p.close();
 
   const again = page(schedule(lessons, 5), { routes: routes(), local });
@@ -304,7 +304,7 @@ test('every week of the timetable is read before the first printed syllabus, sin
   apply(p, false); p.close();
 });
 test('a week the site leaves unanswered once is asked again at once and the topics take the timetable', async () => {
-  const p = page(schedule(lessons), { routes: routes() }), answer = p.w.fetch; let dropped = '';
+  const p = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1' } }), answer = p.w.fetch; let dropped = '';
   p.w.fetch = address => {
     if (!dropped && /^\/student\/myschedule\/2026\//.test(address)) { dropped = address; p.requests.push(address); return Promise.reject(new Error('unanswered')); }
     return answer(address);
@@ -539,7 +539,7 @@ const listed = p => Array.from(p.d.querySelectorAll('.univer-app-syl-item')).map
 const noteTexts = p => Array.from(p.d.querySelectorAll('.univer-app-syl-note')).map(node => node.textContent);
 
 test('a seminar held on other weeks than the syllabus says takes its topic by the order of the group\'s classes, with the work beside it', async () => {
-  const p = page(shiftedSchedule(5), { routes: shiftedRoutes() });
+  const p = page(shiftedSchedule(5), { routes: shiftedRoutes(), local: { [ACCOUNT]: 'a1' } });
   apply(p); await until(done(p));
   // Week 5: the syllabus has a lecture only and the group has its second seminar, so the second seminar row is shown
   // with the work the syllabus sets beside that seminar.
@@ -583,7 +583,7 @@ test('work is not moved into a week that has work of its own: two works of one c
     week(2, [entry('семинар', 'семинар 2', 'Первый семинар курса', 5)]),
     week(4, [entry('семинар', 'семинар 4', 'Второй семинар курса', 7), entry('СРО/СРОП', 'СРО 1', 'Глоссарий из двадцати терминов', 15)]),
     week(5, [entry('лекция', 'лекция 5', 'Лекция пятой недели', 1), entry('СРО/СРОП', 'СРО 2', 'Доклад пятой недели', 10)])] });
-  const p = page(shiftedSchedule(5), { routes: map });
+  const p = page(shiftedSchedule(5), { routes: map, local: { [ACCOUNT]: 'a1' } });
   apply(p); await until(done(p));
   assert.deepEqual(listed(p), [['Политология', 'СРО 2 · макс. балл: 10', 'Доклад пятой недели']]);
   assert.deepEqual(topics(lessonOf(p, 'Политология', 'семинар')), ['Второй семинар курса', 'Доклад пятой недели']);
@@ -598,7 +598,7 @@ test('work is not moved into a week that has work of its own: two works of one c
 
 test('when another week of the schedule cannot be read the topics stay on the syllabus weeks until a retry reads it', async () => {
   const map = shiftedRoutes(); map[weekHref(2)] = null;
-  const p = page(shiftedSchedule(5), { routes: map });
+  const p = page(shiftedSchedule(5), { routes: map, local: { [ACCOUNT]: 'a1' } });
   apply(p); await until(done(p));
   // Half a timetable would move the topics to wrong classes, so nothing is moved.
   assert.equal(lessonOf(p, 'Политология', 'семинар').querySelector('.univer-app-syl-task'), null);
@@ -720,13 +720,13 @@ test('keep evicts excess oldest courses using size estimates without running JSO
     };
   }
   const initial = {
-    owner: '',
+    owner: 'a1',
     program: { code: MINE, name: 'синтетическая безопасность', division: 'ru', at: now },
     list: { at: now, language: 'ru', items: [{ name: 'Политология', href: '/student/umkd/7001/2026/1' }] },
     pattern: { at: now, signature: '/2026/1|3,4,5', weeks: {} },
     courses
   };
-  const p = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: JSON.stringify(initial) } });
+  const p = page(schedule(lessons, 4), { routes: routes(), local: { [ACCOUNT]: 'a1', [STORE]: JSON.stringify(initial) } });
   // Tight cap: forces eviction of ~9 oldest courses when Политология is saved.
   p.w.__univerSyllabusV1.limits.store = 6000;
   let storeStringifies = 0;
@@ -746,12 +746,12 @@ test('keep evicts excess oldest courses using size estimates without running JSO
 });
 
 test('render batches rect and scrollHeight reads rather than interleaving reads and writes per card', async () => {
-  const first = page(schedule(lessons, 4), { routes: routes() });
+  const first = page(schedule(lessons, 4), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
   apply(first); await until(done(first));
   const saved = first.w.localStorage.getItem(STORE);
   apply(first, false); first.close();
 
-  const p = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: saved } });
+  const p = page(schedule(lessons, 4), { routes: routes(), local: { [ACCOUNT]: 'a1', [STORE]: saved } });
   const events = [];
   let recording = false;
   const proto = p.w.HTMLElement.prototype, origRect = proto.getBoundingClientRect;
@@ -944,7 +944,7 @@ test('the schedule and own lookup share parsed syllabi with no programme codes a
 });
 
 test('timetable reads share three slots with syllabus discovery, publish progress, and reuse completed past weeks', async () => {
-  const map = shiftedRoutes(), p = page(shiftedSchedule(5), { routes: map, now: [2026, 10, 10] });
+  const map = shiftedRoutes(), p = page(shiftedSchedule(5), { routes: map, now: [2026, 10, 10], local: { [ACCOUNT]: 'a1' } });
   const fetch = p.w.fetch, pending = new Map(), started = [];
   let active = 0, peak = 0;
   p.w.fetch = (path, options) => {
@@ -973,8 +973,8 @@ test('timetable reads share three slots with syllabus discovery, publish progres
 });
 
 test('a dated schedule uses the week already on screen and keeps it for the next visit', async () => {
-  const path = weekHref(5), content = shiftedSchedule(5), map = shiftedRoutes();
-  const p = page(content, { path, routes: { ...map, [path]: null }, now: [2026, 10, 10] });
+  const path = weekHref(5), content = shiftedSchedule(5), map = shiftedRoutes(), mark = { [ACCOUNT]: 'a1' };
+  const p = page(content, { path, routes: { ...map, [path]: null }, now: [2026, 10, 10], local: mark });
   apply(p); await until(done(p));
   assert.equal(p.w.__univerSyllabusV1.state().weeks, 'ready');
   assert.equal(p.requests.filter(route => route === path).length, 0);
@@ -1003,8 +1003,8 @@ test('expired legacy timetables still supply weeks that were already past when r
 });
 
 test('an expired future reading is refreshed once before being kept as a past week', async () => {
-  const content = shiftedSchedule(5), map = shiftedRoutes(), now = [2026, 10, 10];
-  const p = page(content, { routes: map, now });
+  const content = shiftedSchedule(5), map = shiftedRoutes(), now = [2026, 10, 10], mark = { [ACCOUNT]: 'a1' };
+  const p = page(content, { routes: map, now, local: mark });
   apply(p); await until(done(p));
   const local = snapshot(p), data = JSON.parse(local[WEEK_CACHE]), path = weekHref(2);
   data.terms['ru|/2026/1'].pages[path].at = +new Date(2026, 8, 1);
@@ -1137,4 +1137,59 @@ test('own(): queued syllabi whose caller stopped waiting are dropped before they
   await new Promise(r => setTimeout(r, 120));
   assert.equal(started.length, 2, 'the expired syllabi are never read');
   p.close();
+});
+
+// The site's storage inside the app profile belongs to the student who signed in: until the login form has noted an
+// account the page cannot name whose programme, course list, pattern or weeks these are, so none of them reaches the
+// disk. The course plans are course content, the same for everyone, and are kept. The document itself still remembers
+// what it read, so a second pass over the same page reads the site no further.
+test('without an account mark only the shared course plans reach the disk, and a second pass in the same document reads nothing again', async () => {
+  const p = page(schedule(lessons), { routes: routes() });
+  apply(p); await until(done(p));
+  assert.ok(p.requests.some(address => /^\/student\/interactive\/syllabus\/print\//.test(address)), 'the syllabi were read');
+  const local = snapshot(p);
+  assert.deepEqual(Object.keys(local), [STORE], 'no week is written for an account the page cannot name');
+  assert.deepEqual(Object.keys(JSON.parse(local[STORE])), ['courses'], 'only the course plans, never a programme, course list or pattern');
+  const reads = p.requests.slice();
+  apply(p); await until(done(p));
+  assert.deepEqual(p.requests, reads, 'the same document remembers what it read and asks the site nothing again');
+  assert.deepEqual(topics(lessonOf(p, 'Политология', 'лекция')), ['Политическая власть и её источники']);
+  assert.deepEqual(p.errors, []);
+  apply(p, false); p.close();
+});
+
+// A record another student left behind is not this student's by accident: without the mark the page starts from the
+// site, and the foreign weeks on disk are neither read nor overwritten by an unnamed visitor.
+test('without an account mark another student\'s kept weeks are not read and not overwritten', async () => {
+  const foreign = { owner: 'a1', terms: { 'ru|/2026/1': { pages: { '/student/interactive/syllabus/print/9004/2': { at: Date.now(), plan: { kinds: { lecture: true }, weeks: { 4: { lecture: [{ week: 4, type: 'лекция', topic: 'Чужая тема', max: 1 }] } } } } }, complete: true } } };
+  const p = page(schedule(lessons), { routes: routes(), local: { [WEEK_CACHE]: JSON.stringify(foreign) } });
+  apply(p); await until(done(p));
+  assert.deepEqual(topics(lessonOf(p, 'Политология', 'лекция')), ['Политическая власть и её источники'], 'the site answers, not the foreign weeks');
+  assert.equal(p.w.localStorage.getItem(WEEK_CACHE), JSON.stringify(foreign), 'the foreign copy is left as it was');
+  assert.deepEqual(Object.keys(JSON.parse(p.w.localStorage.getItem(STORE))), ['courses'], 'only the shared plans are kept, nothing personal');
+  apply(p, false); p.close();
+});
+
+// A desktop profile that has no account mark still reuses the course plans the site's storage holds, while the
+// programme, course list and pattern of whoever left them are neither read as this visitor's nor overwritten.
+test('without an account mark a shared course plan is reused while the kept programme and list are ignored', async () => {
+  const first = page(schedule(lessons, 4), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
+  apply(first); await until(done(first));
+  const saved = JSON.parse(first.w.localStorage.getItem(STORE)); apply(first, false); first.close();
+  assert.equal(saved.owner, 'a1');
+  // The student's own fields are marked so that reading any of them shows up: the site would answer differently.
+  saved.program = { at: Date.now(), code: '6B00000', division: 'owner' };
+  saved.list = { at: Date.now(), language: 'ru', items: [{ id: '0000', href: 'https://univer.kaznu.kz/student/umkd/0000/2026/1', name: 'Чужой курс', type: 'Обязательная' }] };
+  saved.pattern = { at: Date.now(), signature: '/2026/1|1', weeks: { 'Чужой курс|lecture': [1] } };
+  const foreign = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: JSON.stringify(saved) } });
+  apply(foreign); await until(done(foreign));
+  assert.deepEqual(foreign.requests.filter(address => /syllabus\/print/.test(address)), [], 'the shared plan is reused');
+  assert.ok(foreign.requests.includes('/student/bachelor/'), 'the kept programme is not read as this visitor\'s');
+  const kept = JSON.parse(foreign.w.localStorage.getItem(STORE));
+  assert.equal(kept.owner, 'a1', 'the record still belongs to the student who signed in');
+  assert.deepEqual(kept.program, saved.program, 'their programme is left as it was');
+  assert.deepEqual(kept.list, saved.list, 'their course list is left as it was');
+  assert.deepEqual(kept.pattern, saved.pattern, 'their pattern is left as it was');
+  assert.deepEqual(kept.courses, saved.courses, 'the shared plans are kept');
+  apply(foreign, false); foreign.close();
 });
