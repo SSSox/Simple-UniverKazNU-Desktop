@@ -67,9 +67,13 @@ namespace Univer.Desktop.UI
             // show the compositor's empty surface for a frame. A hidden window paints nothing, so the delay ends the wait there.
             QueueAsync(async () =>
             {
+#if QA_REVIEW
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 if (revealFixedForQa) await Task.Delay(48); else await Task.WhenAny(AutomationController.PaintedAsync(browser), Task.Delay(48));
                 revealWaitForQa = clock.ElapsedMilliseconds;
+#else
+                await Task.WhenAny(AutomationController.PaintedAsync(browser), Task.Delay(48));
+#endif
                 if (closing || reveal != revealGeneration) return;
                 loading.Visible = false; ScheduleShape(browser);
                 if (prefs.Animations && !Motion.KeyboardInput && browser == Active)
@@ -78,10 +82,12 @@ namespace Univer.Desktop.UI
             });
         }
         private int revealGeneration;
+#if QA_REVIEW
         // How long the last uncover waited for the page's frames (QA flash run).
         private long revealWaitForQa;
         // The flash run compares the old fixed wait with the frame signal.
         private bool revealFixedForQa;
+#endif
         // What the first session found and the address each session opened with; the live self-test reads them, and
         // freshForQa lets it take the new-profile road a self-test otherwise skips.
         private bool sessionStarted, profileAbsentAtStart, freshForQa, loggingOut, languageHop, accountStarting;

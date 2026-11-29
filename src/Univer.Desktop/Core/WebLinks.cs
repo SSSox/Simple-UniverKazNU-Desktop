@@ -75,5 +75,73 @@ namespace Univer.Desktop.Core
             for (var i = 2; File.Exists(path) || File.Exists(path + ".crdownload") || (taken != null && taken(path)); i++) path = Path.Combine(folder, stem + " (" + i + ")" + extension);
             return path;
         }
+        // The origin written to Zone.Identifier for a file downloaded in the external-links window: the site's ASCII
+        // http(s) origin (or the inner origin of a blob: URL), never paths, query strings or data: payloads; falls back
+        // to Windows' standard internet-zone marker when there is no http(s) origin.
+        public static string DownloadOrigin(string originalUrl, string url = null)
+        {
+            return HttpOrigin(originalUrl) ?? HttpOrigin(url) ?? "about:internet";
+        }
+        private static string HttpOrigin(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            if (url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)) url = url.Substring(5);
+            Uri uri;
+            if (!SitePolicy.External(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri)) return null;
+            if (uri.Scheme != "https" && uri.Scheme != "http") return null;
+            string host;
+            if (uri.HostNameType == UriHostNameType.IPv6) host = "[" + uri.Host + "]";
+            else { try { host = new System.Globalization.IdnMapping().GetAscii(uri.Host); } catch (ArgumentException) { return null; } }
+            return uri.IsDefaultPort ? uri.Scheme + "://" + host + "/" : uri.Scheme + "://" + host + ":" + uri.Port + "/";
+        }
+        // Finishes a file saved from another site: inspects its opening bytes, appends ".bin" to any program payload
+        // (MZ/ELF) or blocked name without overwriting an existing file, and writes the Zone.Identifier download mark
+        // (keeping the file on a drive without alternate streams). Removes the file on failure so a disguised program
+        // never stays under its harmless name.
+        public static string Finish(string path, string origin, Func<string, bool> taken = null)
+        {
+            return Finish(path, origin, taken, SavedFile.WithoutStreams);
+        }
+        internal static string Finish(string path, string origin, Func<string, bool> taken, Func<string, bool> withoutStreams)
+        {
+            if (string.IsNullOrEmpty(path)) throw new ArgumentException("path");
+            var folder = Path.GetDirectoryName(path);
+            var name = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(name)) throw new IOException("downloadFailed");
+            var markOrigin = DownloadOrigin(origin);
+            var head = new byte[64];
+            var count = 0;
+            try
+            {
+                using (var stream = File.OpenRead(path))
+                {
+                    while (count < head.Length)
+                    {
+                        var read = stream.Read(head, count, head.Length - count);
+                        if (read == 0) break;
+                        count += read;
+                    }
+                }
+                var neutralize = (FileNames.Program(head, count) || Blocked(name)) && FileNames.Extension(name) != ".bin";
+                if (neutralize)
+                {
+                    var safeName = StudyFolders.Fit(folder, FileNames.Safe(name + ".bin"));
+                    return SavedFile.Keep(path, folder, safeName, markOrigin, withoutStreams, taken);
+                }
+                if (!SavedFile.Mark(path, markOrigin) && !withoutStreams(path)) throw new IOException("downloadFailed");
+                return path;
+            }
+            catch (Exception)
+            {
+                TryDelete(path);
+                throw;
+            }
+        }
+        private static void TryDelete(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 }

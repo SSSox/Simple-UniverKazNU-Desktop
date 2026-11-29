@@ -20,6 +20,7 @@ namespace Univer.Desktop.UI
         // Files the window is saving: CEF's id → the record shown in Downloads; ids the student cancelled there.
         private readonly Dictionary<int, DownloadRecord> webDownloads = new Dictionary<int, DownloadRecord>();
         private readonly HashSet<int> webCancels = new HashSet<int>();
+        private readonly HashSet<int> webFinished = new HashSet<int>();
         // Pages Chromium still holds open in the window's profile; the profile is dropped only after they have closed.
         private readonly object webPages = new object();
         private int webOpen;
@@ -117,7 +118,7 @@ namespace Univer.Desktop.UI
             ignoreCefCloseUntil = DateTime.UtcNow.AddSeconds(2);
             browser.Dispose();
             foreach (var record in webDownloads.Values) { record.State = DownloadState.Canceled; record.Error = "downloadCanceled"; record.Finished = DateTime.Now; OnDownloadChanged(record.Clone()); }
-            webDownloads.Clear(); lock (webCancels) webCancels.Clear(); lock (webTargets) webTargets.Clear();
+            webDownloads.Clear(); webFinished.Clear(); lock (webCancels) webCancels.Clear(); lock (webTargets) webTargets.Clear();
         }
         // Everything the window kept: its browser, its profile in memory and the profile folder (now or at the next start).
         private void DisposeWeb()
@@ -179,22 +180,36 @@ namespace Univer.Desktop.UI
         {
             foreach (var pair in webDownloads) if (pair.Value.Id == recordId) lock (webCancels) webCancels.Add(pair.Key);
         }
+        private bool WebTargetTaken(string path) { lock (webTargets) return webTargets.Contains(path); }
         private void WebDownloadProgress(int id, string path, string host, DownloadItem item)
         {
+            if (webFinished.Contains(id)) { ReleaseWebTarget(path); return; }
             DownloadRecord record;
             if (!webDownloads.TryGetValue(id, out record))
             {
-                if (item.IsComplete || item.IsCancelled) { ReleaseWebTarget(path); return; }
+                if (item.IsCancelled) { webFinished.Add(id); ReleaseWebTarget(path); return; }
                 record = new DownloadRecord { FileName = Path.GetFileName(path), Source = host, State = DownloadState.Running };
-                webDownloads[id] = record; SetStatus("downloading");
+                webDownloads[id] = record;
+                if (!item.IsComplete) SetStatus("downloading");
             }
             record.Received = item.ReceivedBytes; record.Total = item.TotalBytes > 0 ? item.TotalBytes : -1;
             var done = true;
-            if (item.IsComplete) { record.State = DownloadState.Completed; record.Path = path; record.FileName = Path.GetFileName(path); record.Total = record.Received; }
+            if (item.IsComplete)
+            {
+                try
+                {
+                    var finished = WebLinks.Finish(path, WebLinks.DownloadOrigin(item.OriginalUrl, item.Url), WebTargetTaken);
+                    record.State = DownloadState.Completed; record.Path = finished; record.FileName = Path.GetFileName(finished); record.Total = record.Received;
+                }
+                catch (Exception)
+                {
+                    record.State = DownloadState.Failed; record.Error = "downloadFailed"; record.Path = "";
+                }
+            }
             else if (item.IsCancelled) { record.State = DownloadState.Canceled; record.Error = "downloadCanceled"; }
             else if (!item.IsInProgress) { record.State = DownloadState.Failed; record.Error = "downloadFailed"; }
             else done = false;
-            if (done) { record.Finished = DateTime.Now; webDownloads.Remove(id); lock (webCancels) webCancels.Remove(id); ReleaseWebTarget(path); }
+            if (done) { webFinished.Add(id); record.Finished = DateTime.Now; webDownloads.Remove(id); lock (webCancels) webCancels.Remove(id); ReleaseWebTarget(path); }
             OnDownloadChanged(record.Clone());
             if (done) SetStatus(record.State == DownloadState.Completed ? "downloadComplete" : record.Error);
             // The window's browser stayed only for this file.

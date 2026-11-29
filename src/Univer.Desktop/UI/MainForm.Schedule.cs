@@ -18,15 +18,23 @@ namespace Univer.Desktop.UI
         private bool keptCopiesClearSaving;
         private long scheduleReadAt = long.MinValue;
         private string scheduleReadAddress;
+#if QA_REVIEW
         // The visible --qa-offline run has no saved login: it gives its own synthetic mark, under which Program wrote its week
         // and totals (copies kept for no login at all are never read).
         private readonly string scheduleAccountForQa = Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-offline") >= 0 ? OfflineRunAccount : null;
         private string ScheduleAccount { get { return scheduleAccountForQa ?? ScheduleWeek.AccountMark(credentials?.Login); } }
+#else
+        private string ScheduleAccount { get { return ScheduleWeek.AccountMark(credentials?.Login); } }
+#endif
         // The kept copies are read and used only while the app signs in by itself (Core/KeptCopies.cs): after the site's own
         // logout the login stays saved with automatic sign-in paused, and a copy a failed delete left must stay unread.
         private bool KeptCopyDeletesPending { get { return scheduleClearPending || examClearPending || lastGradesClearPending; } }
         private bool KeptCopiesClearBlocked { get { return prefs.KeptCopiesClearPending || keptCopiesClearSaving; } }
+#if QA_REVIEW
         private bool KeptCopiesReadable { get { return KeptCopies.Readable(SignsInByItself(), storageFailed, scheduleAccountForQa != null, KeptCopiesClearBlocked); } }
+#else
+        private bool KeptCopiesReadable { get { return KeptCopies.Readable(SignsInByItself(), storageFailed, false, KeptCopiesClearBlocked); } }
+#endif
         private void LoadScheduleCopy() { scheduleWeek = KeptCopiesReadable ? storage.LoadSchedule(ScheduleAccount) : null; }
         // Called wherever automatic sign-in pauses or resumes (Core/KeptCopies.Step): a pause takes the copies out of memory at
         // once, before any disk write that could fail (the tray, the reminders and the offline screen read memory only); a

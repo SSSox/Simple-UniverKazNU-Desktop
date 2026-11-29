@@ -79,9 +79,11 @@ namespace Univer.Desktop.UI
             browserMouse = new BrowserMouse((delta, time) => Dispatch(() => WheelZoom(delta, time)), forward => Dispatch(() => SideButton(forward)));
             var stored = storage.Load(preloadedPreferences); prefs = stored.Preferences; credentials = stored.Credentials; storageFailed = stored.Failed; credentialsUnreadable = stored.CredentialsUnreadable;
             plainPassword = stored.PlainFile; Program.Mark("stored");
+#if QA_REVIEW
             // A review that may only use the existing session: without credentials in memory an expired session stops at
             // the login page instead of signing in. Nothing is saved in review mode, so the stored record is untouched.
             if (accountReview && Array.IndexOf(Environment.GetCommandLineArgs(), "--review-no-login") >= 0) credentials = null;
+#endif
             // The PIN file was deleted (a sealed login or the PIN mark lock.pin without lock.dpapi): the logout below replaces the
             // browser profiles and the login file goes, so removing the PIN file opens neither the password nor the old
             // session. The login file goes only after the mark is saved: a failed write keeps it for the next start.
@@ -200,12 +202,12 @@ namespace Univer.Desktop.UI
 #if QA_REVIEW
                 // Walks the real profile's pages with the saved sign-in and writes captures: a QA build only, never past the PIN.
                 if (!locked && Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-transitions") >= 0) { QueueAsync(TransitionQaAsync); return; }
-#endif
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-keys") >= 0) { QueueAsync(KeysQaAsync); return; }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-study") >= 0) { QueueAsync(StudyQaAsync); return; }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-zoom") >= 0) { QueueAsync(ZoomFeelQaAsync); return; }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-flash") >= 0) { QueueAsync(FlashQaAsync); return; }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--qa-offline") >= 0) { QueueAsync(OfflineRunQaAsync); return; }
+#endif
                 if (startHidden) { EnterTrayAtStart(); return; }
                 // Locked at start: the first sign-in window, the notices and the update offer wait for the PIN.
                 if (locked) { startPromptsPending = true; return; }

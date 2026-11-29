@@ -57,8 +57,12 @@ namespace Univer.Desktop
                 Application.ThreadException += (sender, error) =>
                 { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "self-test.failed"), error.Exception.GetType().Name + "\n" + error.Exception.StackTrace); Application.ExitThread(); };
             }
+#if QA_REVIEW
             // The manual keyboard and study-page checks run visibly but, like self-test, in a fresh profile with no saved sign-in.
             var isolated = selfTest || Array.IndexOf(args, "--qa-keys") >= 0 || Array.IndexOf(args, "--qa-study") >= 0 || Array.IndexOf(args, "--qa-zoom") >= 0 || Array.IndexOf(args, "--qa-flash") >= 0 || Array.IndexOf(args, "--qa-offline") >= 0;
+#else
+            var isolated = selfTest;
+#endif
             var data = isolated ? Path.Combine(Path.GetTempPath(), "Univer.Desktop.QA", Guid.NewGuid().ToString("N")) :
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Univer.Desktop");
             using (var mutex = new Mutex(false, "Local\\Univer.Desktop." + (isolated ? Guid.NewGuid().ToString("N") : Environment.UserName)))
@@ -100,7 +104,11 @@ namespace Univer.Desktop
                     var startTheme = startPrefs?.Theme ?? ThemeChoice.System;
                     // The window is built in the chosen theme from the start, so nothing is recoloured on the first paint.
                     // Self-test starts light whatever Windows uses; its theme step switches to dark itself.
+#if QA_REVIEW
                     UI.Theme.Set(!selfTest && Array.IndexOf(args, "--qa-flash") < 0 && ThemeChoice.IsDark(startTheme, UI.Theme.SystemDark()));
+#else
+                    UI.Theme.Set(!selfTest && ThemeChoice.IsDark(startTheme, UI.Theme.SystemDark()));
+#endif
                     errorLanguage = startLanguage;
                     settings.Locale = startLanguage == "en" ? "en-GB" : "ru";
                     settings.AcceptLanguageList = "en-US,en";
@@ -109,6 +117,7 @@ namespace Univer.Desktop
                     // reload nor its failure: the page then stayed under the loading placeholder with no banner until the app's own
                     // retry. The app's recovery (RunRecovery, with its banner and the network-return check) is the one that reloads.
                     settings.CefCommandLineArgs.Add("disable-auto-reload", "1");
+#if QA_REVIEW
                     // --qa-offline (isolated): Chromium has no way out (a closed loopback port as its proxy) and the new profile
                     // already holds a synthetic saved week, so the start reads it from disk as a real one does.
                     if (Array.IndexOf(args, "--qa-offline") >= 0)
@@ -118,6 +127,7 @@ namespace Univer.Desktop
                         LastGradesFile.Write(storage.Root, UI.MainForm.OfflineGradesForQa(DateTime.Now, UI.MainForm.OfflineRunAccount));
                         ExamFile.Write(storage.Root, UI.MainForm.OfflineExamsForQa(DateTime.Now, UI.MainForm.OfflineRunAccount));
                     }
+#endif
                     // Before a page paints, and while a resized view catches up, Chromium shows this colour.
                     // Its default is black, which flashed as dark blocks between pages; this matches the shell.
                     settings.BackgroundColor = UI.Theme.Dark ? Cef.ColorSetARGB(255, UI.Theme.Background.R, UI.Theme.Background.G, UI.Theme.Background.B) : Cef.ColorSetARGB(255, 243, 246, 249);

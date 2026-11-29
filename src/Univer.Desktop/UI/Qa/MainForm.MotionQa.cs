@@ -333,6 +333,7 @@ namespace Univer.Desktop.UI
             foreach (System.Windows.Forms.Control child in root.Controls)
             { yield return child; foreach (var descendant in DescendantsForMotionQa(child)) yield return descendant; }
         }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
         // A failed PrintWindow still fails the run; only GDI+ trouble with the picture itself is tolerated (QaSnapshot).
         private static void SaveNativeFrameForMotionQa(System.Windows.Forms.Control control, string path)
         {

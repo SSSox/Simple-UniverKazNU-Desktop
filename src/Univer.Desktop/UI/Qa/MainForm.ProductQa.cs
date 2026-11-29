@@ -190,6 +190,7 @@ namespace Univer.Desktop.UI
             SaveBitmap(loading, Path.Combine(qa, "product-skeleton-files.png")); loading.Visible = false;
             downloadsView.SetItems(new List<DownloadRecord>());
         }
+#if QA_REVIEW
         // --qa-zoom: a real, visible window in an isolated profile. Zoom steps run the way Ctrl+wheel sends them while frames are
         // copied from the screen; the report says how long the window showed black and how far frames lay apart.
         private async Task ZoomFeelQaAsync()
@@ -239,5 +240,6 @@ namespace Univer.Desktop.UI
             var gaps = frames.Zip(frames.Skip(1), (a, b) => b.Key - a.Key).OrderBy(x => x).ToList();
             return name + ": frames=" + frames.Count + " worstDark=" + worst.ToString("P1") + " darkFrames=" + dropped + " medianGapMs=" + gaps[gaps.Count / 2] + " maxGapMs=" + gaps.Last();
         }
+#endif
     }
 }

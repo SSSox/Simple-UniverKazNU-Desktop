@@ -65,7 +65,8 @@ namespace Univer.Desktop.Web
             return true;
         }
     }
-    // Files from other sites go to Downloads under their own safe names; programs and scripts are refused before a byte arrives.
+    // Files from other sites go to Downloads under their own safe names; programs and scripts are refused by name before
+    // a byte arrives, and completed files are checked for program payloads (.bin) and marked with Zone.Identifier.
     internal sealed class WebDownloadHandler : DownloadHandler
     {
         private readonly Action<Action> dispatch;
@@ -85,7 +86,8 @@ namespace Univer.Desktop.Web
         protected override bool OnBeforeDownload(IWebBrowser chromium, IBrowser browser, DownloadItem item, IBeforeDownloadCallback callback)
 #endif
         {
-            var path = SitePolicy.External(item.Url) || item.Url.StartsWith("blob:", StringComparison.Ordinal) || item.Url.StartsWith("data:", StringComparison.Ordinal) ? target(item.SuggestedFileName) : null;
+            var url = item.Url ?? "";
+            var path = SitePolicy.External(url) || url.StartsWith("blob:", StringComparison.Ordinal) || url.StartsWith("data:", StringComparison.Ordinal) ? target(item.SuggestedFileName) : null;
             if (path == null) dispatch(() => refused(item.SuggestedFileName));
             else if (!callback.IsDisposed) { using (callback) callback.Continue(path, false); }
             else unused(path);
@@ -97,7 +99,7 @@ namespace Univer.Desktop.Web
         {
             if (item.IsInProgress && cancelled(item.Id) && !callback.IsDisposed) callback.Cancel();
             if (string.IsNullOrEmpty(item.FullPath)) return;
-            var id = item.Id; var path = item.FullPath; var host = SitePolicy.Host(item.OriginalUrl ?? item.Url);
+            var id = item.Id; var path = item.FullPath; var host = SitePolicy.Host(WebLinks.DownloadOrigin(item.OriginalUrl, item.Url));
             dispatch(() => progress(id, path, host, item));
         }
     }

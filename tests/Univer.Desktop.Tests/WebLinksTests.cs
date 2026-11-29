@@ -125,6 +125,158 @@ namespace Univer.Desktop.Tests
             Assert.Equal(Path.Combine(folder, "notes (2).pdf"), second);
         }
 
+        [Theory]
+        [InlineData("https://moodle.kaznu.kz/pluginfile.php/123/file.pdf?token=secret", null, "https://moodle.kaznu.kz/")]
+        [InlineData("", "http://teacher.example.org:8080/files/lab.pdf", "http://teacher.example.org:8080/")]
+        [InlineData("https://пример.рф/files/lecture.pdf", null, "https://xn--e1afmkfd.xn--p1ai/")]
+        [InlineData("blob:https://moodle.kaznu.kz/550e8400-e29b-41d4-a716-446655440000", null, "https://moodle.kaznu.kz/")]
+        [InlineData("data:application/octet-stream;base64,TVqQAAMAAAA=", null, "about:internet")]
+        [InlineData("https://user:pass@moodle.kaznu.kz/file.pdf", null, "about:internet")]
+        [InlineData(null, null, "about:internet")]
+        public void DownloadOrigin_ExtractsSafeAsciiOriginOrInternetFallback(string originalUrl, string url, string expected)
+        {
+            Assert.Equal(expected, WebLinks.DownloadOrigin(originalUrl, url));
+        }
+
+        [Theory]
+        [InlineData("lecture.pdf", "mz", "lecture.pdf.bin")]
+        [InlineData("notes.txt", "elf", "notes.txt.bin")]
+        [InlineData("download", "mz", "download.bin")]
+        [InlineData("script.ps1", "text", "script.ps1.bin")]
+        [InlineData("tool.bin", "mz", "tool.bin")]
+        [InlineData("report.pdf", "pdf", "report.pdf")]
+        [InlineData("mz-notes.txt", "mztext", "mz-notes.txt")]
+        public void Finish_NeutralizesDisguisedProgramsAndMarksEveryDownload(string fileName, string kind, string expectedName)
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, fileName);
+            byte[] payload;
+            switch (kind)
+            {
+                case "mz": payload = new byte[128]; payload[0] = (byte)'M'; payload[1] = (byte)'Z'; payload[2] = 0x90; payload[4] = 3; payload[60] = 0x80; break;
+                case "elf": payload = new byte[64]; payload[0] = 0x7f; payload[1] = (byte)'E'; payload[2] = (byte)'L'; payload[3] = (byte)'F'; payload[4] = 2; break;
+                case "pdf": payload = System.Text.Encoding.ASCII.GetBytes("%PDF-1.7 fixture"); break;
+                case "mztext": payload = System.Text.Encoding.ASCII.GetBytes("MZ is how these lecture notes happen to begin; the rest is plain text, well past the header."); break;
+                default: payload = System.Text.Encoding.UTF8.GetBytes("Write-Host 'hi'"); break;
+            }
+            File.WriteAllBytes(path, payload);
+
+            var saved = WebLinks.Finish(path, "https://moodle.kaznu.kz/pluginfile.php/1/file?token=secret");
+
+            Assert.Equal(Path.Combine(folder, expectedName), saved);
+            Assert.True(File.Exists(saved));
+            Assert.Equal(payload, File.ReadAllBytes(saved));
+            if (!string.Equals(fileName, expectedName, StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.False(File.Exists(path));
+                Assert.False(FileNames.CanOpen(saved));
+            }
+            var zone = SavedFile.Zone(saved);
+            Assert.NotNull(zone);
+            Assert.Equal(new[] { "[ZoneTransfer]", "ZoneId=3", "HostUrl=https://moodle.kaznu.kz/" }, zone.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        [Fact]
+        public void Finish_NeutralizedProgramNeverOverwritesExistingBinFile()
+        {
+            Directory.CreateDirectory(folder);
+            var existing = Path.Combine(folder, "lecture.pdf.bin");
+            File.WriteAllText(existing, "keep existing");
+            var path = Path.Combine(folder, "lecture.pdf");
+            var mz = new byte[64]; mz[0] = (byte)'M'; mz[1] = (byte)'Z'; mz[2] = 0x90;
+            File.WriteAllBytes(path, mz);
+
+            var saved = WebLinks.Finish(path, "https://moodle.kaznu.kz/file.pdf");
+
+            Assert.Equal(Path.Combine(folder, "lecture.pdf (1).bin"), saved);
+            Assert.False(File.Exists(path));
+            Assert.Equal("keep existing", File.ReadAllText(existing));
+            Assert.Null(SavedFile.Zone(existing));
+            Assert.Equal(mz, File.ReadAllBytes(saved));
+            Assert.Contains("ZoneId=3", SavedFile.Zone(saved) ?? "");
+            Assert.False(FileNames.CanOpen(saved));
+        }
+
+        [Fact]
+        public void Finish_VolumeWithoutStreamsStillKeepsNormalAndNeutralizedFiles()
+        {
+            Directory.CreateDirectory(folder);
+            var pdf = Path.Combine(folder, "notes.pdf");
+            File.WriteAllText(pdf, "%PDF-1.7 fixture");
+            File.SetAttributes(pdf, FileAttributes.ReadOnly);
+            var exe = Path.Combine(folder, "slides.pdf");
+            var mz = new byte[64]; mz[0] = (byte)'M'; mz[1] = (byte)'Z'; mz[2] = 0x90;
+            File.WriteAllBytes(exe, mz);
+            File.SetAttributes(exe, FileAttributes.ReadOnly);
+            try
+            {
+                var savedPdf = WebLinks.Finish(pdf, "https://moodle.kaznu.kz/notes.pdf", null, _ => true);
+                Assert.Equal(pdf, savedPdf);
+                Assert.True(File.Exists(savedPdf));
+                Assert.Null(SavedFile.Zone(savedPdf));
+
+                var savedExe = WebLinks.Finish(exe, "https://moodle.kaznu.kz/slides.pdf", null, _ => true);
+                Assert.Equal(Path.Combine(folder, "slides.pdf.bin"), savedExe);
+                Assert.False(File.Exists(exe));
+                Assert.True(File.Exists(savedExe));
+                Assert.Null(SavedFile.Zone(savedExe));
+            }
+            finally
+            {
+                foreach (var f in Directory.GetFiles(folder)) File.SetAttributes(f, FileAttributes.Normal);
+            }
+        }
+
+        [Fact]
+        public void Finish_FailedMarkOnStreamCapableVolumeFailsDownload()
+        {
+            Directory.CreateDirectory(folder);
+            var pdf = Path.Combine(folder, "notes.pdf");
+            File.WriteAllText(pdf, "%PDF-1.7 fixture");
+            File.SetAttributes(pdf, FileAttributes.ReadOnly);
+            try
+            {
+                Assert.Throws<IOException>(() => WebLinks.Finish(pdf, "https://moodle.kaznu.kz/notes.pdf", null, _ => false));
+            }
+            finally
+            {
+                foreach (var f in Directory.GetFiles(folder)) File.SetAttributes(f, FileAttributes.Normal);
+            }
+        }
+
+        [Fact]
+        public void Finish_FailedNeutralizeMoveDeletesDisguisedProgram()
+        {
+            Directory.CreateDirectory(folder);
+            // A directory with the destination name prevents File.Move from succeeding.
+            Directory.CreateDirectory(Path.Combine(folder, "lecture.pdf.bin"));
+            var path = Path.Combine(folder, "lecture.pdf");
+            var mz = new byte[64]; mz[0] = (byte)'M'; mz[1] = (byte)'Z'; mz[2] = 0x90;
+            File.WriteAllBytes(path, mz);
+
+            Assert.Throws<IOException>(() => WebLinks.Finish(path, "https://moodle.kaznu.kz/lecture.pdf"));
+            Assert.False(File.Exists(path));
+        }
+
+        [Fact]
+        public void Finish_NeutralizedProgramSkipsReservedAndInProgressBinNames()
+        {
+            Directory.CreateDirectory(folder);
+            var reserved = Path.Combine(folder, "lecture.pdf.bin");
+            File.WriteAllText(Path.Combine(folder, "lecture.pdf (1).bin.crdownload"), "part");
+            var path = Path.Combine(folder, "lecture.pdf");
+            var mz = new byte[64]; mz[0] = (byte)'M'; mz[1] = (byte)'Z'; mz[2] = 0x90;
+            File.WriteAllBytes(path, mz);
+
+            var saved = WebLinks.Finish(path, "data:application/octet-stream;base64,TVqQ", p => string.Equals(p, reserved, StringComparison.OrdinalIgnoreCase));
+
+            Assert.Equal(Path.Combine(folder, "lecture.pdf (2).bin"), saved);
+            Assert.False(File.Exists(path));
+            var zone = SavedFile.Zone(saved);
+            Assert.NotNull(zone);
+            Assert.Equal(new[] { "[ZoneTransfer]", "ZoneId=3", "HostUrl=about:internet" }, zone.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries));
+        }
+
         [Fact]
         public void WebPreferencesSurviveCopyAndSaving()
         {

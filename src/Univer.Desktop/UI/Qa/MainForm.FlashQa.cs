@@ -1,3 +1,4 @@
+#if QA_REVIEW
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -187,3 +188,4 @@ namespace Univer.Desktop.UI
         }
     }
 }
+#endif

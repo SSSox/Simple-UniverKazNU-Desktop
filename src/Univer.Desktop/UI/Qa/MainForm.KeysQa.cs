@@ -1,3 +1,4 @@
+#if QA_REVIEW
 using System;
 using System.IO;
 using System.Linq;
@@ -41,3 +42,4 @@ namespace Univer.Desktop.UI
         }
     }
 }
+#endif

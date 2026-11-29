@@ -16,7 +16,7 @@ namespace Univer.Desktop.Core
         {
             return Keep(temp, folder, name, origin, WithoutStreams);
         }
-        internal static string Keep(string temp, string folder, string name, string origin, Func<string, bool> withoutStreams)
+        internal static string Keep(string temp, string folder, string name, string origin, Func<string, bool> withoutStreams, Func<string, bool> taken = null)
         {
             // Publish only after the staged file's mark is written and read back. Only a volume known not to support
             // named streams may keep an unmarked download; an access or I/O failure on NTFS must leave it staged.
@@ -24,6 +24,7 @@ namespace Univer.Desktop.Core
             for (var i = 0; ; i++)
             {
                 var destination = Path.Combine(folder, i == 0 ? name : Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name));
+                if (File.Exists(destination + ".crdownload") || (taken != null && taken(destination))) { if (i >= 999) throw new IOException("downloadFailed"); continue; }
                 try { File.Move(temp, destination); return destination; }
                 catch (IOException) { if (i >= 999 || !File.Exists(destination)) throw; }
             }
@@ -66,7 +67,7 @@ namespace Univer.Desktop.Core
             catch (ArgumentException) { return null; }
         }
         private const string ZoneStream = ":Zone.Identifier";
-        private static bool WithoutStreams(string path)
+        internal static bool WithoutStreams(string path)
         {
             var volume = new StringBuilder(260); uint serial, componentLength, flags;
             return GetVolumePathNameW(Path.GetFullPath(path), volume, volume.Capacity) &&

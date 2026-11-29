@@ -15,8 +15,10 @@ namespace Univer.Desktop.UI
 {
     internal sealed partial class MainForm
     {
+#if QA_REVIEW
         // The login mark of the visible --qa-offline run, under which Program saves its synthetic week and totals.
         internal static string OfflineRunAccount { get { return ScheduleWeek.AccountMark("qa-offline-run"); } }
+#endif
         // A week of synthetic classes around today, saved yesterday afternoon. Program uses it for --qa-offline.
         internal static ScheduleWeek OfflineWeekForQa(DateTime now, string account)
         {
@@ -194,6 +196,7 @@ namespace Univer.Desktop.UI
                 Check(restored, "the profile's network is given back after the offline step", results);
             }
         }
+#if QA_REVIEW
         // --qa-offline: an isolated, visible run whose Chromium has no way out from its first request (Program passes a
         // closed loopback proxy at start and writes the synthetic week to the new profile's schedule.json, so the start
         // reads it from disk as a real one does). qa-offline\trace.txt says every half second what the window showed and
@@ -235,5 +238,6 @@ namespace Univer.Desktop.UI
             File.WriteAllText(Path.Combine(output, "trace.txt"), trace.ToString());
             ExitApplication();
         }
+#endif
     }
 }

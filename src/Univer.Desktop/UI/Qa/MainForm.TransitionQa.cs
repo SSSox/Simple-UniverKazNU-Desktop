@@ -1,3 +1,4 @@
+#if QA_REVIEW
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,7 +14,6 @@ namespace Univer.Desktop.UI
 {
     internal sealed partial class MainForm
     {
-        [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
         // Developer check for dark flashes between pages: opens a few GET sections and samples the client area; the report
         // holds only timings and dark-pixel shares, the darkest frame stays in the private review captures.
         private async Task TransitionQaAsync()
@@ -99,3 +99,4 @@ namespace Univer.Desktop.UI
         }
     }
 }
+#endif

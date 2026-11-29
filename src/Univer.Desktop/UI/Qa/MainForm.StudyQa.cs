@@ -137,6 +137,7 @@ namespace Univer.Desktop.UI
             await CourseTasksQaAsync(qa, results, heading);
             await SyllabusQaAsync(qa, results, heading);
         }
+#if QA_REVIEW
         // --qa-study: an isolated visible run that renders these fixtures wide and narrow and saves Chromium screenshots.
         private async Task StudyQaAsync()
         {
@@ -163,5 +164,6 @@ namespace Univer.Desktop.UI
             catch (Exception exception) { File.WriteAllText(Path.Combine(output, "done.txt"), exception.ToString()); }
             finally { ExitApplication(); }
         }
+#endif
     }
 }

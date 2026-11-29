@@ -61,7 +61,7 @@ namespace Univer.Desktop.Core
         }
         // A Windows program (MZ, whose header always has zero bytes, unlike a text that happens to start with these
         // letters) or a Unix one (ELF), by its first bytes.
-        private static bool Program(byte[] bytes, int count)
+        public static bool Program(byte[] bytes, int count)
         {
             if (bytes == null || count < 4) return false;
             if (bytes[0] == 0x7f && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F') return true;
