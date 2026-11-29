@@ -24,12 +24,61 @@ namespace Univer.Desktop.Tests
         public void PersonalDetailsAreRemoved(string text, string expected) { Assert.Equal(expected, Clean(text)); }
 
         [Theory]
+        [InlineData("session AbCdEfGhIjKlMnOpQrStUvWxYzAbCd", "session <token>")]
+        [InlineData("session abcdefghijklmnopqrstuvwxyz", "session <token>")]
+        [InlineData("cookie abcdefghijklmnopqrstuvwxyz+=", "cookie <token>")]
+        public void LettersOnlyTokensAreRemoved(string text, string expected) { Assert.Equal(expected, Clean(text)); }
+
+        [Theory]
         [InlineData("Users folder and the UserProfile", "Users folder and the UserProfile")]
+        [InlineData("load failed AuthorizationOnOnlineTestForm", "load failed AuthorizationOnOnlineTestForm")]
         [InlineData("App: 0.17.0 Modern x64, installed", "App: 0.17.0 Modern x64, installed")]
         [InlineData("Windows: Microsoft Windows NT 10.0.26200.0, 64-bit", "Windows: Microsoft Windows NT 10.0.26200.0, 64-bit")]
         [InlineData("Display: 2 screen(s), primary 1920x1080, scale 125%", "Display: 2 screen(s), primary 1920x1080, scale 125%")]
         [InlineData("status ProxyConnectionFailed", "status ProxyConnectionFailed")]
         public void TheAppsOwnFactsStay(string text, string expected) { Assert.Equal(expected, Clean(text)); }
+
+        [Theory]
+        [InlineData("https://univer.kaznu.kz/student/abcdefghijklmnopqrstuvwx/", "https://univer.kaznu.kz/student/{id}/")]
+        [InlineData("https://univer.kaznu.kz/student/AuthorizationOnOnlineTestForm/", "https://univer.kaznu.kz/student/AuthorizationOnOnlineTestForm/")]
+        public void ALettersOnlySegmentKeepsOnlyItsIdOrItsKnownWord(string url, string expected)
+        {
+            Assert.Equal(expected, DiagnosticFile.Address(url));
+            Assert.Equal("page " + expected, Clean("page " + url));
+        }
+
+        [Fact]
+        public void AnAddressCleanedTwiceKeepsItsMarkers()
+        {
+            var once = Clean("page https://univer.kaznu.kz/abcdefghijklmnopqrstuvwx/12345/");
+            Assert.Equal("page https://univer.kaznu.kz/{id}/{n}/", once);
+            Assert.Equal(once, Clean(once));
+        }
+
+        [Fact]
+        public void ALongSegmentCutByThePathLimitLeavesNoTokenPrefix()
+        {
+            var url = "https://univer.kaznu.kz/" + new string('a', 116) + "bcdefghijklmnopqrstuvwxyz/";
+            Assert.Equal("https://univer.kaznu.kz/{id}/", DiagnosticFile.Address(url));
+            Assert.Equal("page https://univer.kaznu.kz/{id}/", Clean("page " + url));
+        }
+
+        [Fact]
+        public void AWordCutByTheRawInputLimitLeavesNoPrefixInTheFile()
+        {
+            var limit = 4 * DiagnosticFile.MaxLine;
+            var head = "load failed https://univer.kaznu.kz/";
+            var token = string.Concat(Enumerable.Repeat("Zqa", 10));
+            var first = new string('b', limit - head.Length - 1 - 9);
+            var start = new DateTime(2026, 11, 20, 9, 0, 0);
+            var log = new DiagnosticLog(() => Secrets);
+            // The first segment is one long word replaced by {id}; the last segment begins 9 characters before the cut.
+            log.Add(start, head + first + "/" + token);
+            var text = DiagnosticFile.Build(null, log.Items, Secrets, start);
+            Assert.DoesNotContain("Zq", text);
+            Assert.DoesNotContain("bbbb", text);
+            Assert.Contains("load failed https://univer.kaznu.kz/", text);
+        }
 
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/attentionStudents/12345/?token=abc#top", "https://univer.kaznu.kz/student/attentionStudents/{n}/")]

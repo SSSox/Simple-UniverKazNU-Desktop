@@ -11,7 +11,8 @@ namespace Univer.Desktop.Core
     // engine, Windows, settings as on/off and numbers, what the window shows now, and the last events. Every line, the
     // facts as much as the events, goes through Clean, the one place that removes what could name the student: the login,
     // the Windows user and computer, profile paths, e-mail addresses, long numbers (IIN, phone, record ids), page
-    // addresses' queries and ids, and long tokens. Nothing of the site's pages is ever given to it.
+    // addresses' queries and ids, and any run of 24+ word characters except the few the app itself prints. Nothing of the
+    // site's pages is ever given to it.
     internal static class DiagnosticFile
     {
         internal const int MaxLine = 300, MaxEvents = 40, MinSecret = 3;
@@ -25,6 +26,12 @@ namespace Univer.Desktop.Core
         private static readonly Regex Number = new Regex(@"\d{6,}", Options, Limit);
         // Without «/» and «.», so an address's host and path are not taken for one; a JWT's parts are each long enough.
         private static readonly Regex Token = new Regex(@"[A-Za-z0-9_\-+=%]{24,}", Options, Limit);
+        // The same word as Token counts it, anchored at the end: what a cut leaves behind.
+        private static readonly Regex Tail = new Regex(@"[A-Za-z0-9_\-+=%]+\z", Options, Limit);
+        // The only words the app prints that Token would otherwise hide, found by reading what reaches Clean: the site's
+        // «Онлайн тест» route (Core/SitePolicy.cs, 29 characters, also kept in an address's path). Every status key, setting
+        // word and fact value is shorter than 24, and a CefErrorCode name is printed beside its number instead.
+        private static readonly HashSet<string> Words = new HashSet<string>(StringComparer.Ordinal) { "AuthorizationOnOnlineTestForm" };
 
         // One line with nothing that could name the student. Secrets are whole words (a Windows user called «User» leaves
         // «Users» alone); ones shorter than MinSecret are ignored, or a one-letter login would empty the file.
@@ -34,14 +41,20 @@ namespace Univer.Desktop.Core
             try
             {
                 var line = Control.Replace(text, " ");
-                if (line.Length > 4 * MaxLine) line = line.Substring(0, 4 * MaxLine);
+                if (line.Length > 4 * MaxLine)
+                {
+                    line = line.Substring(0, 4 * MaxLine);
+                    // The cut can fall inside a word: the fragment left is shorter than Token needs and would go out as
+                    // it stands, so that whole word goes too. An address loses its last, cut segment the same way.
+                    line = Tail.Replace(line, "");
+                }
                 // Addresses first, while user info and queries are still whole; a secret left in a path goes next.
                 line = Url.Replace(line, m => Address(m.Value));
                 foreach (var secret in (secrets ?? Enumerable.Empty<string>()).Where(s => s != null && s.Trim().Length >= MinSecret).Select(s => s.Trim()).OrderByDescending(s => s.Length))
                     line = Regex.Replace(line, @"(?<![\p{L}\p{N}])" + Regex.Escape(secret) + @"(?![\p{L}\p{N}])", "<hidden>", Options, Limit);
                 line = Profile.Replace(line, "<user>");
                 line = Mail.Replace(line, "<e-mail>");
-                line = Token.Replace(line, m => m.Value.Any(char.IsDigit) || m.Value.Length >= 32 ? "<token>" : m.Value);
+                line = Token.Replace(line, m => Words.Contains(m.Value) ? m.Value : "<token>");
                 line = Phone.Replace(line, m => m.Value.Count(char.IsDigit) >= 10 ? "<number>" : m.Value);
                 line = Number.Replace(line, "<number>");
                 line = line.Trim();
@@ -49,14 +62,17 @@ namespace Univer.Desktop.Core
             }
             catch (RegexMatchTimeoutException) { return "<line removed>"; }
         }
-        // An address keeps its kind, host and the shape of its path: the query, the fragment, user info and every number
-        // in the path go (/student/attentionStudents/123/ → /student/attentionStudents/{n}/).
+        // An address keeps its kind, host and the shape of its path: the query, the fragment, user info, every number in the
+        // path and every token-shaped segment go (/student/attentionStudents/12345/ → /student/attentionStudents/{n}/,
+        // /student/abcdefghijklmnopqrstuvwx/ → /student/{id}/). Both before the cut, so it never leaves half a token.
         internal static string Address(string url)
         {
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) return "<address>";
             if (uri.IsFile || uri.IsUnc) return "file:///<file>";
-            var path = Regex.Replace(uri.AbsolutePath, @"[^/]*\d[^/]*", "{n}", Options, Limit);
+            // A line is cleaned twice (the log, then the file): the id marker comes back escaped and must not read as a number.
+            var path = Regex.Replace(uri.AbsolutePath.Replace("%7Bid%7D", "{id}"), @"[^/]*\d[^/]*", "{n}", Options, Limit);
+            path = Regex.Replace(path, @"[^/]+", m => Token.IsMatch(m.Value) && !Words.Contains(m.Value) ? "{id}" : m.Value, Options, Limit);
             if (path.Length > 120) path = path.Substring(0, 120) + "…";
             return uri.Scheme + (uri.Host.Length > 0 ? "://" + uri.Host : ":") + path;
         }
