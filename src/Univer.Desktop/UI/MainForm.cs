@@ -50,7 +50,7 @@ namespace Univer.Desktop.UI
         private DownloadService downloads;
         private AutomationController automation;
         private SessionGuard guard = new SessionGuard();
-        private bool rotating, closing, error, storageFailed, credentialsUnreadable, settingsOpen, commandBusy, sidebarExpanded, manualExpanded;
+        private bool rotating, closing, sessionEnding, error, storageFailed, credentialsUnreadable, settingsOpen, commandBusy, sidebarExpanded, manualExpanded;
         private string failureCode = "", lastGet = SitePolicy.Home, lastMethod = "GET";
         private string lastDownloadPath;
         private string sourceGet = SitePolicy.Home, sourceMethod = "GET";
@@ -66,6 +66,13 @@ namespace Univer.Desktop.UI
         private float SidebarZoom { get { return Math.Max(0.8f, Math.Min(1.6f, appliedZoom / 100f)); } }
         private int SZ(int value) { return (int)Math.Round(value * layoutScale * SidebarZoom); }
         private ChromiumWebBrowser Active { get { return document ?? main; } }
+        // An awaited step runs on the page it began on: a rotation, a navigation or the end of the session during the
+        // await makes it stale.
+        private bool SessionMoved(SessionTicket ticket, ChromiumWebBrowser browser)
+        {
+            // The ticket is asked first: a rotation may already have dropped the page the step began on.
+            return ticket.Moved(Active, sessionEpoch, closing, rotating, sessionEnding) || IsDisposed || browser.IsDisposed;
+        }
         public MainForm(Storage storage, bool selfTest, bool liveSmoke, bool accountReview = false, bool reviewAll = false, Preferences preloadedPreferences = null, Task<PageShapes> preloadedShapes = null)
         {
             this.storage = storage; this.selfTest = selfTest; this.liveSmoke = liveSmoke; this.accountReview = accountReview; this.reviewAll = reviewAll; stopping = lifetime.Token;
@@ -127,12 +134,15 @@ namespace Univer.Desktop.UI
                     // The handler awaits, so the 200 ms timer fires again before the cover is removed.
                     if (recoveringPresentation) return;
                     recoveringPresentation = true;
+                    var ticket = SessionTicket.Take(Active, sessionEpoch);
                     try
                     {
                         var recoverable = guard.Suspend();
                         // A page that already has its content and waits for nothing is simply open: the notice would only worry.
                         var quiet = await AutomationController.EvaluateAsync(Active, "(function(){var p=window.__univerAutomationV1&&window.__univerAutomationV1.probe();return p&&p.domReady&&p.hasContent&&!p.hasPendingForm&&!p.loginPage&&!p.notice&&!p.agreement?'quiet':'busy'})()") == "quiet";
+                        if (SessionMoved(ticket, Active)) return;
                         await ApplyPresentationAsync();
+                        if (SessionMoved(ticket, Active)) return;
                         SetPresentation(Active, false, true);
                         if (!(quiet && recoverable)) SetStatus(recoverable ? "presentationSlow" : "automationFailed");
                     }
@@ -141,7 +151,12 @@ namespace Univer.Desktop.UI
                 }
                 // A quiet page is asked rarely (ProbePace); what the tick does for the app itself goes on every second.
                 if (PageSettled && !automation.ProbeDue(Visible && WindowState != FormWindowState.Minimized)) { if (automation.SignedInQuiet) SignedInWork(); }
-                else await automation.TickAsync(Active, credentials, prefs, document != null);
+                else
+                {
+                    var ticket = SessionTicket.Take(Active, sessionEpoch);
+                    await automation.TickAsync(Active, credentials, prefs, document != null);
+                    if (SessionMoved(ticket, Active)) return;
+                }
                 UpdateHistoryButtons(); UpdatePollingRate();
             };
             Resize += (s, e) => UpdatePollingRate(); VisibleChanged += (s, e) => UpdatePollingRate(); Activated += (s, e) => { EnterUpdates(); PageWoken(Active); if (DownloadsVisible) QueueAsync(PruneDownloadsAsync); };

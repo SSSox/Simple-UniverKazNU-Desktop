@@ -56,6 +56,9 @@ namespace Univer.Desktop.UI
                 if (action == SettingsAction.Manual) updated.AutoLoginPaused = true;
                 if (change != SettingsChange.AppearanceOnly)
                 {
+                    // The account changes here: a tick that began before this point must not act on the old page while the
+                    // write below runs, when the rotation flag and the epoch are still the ones it began with.
+                    sessionEnding = true;
                     automation.Navigating(); guard.Stop(); prefs.AutoLoginPaused = true; SyncKeptCopies();
                     // Persist the stop before replacing credentials or clearing the browser, and with it the mark that the
                     // old session still has to go: a run that ends before the profiles are replaced is finished by the next.
@@ -96,7 +99,7 @@ namespace Univer.Desktop.UI
                 guard.Stop(); ReportSessionFault(e, logout); Localize();
                 return false;
             }
-            finally { commandBusy = false; if (!closing) SetCommandEnabled(true); }
+            finally { sessionEnding = false; commandBusy = false; if (!closing) SetCommandEnabled(true); }
         }
         private static bool StorageFault(Exception e) { return e is IOException || e is UnauthorizedAccessException || e is System.Security.Cryptography.CryptographicException; }
         // A failed disk write is a storage error. A Chromium deadline while ending the old session is not: the session was
@@ -110,17 +113,24 @@ namespace Univer.Desktop.UI
         private async Task EndSessionAsync(bool remove)
         {
             var stopped = prefs.Clone(); stopped.AutoLoginPaused = true; stopped.SessionClearPending = true;
-            guard.Stop(); automation.Navigating(); prefs.AutoLoginPaused = true;
-            // The copies leave memory with the pause, before the write below: a refused write must not leave them in the tray.
-            SyncKeptCopies();
-            await CommitPreferencesAsync(stopped);
-            if (remove) { await RemoveAccountAsync(); credentials = null; }
-            // The sidebar says so while the old session ends: under the cover it must not still read «Вход сохранён».
-            if (!closing) UpdateAccountLine();
-            loggingOut = true;
-            try { await RotateSessionAsync(); } finally { loggingOut = false; }
-            // The sign-in page in the chosen language says it all: no banner over it (the owner's request).
-            if (!closing) { messages.FinishSettings(); RenderFeedback(); Localize(); }
+            // The session ends here, before the first write below can return: a tick that began before this point must not
+            // act on the old page while the pause is written, when the rotation flag and the epoch are still unchanged.
+            sessionEnding = true;
+            try
+            {
+                guard.Stop(); automation.Navigating(); prefs.AutoLoginPaused = true;
+                // The copies leave memory with the pause, before the write below: a refused write must not leave them in the tray.
+                SyncKeptCopies();
+                await CommitPreferencesAsync(stopped);
+                if (remove) { await RemoveAccountAsync(); credentials = null; }
+                // The sidebar says so while the old session ends: under the cover it must not still read «Вход сохранён».
+                if (!closing) UpdateAccountLine();
+                loggingOut = true;
+                try { await RotateSessionAsync(); } finally { loggingOut = false; }
+                // The sign-in page in the chosen language says it all: no banner over it (the owner's request).
+                if (!closing) { messages.FinishSettings(); RenderFeedback(); Localize(); }
+            }
+            finally { sessionEnding = false; }
         }
         private async Task LogoutAsync()
         {

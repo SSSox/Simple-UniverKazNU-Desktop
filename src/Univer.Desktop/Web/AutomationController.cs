@@ -223,7 +223,11 @@ namespace Univer.Desktop.Web
             if (p.Bool("loginPage")) { await LoginAsync(browser, credentials, p, doc, now); return after; }
             if (guard.LoginDocument != null && p.Bool("hasContent")) { guard.Authenticated(); resumePending = resumeUrl != null; status("ready"); }
             if (await NoticeAsync(browser, p, doc, now, epoch)) return after;
-            await AgreementAsync(browser, p, doc, now);
+            // The notice's submission can end the session or replace the page: never continue to the agreement on the
+            // page its own probe found.
+            if (epoch != generation) return after;
+            await AgreementAsync(browser, p, doc, now, epoch);
+            if (epoch != generation) return after;
             if (!p.Bool("notice") && !p.Bool("agreement"))
             {
                 status("ready");
@@ -335,21 +339,30 @@ namespace Univer.Desktop.Web
             {
                 guard.Notices.Submitted(key, now);
                 if (await CallAsync(browser, "submitNotice", doc, episode) == "not-ready") guard.Notices.Release(key);
+                // The result of a submission the session outlived is no reason to go on to its agreement.
+                if (epoch != generation) return true;
             }
             return false;
         }
-        // The explicitly approved agreement: tick its checkbox, then submit it once.
-        private async Task AgreementAsync(ChromiumWebBrowser browser, Probe p, string doc, long now)
+        // The explicitly approved agreement: tick its checkbox, then submit it once. Every awaited confirmation is
+        // followed by the generation check: a session that ended or a page that was replaced during it ends the step.
+        private async Task AgreementAsync(ChromiumWebBrowser browser, Probe p, string doc, long now, int epoch)
         {
             if (!p.Bool("agreement")) { agreementTimer.Reset(); if (p.Bool("hasContent")) guard.Agreements.Observe(false, now); return; }
             guard.Agreements.Observe(true, now); var key = p.Str("agreementKey"); var episode = p.Str("agreementEpisode");
             if (guard.Agreements.CanSubmit(key, now))
             {
-                if (!p.Bool("agreementChecked")) await CallAsync(browser, "checkAgreement", doc, episode);
+                if (!p.Bool("agreementChecked"))
+                {
+                    await CallAsync(browser, "checkAgreement", doc, episode);
+                    // A ticked box on a page the session left is not an agreement to submit.
+                    if (epoch != generation) return;
+                }
                 else if (p.Bool("agreementEnabled"))
                 {
                     guard.Agreements.Submitted(key, now); pendingAgreement = episode; agreementAt = now;
                     if (await CallAsync(browser, "submitAgreement", doc, episode) == "not-ready") { guard.Agreements.Release(key); pendingAgreement = null; }
+                    if (epoch != generation) return;
                 }
             }
             if (agreementTimer.Expired(episode, now, OutcomeLimit)) { failedAgreement = true; status("agreementFailed"); }
