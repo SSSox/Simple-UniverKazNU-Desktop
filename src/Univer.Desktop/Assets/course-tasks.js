@@ -420,9 +420,7 @@
         var anchor = rows[0].closest('td.tt')?.firstElementChild, list = template(scripts(), 'task\\/list');
         if (!anchor || !list) return;
         if (!course) {
-            var weeks = rows.map(weekRow);
-            var now = (weeks.find(function (w) { return w.current; }) || {number:0}).number;
-            var picked = weeks.filter(function (w) { return w.tasks > 0; }).sort(function (a, b) { return Math.abs(a.number - now) - Math.abs(b.number - now); }).slice(0, 10);
+            var picked = busy(rows.map(weekRow));
             var record = course = {done:0, total:picked.length ? 1 : 0, items:[], failed:[], course:location.pathname, box:kept?.box,
                 refresh:function () { var old = course; course = null; weeksPage(true, old); }};
             var run = generation, cache = stored(), lang = language;

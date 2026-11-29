@@ -797,7 +797,7 @@
     }
 
     // Tab pages: Главная has the tiles, Бакалавр leads with the GPA, Е-услуги switches between the catalogue and requests.
-    var marked = new Set(), credentialSources = new Map(), hiddenPresentation = new Map();
+    var marked = new Set(), credentialSources = new Map(), hiddenPresentation = new Map(), credentialRead = 0;
     function hidePresentation(node) {
         if (!hiddenPresentation.has(node)) hiddenPresentation.set(node, {value:node.style.getPropertyValue('display'), priority:node.style.getPropertyPriority('display')});
         node.style.setProperty('display', 'none', 'important');
@@ -809,6 +809,7 @@
         credentialSources.set(host, wrapper);
     }
     function restoreCredentialSources() {
+        credentialRead++;
         credentialSources.forEach(function (wrapper, host) {
             if (wrapper.parentNode === host) { while (wrapper.firstChild) host.insertBefore(wrapper.firstChild, wrapper); wrapper.remove(); }
         });
@@ -950,11 +951,14 @@
             wifiTitle(title); mark(body, 'univer-app-credentials-host'); wrapCredentialSource(body);
             var pending = own(document.createElement('p')); pending.className = 'univer-app-pending univer-app-credentials'; pending.textContent = hubText().loading; body.appendChild(pending);
             var reader = window.__univerOverviewV1?.page; if (!reader) { pending.remove(); return; }
+            var pass = credentialRead;
             reader('/ssc/').then(function (doc) {
-                pending.remove(); if (!body.classList.contains('univer-app-credentials-host')) return;
+                // A read released with its pass appends nothing to the next pass's host.
+                if (pass !== credentialRead) return;
+                pending.remove(); if (!body.classList.contains('univer-app-credentials-host') || body.querySelector('.univer-app-credentials')) return;
                 var source = Array.from(doc.querySelectorAll('li')).map(readCredentials).find(Boolean);
                 if (source) { if (!source.heading) source.heading = cleanText(title); body.appendChild(credentialPanel(source, false)); }
-            }, function () { pending.remove(); });
+            }, function () { if (pass === credentialRead) pending.remove(); });
         });
     }
     function gpaCards() {

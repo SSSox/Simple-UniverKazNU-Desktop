@@ -4,7 +4,7 @@
    background, which keeps one budget for all tabs: a form already sent is not sent again, and at most three are sent a
    minute. Without a reservation nothing is clicked. A page the student has started answering is left to the student,
    and a form that is still there after 25 s stays on screen for the student too: the page is never reloaded and a POST
-   is never repeated. */
+   is never repeated. A submission held for a dialog that has since left the page still ends at the same 25 s. */
 (function () {
     'use strict';
     var ext = globalThis.__univerExtV1;
@@ -94,10 +94,7 @@
     async function readAgreement(p, now) {
         var episode = p.agreementEpisode, key = p.agreementKey;
         if (agreement.episode !== episode) { agreement.episode = episode; agreement.since = now; }
-        if (agreement.pending) {
-            if (now - agreement.at > OUTCOME) { agreement.pending = ''; agreement.failed = true; }
-            return !agreement.failed;
-        }
+        if (agreement.pending) return !agreement.failed;
         if (agreement.failed) return false;
         if (now - agreement.since > OUTCOME) { agreement.failed = true; return false; }
         var can = await budget('can', 'agreement', key);
@@ -121,6 +118,9 @@
             try { p = raw ? JSON.parse(raw) : null; } catch (_) { p = null; }
             if (!p || p.trusted !== true || !p.ready || typeof p.document !== 'string') return;
             var now = Date.now(), active = false;
+            // A held submission always ends at the OUTCOME, even when the dialog has left the page: otherwise the poll
+            // would never see the work as finished and would tick forever.
+            if (agreement.pending && now - agreement.at > OUTCOME) { agreement.pending = ''; agreement.failed = true; }
             if (p.notice === true && typeof p.noticeKey === 'string' && typeof p.noticeEpisode === 'string') active = await readNotice(p, now) || active;
             else if (p.agreement === true && typeof p.agreementKey === 'string' && typeof p.agreementEpisode === 'string') active = await readAgreement(p, now) || active;
             if (p.notice || p.agreement) { absentSince = 0; } else if (p.hasContent) {

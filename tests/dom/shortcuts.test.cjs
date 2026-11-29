@@ -331,3 +331,24 @@ test('a scroll during a drag keeps the tile on the pointer and does not move the
   p.w.__univerDesktop.apply(false, false, 'ru');
   p.close();
 });
+
+test('a credential read left over from a released pass appends no second panel', async () => {
+  const p = page('https://univer.kaznu.kz/student/bachelor/');
+  // Бакалавр: the Wi-Fi section is only a title; its values are read from Е-услуги.
+  p.d.getElementById('l4').insertAdjacentHTML('beforeend', '<table class="mt"><tr><td class="ct">Wi-Fi КазНУ</td><td class="tt"></td></tr></table>');
+  const reads = [];
+  p.w.__univerOverviewV1 = Object.assign({}, p.w.__univerOverviewV1, { page: () => new Promise(resolve => reads.push(resolve)) });
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  assert.equal(reads.length, 1, 'an empty section is read once');
+  p.w.__univerDesktop.apply(false, false, 'ru');
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  assert.equal(reads.length, 2, 'Reading again reads it again');
+  const doc = new p.w.DOMParser().parseFromString('<ul><li>Wi-Fi КазНУ Логин: student1 Пароль: secret1</li></ul>', 'text/html');
+  const panels = () => p.d.querySelectorAll('section.univer-app-credentials').length;
+  reads[1](doc); for (let i = 0; i < 4; i++) await Promise.resolve();
+  assert.equal(panels(), 1);
+  reads[0](doc); for (let i = 0; i < 4; i++) await Promise.resolve();
+  assert.equal(panels(), 1, 'the read released with its pass adds nothing');
+  assert.equal(p.d.querySelectorAll('.univer-app-pending').length, 0);
+  p.close();
+});

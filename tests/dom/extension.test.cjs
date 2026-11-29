@@ -573,3 +573,23 @@ test('the page world answers only the five confirmation calls, never sign-in',as
  assert.equal(JSON.parse(answers[0].value).trusted,true);
  p.close();
 });
+
+test('a reservation whose dialog has left the page ends at the outcome, so the poll can stop',{timeout:20000},async()=>{
+ const bg=background();let now=Date.now(),probes=0;
+ // The page's own handler closes the dialog and never answers the send, so the driver holds the reservation with no
+ // form left to act on.
+ const p=confirmPage(bg,'/student/news/',agreementHtml,{before:w=>{
+  w.Date.now=()=>now;
+  w.agree=()=>{w.setTimeout(()=>{const m=w.document.getElementById('modal_agreement');if(m)m.remove();},10);};
+ }});
+ p.d.addEventListener('univer-ext-call',e=>{if(JSON.parse(e.detail).method==='probe')probes++;},true);
+ await until(()=>p.messages.some(m=>m.type==='confirm'&&m.op==='reserve'&&m.kind==='agreement'),5000);
+ await pause(800);
+ assert.equal(Object.keys(bg.budgets.budgets.agreement.reserved).length,1,'the submission holds the form');
+ assert.equal(p.d.getElementById('modal_agreement'),null,'the page took the dialog away');
+ now+=57000;
+ await pause(1600);
+ const settled=probes;await pause(1200);
+ assert.equal(probes,settled,'the poll stopped instead of ticking on a reservation nothing can end');
+ p.close();
+});

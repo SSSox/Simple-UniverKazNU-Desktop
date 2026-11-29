@@ -428,3 +428,22 @@ test('switching open and closed assignments moves the list to its new height at 
   assert.equal(views[0].getAttribute('aria-pressed'), 'true');
   p.w.__univerMotionUI = real; p.close();
 });
+
+test('every week with assignments is read, not only the ten nearest the current one', async () => {
+  const numbers = [4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
+  const many = shell(panel(row('<td class="ct"><span><a href="/student/discussion/index/2026/1/">Список дисциплин</a></span></td>', 'top') +
+    row('<td class="tt"><table class="inner"><tr><th></th><th>Неделя</th><th>Период</th><th>Количество ресурсов</th><th>Количество заданий</th><th></th></tr></table>' +
+      '<div class="inner scrool" id="scroll"><table class="inner" id="weeks">' +
+      numbers.map(n => weekRow(n, 1, 0, n === 9)).join('') + '</table></div></td>')),
+    '$("tr.link").dblclick(function () { window.location = "/student/discussion/task/list/501/7101/2026/1/" + this.id+"/"; });');
+  const routes = {};
+  numbers.forEach(n => { routes['/student/discussion/task/list/501/7101/2026/1/' + n + '/'] =
+    taskList([{ id: 9100 + n, title: 'Задание недели ' + n, start: -3, end: n === 9 ? 1 : -30 }], n); });
+  const p = page(many, 'https://univer.kaznu.kz/student/discussion/acpos/week/list/501/7101/2026/1/', { routes, storage: { [ACCOUNT]: 'a1' } });
+  apply(p); await settle();
+  const read = p.requests.map(r => r.address).filter(a => a.startsWith('/student/discussion/task/list/'));
+  assert.equal(read.length, numbers.length, 'a read for every week that lists assignments');
+  assert.ok(read.includes('/student/discussion/task/list/501/7101/2026/1/20/'), 'the week far from the current one is read too');
+  assert.equal(p.d.querySelector('.univer-app-tasks').dataset.busy, 'false', 'the progress counter finishes');
+  p.close();
+});
