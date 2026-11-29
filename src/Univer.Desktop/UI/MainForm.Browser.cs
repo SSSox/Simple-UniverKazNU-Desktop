@@ -59,10 +59,10 @@ namespace Univer.Desktop.UI
             var wasBusy = loading.Visible;
             if (busy && !wasBusy) presentationBegan = DateTime.UtcNow;
             var reveal = ++revealGeneration;
-            if (busy) { var shown = !loading.Visible; loading.Visible = true; if (!DownloadsVisible) { loading.BringToFront(); if (OfflineShown) offlineView.BringToFront(); } if (shown && loading.IsHandleCreated) loading.Refresh(); return; }
+            if (busy) { var shown = !loading.Visible; loading.Visible = true; if (!DownloadsVisible) { loading.BringToFront(); if (OfflineShown) offlineView.BringToFront(); } if (shown && loading.IsHandleCreated) loading.Refresh(); UpdatePollingRate(); return; }
             if (!wasBusy) return;
             if (Program.FirstReveal == 0) Program.FirstReveal = Program.Clock.ElapsedMilliseconds;
-            if (selfTest || accountReview) { loading.Visible = false; ScheduleShape(browser); QueueAsync(UpdateSiteTitleAsync); return; }
+            if (selfTest || accountReview) { loading.Visible = false; UpdatePollingRate(); ScheduleShape(browser); QueueAsync(UpdateSiteTitleAsync); return; }
             // Uncover once Chromium has painted the revealed page (two frames later), at most 48 ms on: uncovering at once could
             // show the compositor's empty surface for a frame. A hidden window paints nothing, so the delay ends the wait there.
             QueueAsync(async () =>
@@ -75,7 +75,7 @@ namespace Univer.Desktop.UI
                 await Task.WhenAny(AutomationController.PaintedAsync(browser), Task.Delay(48));
 #endif
                 if (closing || reveal != revealGeneration) return;
-                loading.Visible = false; ScheduleShape(browser);
+                loading.Visible = false; UpdatePollingRate(); ScheduleShape(browser);
                 if (prefs.Animations && !Motion.KeyboardInput && browser == Active)
                     await AutomationController.EvaluateAsync(browser, "if(window.__univerMotionUI && !window.__univerAutomationV1?.probe().hasPendingForm){window.__univerMotionUI.reveal(document.getElementById('l4'),'content');} 'motion'");
                 await UpdateSiteTitleAsync();
@@ -350,7 +350,7 @@ namespace Univer.Desktop.UI
             SetPresentation(main, false, true);
             lastGet = sourceGet; lastMethod = sourceMethod; siteTitle = siteSection = "";
             error = false; messages.Update("ready"); Localize(); UpdateHistoryButtons(); QueueAsync(UpdateSiteTitleAsync);
-            UpdateOffline();
+            UpdateOffline(); UpdatePollingRate();
         }
         // Opens a viewer link in main like the same click there; the link back to the source page only closes the viewer.
         private void LeaveDocument(string url)

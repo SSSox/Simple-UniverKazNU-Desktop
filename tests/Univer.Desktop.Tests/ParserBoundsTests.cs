@@ -330,6 +330,143 @@ namespace Univer.Desktop.Tests
             Assert.IsType<PreviewLimitException>(error);
         }
 
+        private static byte[] BiffRecord(int type, params byte[] body)
+        {
+            var record = new byte[4 + body.Length];
+            Put16(record, 0, type); Put16(record, 2, body.Length);
+            body.CopyTo(record, 4);
+            return record;
+        }
+        private static byte[] XlsContainer(byte[] workbook)
+        {
+            // Minimal 512-byte-sector compound file: the FAT sectors, one directory sector and the Workbook stream.
+            const int sectorSize = 512;
+            var streamSectors = Math.Max(8, (workbook.Length + sectorSize - 1) / sectorSize);
+            var fatSectors = 1;
+            while (fatSectors * 128 < fatSectors + 1 + streamSectors) fatSectors++;
+            var first = fatSectors + 1;
+            var data = new byte[(1 + first + streamSectors) * sectorSize];
+            Put(data, 0, unchecked((int)0xE011CFD0)); Put(data, 4, unchecked((int)0xE11AB1A1));
+            Put16(data, 0x1E, 9); Put16(data, 0x20, 6);
+            Put(data, 0x2C, fatSectors); Put(data, 0x30, fatSectors); Put(data, 0x38, 4096);
+            Put(data, 0x3C, unchecked((int)0xFFFFFFFE)); Put(data, 0x44, unchecked((int)0xFFFFFFFE));
+            for (var i = 0; i < 109; i++) Put(data, 0x4C + i * 4, i < fatSectors ? i : -1);
+            var fat = sectorSize;
+            for (var i = 0; i < fatSectors; i++) Put(data, fat + i * 4, unchecked((int)0xFFFFFFFD));
+            Put(data, fat + fatSectors * 4, unchecked((int)0xFFFFFFFE));
+            for (var i = 0; i < streamSectors; i++)
+                Put(data, fat + (first + i) * 4, i + 1 < streamSectors ? first + i + 1 : unchecked((int)0xFFFFFFFE));
+            // Directory (Root Entry + Workbook)
+            var dir = (1 + fatSectors) * sectorSize;
+            var rootName = Encoding.Unicode.GetBytes("Root Entry\0");
+            rootName.CopyTo(data, dir); Put16(data, dir + 64, rootName.Length); data[dir + 66] = 5;
+            Put(data, dir + 116, unchecked((int)0xFFFFFFFE));
+            var bookName = Encoding.Unicode.GetBytes("Workbook\0");
+            bookName.CopyTo(data, dir + 128); Put16(data, dir + 128 + 64, bookName.Length); data[dir + 128 + 66] = 2;
+            Put(data, dir + 128 + 116, first); Put(data, dir + 128 + 120, workbook.Length);
+            workbook.CopyTo(data, (1 + first) * sectorSize);
+            return data;
+        }
+        private static byte[] XlsWorkbook(int sheetCount, bool shareOffset, int sheetPaddingRecords = 0, int hidden = 0)
+        {
+            var bof = BiffRecord(0x0809, 0x00, 0x06, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00);
+            var eof = BiffRecord(0x000A);
+            var sheetStream = new List<byte>();
+            sheetStream.AddRange(bof);
+            for (var i = 0; i < sheetPaddingRecords; i++) sheetStream.AddRange(BiffRecord(0x0201, 0, 0, 0, 0, 0, 0));
+            sheetStream.AddRange(eof);
+            var sheetBytes = sheetStream.ToArray();
+            var sheetName = new byte[] { 1, 0, (byte)'S' }; // ShortXLUnicodeString "S"
+            var boundSize = 4 + 6 + sheetName.Length;
+            var sheetsStart = bof.Length + sheetCount * boundSize + eof.Length;
+            var stream = new List<byte>(sheetsStart + (shareOffset ? 1 : sheetCount) * sheetBytes.Length);
+            stream.AddRange(bof);
+            for (var i = 0; i < sheetCount; i++)
+            {
+                var offset = shareOffset ? sheetsStart : sheetsStart + i * sheetBytes.Length;
+                var body = new byte[6 + sheetName.Length];
+                Put(body, 0, offset); body[4] = (byte)(i < hidden ? 1 : 0); sheetName.CopyTo(body, 6);
+                stream.AddRange(BiffRecord(0x0085, body));
+            }
+            stream.AddRange(eof);
+            var copies = shareOffset ? 1 : sheetCount;
+            for (var i = 0; i < copies; i++) stream.AddRange(sheetBytes);
+            return XlsContainer(stream.ToArray());
+        }
+
+        [Fact]
+        public void Xls_TooManyWorksheetsAreRejected()
+        {
+            var file = XlsWorkbook(257, false);
+            var error = Within(20, stop => Xunit.Record.Exception(() => XlsHtml.Read(file, Options, stop)));
+            Assert.IsType<PreviewLimitException>(error);
+        }
+
+        [Fact]
+        public void Xls_WorkbookAtTheSheetLimitStillReads()
+        {
+            var file = XlsWorkbook(256, false);
+            var book = Within(20, stop => XlsHtml.Read(file, Options, stop));
+            Assert.Equal(256, book.Sheets.Count);
+        }
+
+        [Fact]
+        public void Xls_RepeatedWorksheetOffsetsAreNotReparsed()
+        {
+            var file = XlsWorkbook(16, true, 3000);
+            var error = Within(20, stop => Xunit.Record.Exception(() => XlsHtml.Read(file, Options, stop)));
+            Assert.IsType<InvalidDataException>(error);
+        }
+
+        // Sheets that start at their own offsets but run into one formula text split over CONTINUE records.
+        private static byte[] XlsSharedTail(int sheetCount, int continues)
+        {
+            var bof = BiffRecord(0x0809, 0x00, 0x06, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00);
+            var eof = BiffRecord(0x000A);
+            var sheetName = new byte[] { 1, 0, (byte)'S' };
+            var prefix = bof.Length + 4;
+            var sheetsStart = bof.Length + sheetCount * (4 + 6 + sheetName.Length) + eof.Length;
+            var stream = new List<byte>();
+            stream.AddRange(bof);
+            for (var i = 0; i < sheetCount; i++)
+            {
+                var body = new byte[6 + sheetName.Length];
+                Put(body, 0, sheetsStart + i * prefix); sheetName.CopyTo(body, 6);
+                stream.AddRange(BiffRecord(0x0085, body));
+            }
+            stream.AddRange(eof);
+            for (var i = 0; i < sheetCount; i++)
+            {
+                // An unknown record whose body covers the later prefixes, so every sheet reaches the shared tail.
+                var skip = (sheetCount - 1 - i) * prefix;
+                stream.AddRange(bof);
+                stream.Add(0xEE); stream.Add(0x0E); stream.Add((byte)skip); stream.Add((byte)(skip >> 8));
+            }
+            var formula = new byte[20]; formula[12] = 0xFF; formula[13] = 0xFF;
+            stream.AddRange(BiffRecord(0x0006, formula));
+            stream.AddRange(BiffRecord(0x0207, 1, 0, 0, (byte)'x'));
+            var more = new byte[8000];
+            for (var i = 0; i < continues; i++) stream.AddRange(BiffRecord(0x003C, more));
+            stream.AddRange(eof);
+            return XlsContainer(stream.ToArray());
+        }
+
+        [Fact]
+        public void Xls_ContinuedFormulaTextCountsAgainstTheSheetBudget()
+        {
+            var file = XlsSharedTail(200, 90);
+            var error = Within(20, stop => Xunit.Record.Exception(() => XlsHtml.Read(file, Options, stop)));
+            Assert.IsType<PreviewLimitException>(error);
+        }
+
+        [Fact]
+        public void Xls_HiddenSheetsDoNotCountAgainstTheSheetLimit()
+        {
+            var file = XlsWorkbook(300, false, 0, 299);
+            var book = Within(20, stop => XlsHtml.Read(file, Options, stop));
+            Assert.Single(book.Sheets);
+        }
+
         [Fact]
         public void Xlsx_EmptyRowsAcrossWorksheetsShareAParsingBudget()
         {

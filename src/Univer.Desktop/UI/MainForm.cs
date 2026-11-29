@@ -152,7 +152,8 @@ namespace Univer.Desktop.UI
                     return;
                 }
                 // A quiet page is asked rarely (ProbePace); what the tick does for the app itself goes on every second.
-                if (PageSettled && !automation.ProbeDue(Visible && WindowState != FormWindowState.Minimized)) { if (automation.SignedInQuiet) SignedInWork(); }
+                // A viewer is asked on every tick: its own history.back() can close it, and only a tick sees that.
+                if (document == null && PageSettled && !automation.ProbeDue(Visible && WindowState != FormWindowState.Minimized)) { if (automation.SignedInQuiet) SignedInWork(); }
                 else
                 {
                     var ticket = SessionTicket.Take(Active, sessionEpoch);
@@ -616,7 +617,14 @@ namespace Univer.Desktop.UI
         // has settled, the timer runs at a calmer 1 s pace; deadlines and attempt budgets use real time. A navigation goes
         // back to the fast pace at once. A settled page that is also quiet (AutomationController.Quiet) is asked more rarely
         // still (ProbePace), while the timer keeps doing the app's own work.
-        private bool PageSettled { get { return (settledForQa || !selfTest && !accountReview && DateTime.UtcNow - presentationBegan > TimeSpan.FromSeconds(10)) && !loading.Visible && document == null && guard.ReauthChallenge == null; } }
+        private bool PageSettled
+        {
+            get
+            {
+                var elapsed = (long)(DateTime.UtcNow - presentationBegan).TotalMilliseconds;
+                return ProbePace.Settled(settledForQa, selfTest || accountReview, elapsed, loading.Visible, guard.ReauthChallenge != null);
+            }
+        }
         // Self-test's own quiet stretch (QA step "idle"); otherwise a self-test page never counts as settled.
         private bool settledForQa;
         // What every tick on a signed-in page does for the app; a quiet page's skipped ticks do it too.
@@ -626,16 +634,18 @@ namespace Univer.Desktop.UI
             RecoverySucceeded(); OfflineSiteWorks(); ResumeDownload(); NoticeContent(); ScheduleContent(); ExamContent(); GradeContent(); LastGradesContent(); MaybeOfferPin();
         }
         // The user pressed something on the shown page or came back to the window: a page that was being asked rarely is
-        // asked now, and every second for a while (ProbePace.Active).
+        // asked now, and every second for a while (ProbePace.Active), or at 200 ms in the document viewer for Back.
         private void PageWoken(ChromiumWebBrowser browser)
         {
             if (automation == null || browser == null || browser != Active) return;
             var rested = !automation.RecentInput; automation.Woken();
+            UpdatePollingRate();
             if (rested && timer.Enabled && !closing && !rotating && !commandBusy && !error) QueueAsync(() => automation.TickAsync(browser, credentials, prefs, document != null));
         }
         private void UpdatePollingRate()
         {
-            var interval = Visible && WindowState != FormWindowState.Minimized && !PageSettled ? 200 : 1000;
+            var shown = Visible && WindowState != FormWindowState.Minimized;
+            var interval = ProbePace.Interval(shown, PageSettled, document != null, automation?.RecentInput ?? false);
             if (timer.Interval != interval) timer.Interval = interval;
         }
         // Back closes Downloads or the viewer before it goes back in the site; Forward belongs to the site only.

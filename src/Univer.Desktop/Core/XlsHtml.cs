@@ -10,7 +10,8 @@ namespace Univer.Desktop.Core
     // Excel 95 and older, encrypted and damaged files throw InvalidDataException.
     internal static class XlsHtml
     {
-        private const long FileLimit = 64L * 1024 * 1024;
+        private const long FileLimit = 64L * 1024 * 1024, TotalSheetLimit = 128L * 1024 * 1024;
+        private const int SheetCountLimit = 256;
         private sealed class Font { public bool Bold, Italic, Underline, Strike; public int Color = 0x7FFF; }
         private sealed class BoundSheet { public int Offset; public string Name; }
         public static PreviewDocument Convert(string path, PreviewOptions options, CancellationToken cancellation = default(CancellationToken))
@@ -72,6 +73,7 @@ namespace Univer.Desktop.Core
                         // Visible worksheets only: hidden sheets, chart sheets and macro sheets stay with the user's own program.
                         if (length >= 8 && (stream[body + 4] & 3) == 0 && stream[body + 5] == 0)
                             sheets.Add(new BoundSheet { Offset = (int)U32(stream, body), Name = Unicode(stream, body + 6, next, true, out _) });
+                        if (sheets.Count > SheetCountLimit) throw new PreviewLimitException();
                         break;
                     case 0x00FC:
                         var parts = new List<byte[]> { Slice(stream, body, length) };
@@ -106,12 +108,15 @@ namespace Univer.Desktop.Core
             foreach (var xf in xfs) book.Styles.Add(Style(xf, fonts, formats, palette, culture));
             if (book.Styles.Count == 0) book.Styles.Add(new SheetStyle { Format = "General" });
             Extensions(book, xfs, extensions, Scheme(theme, cancellation), palette);
+            var offsets = new HashSet<int>();
             var stored = 0;
+            long readBytes = 0;
             foreach (var sheet in sheets)
             {
                 if (sheet.Offset < 0 || sheet.Offset + 8 > stream.Length || U16(stream, sheet.Offset) != 0x0809) continue;
+                if (!offsets.Add(sheet.Offset)) throw new InvalidDataException("Repeated worksheet");
                 var data = new SheetData { Name = sheet.Name };
-                stored += Sheet(stream, sheet.Offset, data, book, strings, date1904, options, cancellation, stored);
+                stored += Sheet(stream, sheet.Offset, data, book, strings, date1904, options, cancellation, stored, ref readBytes);
                 book.Sheets.Add(data);
             }
             return book;
@@ -194,7 +199,7 @@ namespace Univer.Desktop.Core
         }
         // Palette index to rrggbb; 64 and above are the window's own colours (automatic), shown as the page's.
         private static string Color(int index, int[] palette) { return index >= 0 && index < 64 ? OfficeColors.Hex(palette[index]) : null; }
-        private static int Sheet(byte[] stream, int position, SheetData sheet, Workbook book, List<string> strings, bool date1904, PreviewOptions options, CancellationToken cancellation, int alreadyStored)
+        private static int Sheet(byte[] stream, int position, SheetData sheet, Workbook book, List<string> strings, bool date1904, PreviewOptions options, CancellationToken cancellation, int alreadyStored, ref long readBytes)
         {
             var culture = options.Culture; var stored = 0; var depth = 0;
             // A formula with a text result keeps it in the STRING record that follows.
@@ -212,6 +217,8 @@ namespace Univer.Desktop.Core
                 int type = U16(stream, position), length = U16(stream, position + 2), body = position + 4;
                 if (body + length > stream.Length) throw new InvalidDataException("Damaged workbook");
                 var next = body + length;
+                readBytes += next - position;
+                if (readBytes > TotalSheetLimit) throw new PreviewLimitException();
                 if (type == 0x0809) depth++;
                 else if (type == 0x000A) { if (--depth <= 0) break; }
                 // Records of an embedded chart (its own BOF … EOF) are not cells of this sheet.
@@ -262,6 +269,9 @@ namespace Univer.Desktop.Core
                                 {
                                     var size = U16(stream, next + 2);
                                     if (next + 4 + size > stream.Length) throw new InvalidDataException("Damaged workbook");
+                                    cancellation.ThrowIfCancellationRequested();
+                                    readBytes += 4 + size;
+                                    if (readBytes > TotalSheetLimit) throw new PreviewLimitException();
                                     parts.Add(Slice(stream, next + 4, size)); next += 4 + size;
                                 }
                                 var segments = new Segments(parts);
