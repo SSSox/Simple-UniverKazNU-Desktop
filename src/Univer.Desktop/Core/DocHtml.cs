@@ -650,15 +650,37 @@ namespace Univer.Desktop.Core
         // Formatted disk pages (FKP) give paragraph (PAPX) or character (CHPX) properties by file position.
         private sealed class FkpLookup
         {
-            private readonly byte[] word; private readonly int[] bounds; private readonly int[] pages; private readonly bool paragraphs;
+            private readonly byte[] word; private readonly int[] pages; private readonly bool paragraphs;
+            // The distinct bounds in order, and for the stretch that starts at each the first page whose bounds cover it (-1:
+            // none): what a search through the pages in file order finds, in any order of the bounds.
+            private readonly int[] edges; private readonly int[] owners;
             public FkpLookup(byte[] word, byte[] table, int offset, int size, bool paragraphs)
             {
                 this.word = word; this.paragraphs = paragraphs;
-                if (offset < 0 || size < 8 || (size - 4) % 8 != 0 || (long)offset + size > table.Length) { bounds = new int[0]; pages = new int[0]; return; }
+                if (offset < 0 || size < 8 || (size - 4) % 8 != 0 || (long)offset + size > table.Length) { pages = new int[0]; return; }
                 var count = (size - 4) / 8;
-                bounds = new int[count + 1]; pages = new int[count];
+                var bounds = new int[count + 1]; pages = new int[count];
                 for (var i = 0; i <= count; i++) bounds[i] = I32(table, offset + i * 4);
                 for (var i = 0; i < count; i++) pages[i] = (int)(U32(table, offset + (count + 1) * 4 + i * 4) & 0x3FFFFF);
+                var sorted = (int[])bounds.Clone(); Array.Sort(sorted);
+                var distinct = 1;
+                for (var i = 1; i <= count; i++) if (sorted[i] != sorted[distinct - 1]) sorted[distinct++] = sorted[i];
+                edges = new int[distinct]; Array.Copy(sorted, edges, distinct);
+                owners = new int[distinct];
+                // next[k] leads to the first stretch from k on that has no owner yet, so each stretch is taken once.
+                var next = new int[distinct];
+                for (var k = 0; k < distinct; k++) { owners[k] = -1; next[k] = k; }
+                for (var i = 0; i < count; i++)
+                {
+                    if (bounds[i] >= bounds[i + 1]) continue;
+                    var end = Array.BinarySearch(edges, bounds[i + 1]);
+                    for (var k = Unowned(next, Array.BinarySearch(edges, bounds[i])); k < end; k = Unowned(next, k + 1)) { owners[k] = i; next[k] = k + 1; }
+                }
+            }
+            private static int Unowned(int[] next, int k)
+            {
+                while (next[k] != k) { next[k] = next[next[k]]; k = next[k]; }
+                return k;
             }
             public bool Find(int position, out byte[] grpprl, out int from, out int to, out int istd)
             {
@@ -686,25 +708,29 @@ namespace Univer.Desktop.Core
             private bool Locate(int position, out int properties, out int start, out int end)
             {
                 properties = 0; start = end = -1;
-                for (var i = 0; i < pages.Length; i++)
+                var index = PageIndex(position);
+                if (index < 0) return false;
+                var fkp = (long)pages[index] * 512;
+                if (fkp + 512 > word.Length) return false;
+                var crun = word[fkp + 511];
+                if ((crun + 1) * 4 + crun * (paragraphs ? 13 : 1) > 511) return false;
+                for (var j = 0; j < crun; j++)
                 {
-                    if (position < bounds[i] || position >= bounds[i + 1]) continue;
-                    var fkp = (long)pages[i] * 512;
-                    if (fkp + 512 > word.Length) return false;
-                    var crun = word[fkp + 511];
-                    if ((crun + 1) * 4 + crun * (paragraphs ? 13 : 1) > 511) return false;
-                    for (var j = 0; j < crun; j++)
-                    {
-                        var first = I32(word, (int)fkp + j * 4); var next = I32(word, (int)fkp + (j + 1) * 4);
-                        if (position < first || position >= next) continue;
-                        start = first; end = next;
-                        var offset = paragraphs ? word[fkp + (crun + 1) * 4 + j * 13] : word[fkp + (crun + 1) * 4 + j];
-                        if (offset == 0) return false;
-                        properties = (int)fkp + offset * 2; return true;
-                    }
-                    return false;
+                    var first = I32(word, (int)fkp + j * 4); var next = I32(word, (int)fkp + (j + 1) * 4);
+                    if (position < first || position >= next) continue;
+                    start = first; end = next;
+                    var offset = paragraphs ? word[fkp + (crun + 1) * 4 + j * 13] : word[fkp + (crun + 1) * 4 + j];
+                    if (offset == 0) return false;
+                    properties = (int)fkp + offset * 2; return true;
                 }
                 return false;
+            }
+            private int PageIndex(int position)
+            {
+                if (pages.Length == 0) return -1;
+                var k = Array.BinarySearch(edges, position);
+                if (k < 0) k = ~k - 1;
+                return k < 0 ? -1 : owners[k];
             }
         }
         // Visits each property modifier with the offset of its operand.

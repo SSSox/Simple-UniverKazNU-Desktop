@@ -302,5 +302,60 @@ namespace Univer.Desktop.Tests
             Assert.Contains("<p class=\"note\" role=\"note\" data-text=\"Показано начало\"></p><pre class=\"text\">a &lt; b\nстрока 2</pre>", page);
             Assert.StartsWith("<html class=\"dark\">", PreviewTheme.Apply(page, true).Substring("<!doctype html>".Length));
         }
+        [Fact]
+        public void EqualLooksShareOneClassAndKeepClassNumbering()
+        {
+            // Styles 0 and 1 differ only in number format; style 2 has no CSS rule; styles 4 and 5 differ from 0 only in wrap/align.
+            var styles = "<numFmts count='1'><numFmt numFmtId='164' formatCode='0.0'/></numFmts>" +
+                "<fonts count='4'>" +
+                "<font/>" +
+                "<font><b/></font>" +
+                "<font><i/></font>" +
+                "<font><u/><strike/><color rgb='FFC00000'/></font>" +
+                "</fonts>" +
+                "<fills count='2'><fill><patternFill patternType='none'/></fill><fill><patternFill patternType='solid'><fgColor rgb='FFD7E6F5'/></patternFill></fill></fills>" +
+                "<cellXfs count='9'>" +
+                "<xf numFmtId='0' fontId='1' fillId='0'/>" +
+                "<xf numFmtId='164' fontId='1' fillId='0'/>" +
+                "<xf numFmtId='0' fontId='0' fillId='0'/>" +
+                "<xf numFmtId='0' fontId='2' fillId='0'/>" +
+                "<xf numFmtId='0' fontId='1' fillId='0'><alignment wrapText='1'/></xf>" +
+                "<xf numFmtId='0' fontId='1' fillId='0'><alignment horizontal='right'/></xf>" +
+                "<xf numFmtId='0' fontId='3' fillId='1'><alignment horizontal='left'/></xf>" +
+                "<xf numFmtId='164' fontId='3' fillId='1'><alignment horizontal='left'/></xf>" +
+                "<xf numFmtId='0' fontId='1' fillId='0'><alignment horizontal='justify'/></xf>" +
+                "</cellXfs>";
+            var sheet = "<sheetData><row r='1'>" +
+                "<c r='A1' s='0' t='inlineStr'><is><t>a</t></is></c>" +
+                "<c r='B1' s='1' t='inlineStr'><is><t>b</t></is></c>" +
+                "<c r='C1' s='2' t='inlineStr'><is><t>c</t></is></c>" +
+                "<c r='D1' s='3' t='inlineStr'><is><t>d</t></is></c>" +
+                "<c r='E1' s='4' t='inlineStr'><is><t>e</t></is></c>" +
+                "<c r='F1' s='5' t='inlineStr'><is><t>f</t></is></c>" +
+                "<c r='G1' s='6' t='inlineStr'><is><t>g</t></is></c>" +
+                "<c r='H1' s='7' t='inlineStr'><is><t>h</t></is></c>" +
+                "<c r='I1' s='8' t='inlineStr'><is><t>i</t></is></c>" +
+                "</row></sheetData>";
+            var html = Workbook(sheet, styles).Html;
+            Assert.Contains("<style data-doc>" +
+                ".grid .s0{font-weight:700}" +
+                ".grid .s3{font-style:italic}" +
+                ".grid .s4{font-weight:700}" +
+                ".grid .s5{font-weight:700}" +
+                ".grid .s6{text-decoration:underline line-through;color:#c00000;background:#d7e6f5;text-align:left}" +
+                ".grid .s8{font-weight:700;text-align:justify}" +
+                "</style>", html);
+            Assert.Contains(
+                "<td class=\"s0\">a</td>" +
+                "<td class=\"s0\">b</td>" +
+                "<td>c</td>" +
+                "<td class=\"s3\">d</td>" +
+                "<td class=\"w s4\">e</td>" +
+                "<td class=\"n s5\">f</td>" +
+                "<td class=\"s6\">g</td>" +
+                "<td class=\"s6\">h</td>" +
+                "<td class=\"w s8\">i</td>",
+                Body(html));
+        }
     }
 }

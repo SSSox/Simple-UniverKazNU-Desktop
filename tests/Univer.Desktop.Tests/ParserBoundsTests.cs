@@ -259,6 +259,46 @@ namespace Univer.Desktop.Tests
             Assert.Equal(bold, padded);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)] // one pair out of order must not bring the linear search back
+        public void Doc_ManyFkpPageBoundsStayCheapToLocate(bool unsorted)
+        {
+            // 40 000 one-character paragraphs after 159 200 earlier FKP entries: linear Locate scans them for every run.
+            const int paragraphs = 40000, prefixPages = 159200, runsPerPage = 50, textPages = paragraphs / runsPerPage;
+            var word = Doc(); word.Styles(1, _ => new byte[0]);
+            var text = new byte[paragraphs * 2];
+            for (var i = 0; i < paragraphs; i++) { text[i * 2] = (byte)'x'; text[i * 2 + 1] = (byte)'\r'; }
+            var origin = word.Document.Length;
+            word.Text(text, new[] { 0, text.Length });
+            var first = (word.Document.Length + 511) / 512;
+            var formatted = new byte[first * 512 + textPages * 512];
+            word.Document.CopyTo(formatted, 0);
+            var totalPages = prefixPages + textPages;
+            var table = new byte[(totalPages + 1) * 4 + totalPages * 4];
+            for (var i = 0; i < prefixPages; i++)
+            {
+                Put(table, i * 4, (int)((long)origin * i / prefixPages));
+                Put(table, (totalPages + 1) * 4 + i * 4, first);
+            }
+            if (unsorted) { Put(table, 0, 1); Put(table, 4, 0); }
+            for (var p = 0; p < textPages; p++)
+            {
+                var at = (first + p) * 512;
+                for (var r = 0; r <= runsPerPage; r++) Put(formatted, at + r * 4, origin + (p * runsPerPage + r) * 2);
+                for (var r = 0; r < runsPerPage; r++) formatted[at + (runsPerPage + 1) * 4 + r] = (byte)(r % 2 == 0 ? 250 : 252);
+                formatted[at + 500] = 3; formatted[at + 501] = 0x35; formatted[at + 502] = 0x08; formatted[at + 503] = 1;
+                formatted[at + 504] = 3; formatted[at + 505] = 0x35; formatted[at + 506] = 0x08; formatted[at + 507] = 0;
+                formatted[at + 511] = runsPerPage;
+                Put(table, (prefixPages + p) * 4, origin + p * runsPerPage * 2);
+                Put(table, (totalPages + 1) * 4 + (prefixPages + p) * 4, first + p);
+            }
+            Put(table, totalPages * 4, origin + text.Length);
+            word.Document = formatted; word.Pair(12, word.Append(table), table.Length); word.Pair(13, 0, 0);
+            var html = Within(5, stop => DocHtml.Convert(word.Document, name => name == "Data" ? word.Data : word.Table, Options, stop).Html);
+            Assert.Contains("<p><b>x</b></p><p>x</p>", html);
+        }
+
         // ---- Workbooks ----
         private static Workbook Xlsx(string[] targets, Action<ZipArchive> parts, CancellationToken stop, bool understateWorksheetLengths = false)
         {
@@ -529,6 +569,22 @@ namespace Univer.Desktop.Tests
             }
             Assert.Equal(SheetData.MergeLimit, book.Sheets.Sum(sheet => sheet.Merges.Count));
             Assert.Equal(0, book.Sheets[2].Merges.Count);
+        }
+
+        [Fact]
+        public void Sheet_ManyDistinctStylesStayCheapToDraw()
+        {
+            const int count = 60000;
+            var book = new Workbook();
+            var sheet = new SheetData { Name = "Лист" };
+            book.Sheets.Add(sheet);
+            for (var i = 0; i < count; i++)
+            {
+                book.Styles.Add(new SheetStyle { Color = i.ToString("x6", System.Globalization.CultureInfo.InvariantCulture) });
+                sheet.Cells[SheetData.Key(i / 100, i % 100)] = new SheetCell { Text = "x", Style = i };
+            }
+            var html = Within(5, stop => SheetMarkup.Write(book, Options, stop).Html);
+            Assert.Contains(".grid .s59999{color:#00ea5f}", html);
         }
     }
 }

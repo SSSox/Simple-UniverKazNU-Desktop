@@ -14,11 +14,6 @@ namespace Univer.Desktop.Core
         public int Align;           // 0 general, 1 left, 2 center, 3 right, 4 justify
         public bool Wrap;
         public string Format;       // Excel number format code
-        public bool SameLook(SheetStyle other)
-        {
-            return Bold == other.Bold && Italic == other.Italic && Underline == other.Underline && Strike == other.Strike &&
-                Color == other.Color && Fill == other.Fill && Align == other.Align && Wrap == other.Wrap;
-        }
     }
     internal enum CellKind { Text, Number, Logical, Error }
     internal sealed class SheetCell
@@ -65,7 +60,7 @@ namespace Univer.Desktop.Core
         public const int StoredCellLimit = 2000000;
         public static PreviewDocument Write(Workbook book, PreviewOptions options, System.Threading.CancellationToken cancellation)
         {
-            var css = new StringBuilder(); var used = new Dictionary<int, string>();
+            var css = new StringBuilder(); var used = new Dictionary<int, string>(); var byLook = new Dictionary<LookKey, string>();
             var body = new PreviewMarkup(cancellation);
             var visible = book.Sheets;
             if (visible.Count > 1)
@@ -76,7 +71,7 @@ namespace Univer.Desktop.Core
                 body.Append("</ul></nav>");
             }
             var budget = CellLimit;
-            for (var i = 0; i < visible.Count; i++) budget -= Sheet(body, book, visible[i], i + 1, options, used, css, budget);
+            for (var i = 0; i < visible.Count; i++) budget -= Sheet(body, book, visible[i], i + 1, options, used, byLook, css, budget);
             var html = new PreviewMarkup(cancellation);
             PreviewPage.Start(html, options.Title, null, css.ToString());
             if (visible.Count == 0) html.Append("<p class=\"note\" data-text=\"").Append(WebUtility.HtmlEncode(options.Label("sheetEmpty"))).Append("\"></p>");
@@ -84,7 +79,7 @@ namespace Univer.Desktop.Core
             return new PreviewDocument(html.ToString(), new List<PreviewImage>());
         }
         // Returns the number of cells written.
-        private static int Sheet(PreviewMarkup html, Workbook book, SheetData sheet, int number, PreviewOptions options, Dictionary<int, string> used, StringBuilder css, int budget)
+        private static int Sheet(PreviewMarkup html, Workbook book, SheetData sheet, int number, PreviewOptions options, Dictionary<int, string> used, Dictionary<LookKey, string> byLook, StringBuilder css, int budget)
         {
             html.Append("<section class=\"sheet\" id=\"sheet-").Append(number).Append("\"><h2>").Append(WebUtility.HtmlEncode(sheet.Name)).Append("</h2>");
             // The used area: cells with text or a fill, and merged areas that start in it. Formatting applied to whole
@@ -157,7 +152,7 @@ namespace Univer.Desktop.Core
                     html.Append("<td");
                     if (span != null && span[1] > 1) html.Append(" colspan=\"").Append(span[1]).Append('"');
                     if (span != null && span[0] > 1) html.Append(" rowspan=\"").Append(span[0]).Append('"');
-                    var classes = Classes(book, cell, used, css);
+                    var classes = Classes(book, cell, used, byLook, css);
                     if (classes.Length > 0) html.Append(" class=\"").Append(classes).Append('"');
                     html.Append('>');
                     if (cell != null && !string.IsNullOrEmpty(cell.Text)) html.Append(WebUtility.HtmlEncode(cell.Text));
@@ -181,9 +176,38 @@ namespace Univer.Desktop.Core
         private static bool HasVisibleColumnAfter(SheetData sheet, int shown, int last)
         { for (var c = shown + 1; c <= last; c++) if (!sheet.HiddenColumns.Contains(c)) return true; return false; }
         private static string Fill(Workbook book, int style) { return style >= 0 && style < book.Styles.Count ? book.Styles[style].Fill : null; }
+        // Two styles look alike when every field of this key matches (Wrap and Align values that emit no rule included).
+        private struct LookKey : IEquatable<LookKey>
+        {
+            public readonly bool Bold, Italic, Underline, Strike, Wrap;
+            public readonly int Align;
+            public readonly string Color, Fill;
+            public LookKey(SheetStyle style)
+            {
+                Bold = style.Bold; Italic = style.Italic; Underline = style.Underline; Strike = style.Strike;
+                Wrap = style.Wrap; Align = style.Align; Color = style.Color; Fill = style.Fill;
+            }
+            public bool Equals(LookKey other)
+            {
+                return Bold == other.Bold && Italic == other.Italic && Underline == other.Underline && Strike == other.Strike &&
+                    Color == other.Color && Fill == other.Fill && Align == other.Align && Wrap == other.Wrap;
+            }
+            public override bool Equals(object obj) { return obj is LookKey other && Equals(other); }
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    var hash = (Bold ? 1 : 0) | (Italic ? 2 : 0) | (Underline ? 4 : 0) | (Strike ? 8 : 0) | (Wrap ? 16 : 0);
+                    hash = hash * 397 ^ Align;
+                    hash = hash * 397 ^ (Color != null ? StringComparer.Ordinal.GetHashCode(Color) : 0);
+                    hash = hash * 397 ^ (Fill != null ? StringComparer.Ordinal.GetHashCode(Fill) : 0);
+                    return hash;
+                }
+            }
+        }
         // The cell's alignment class (numbers right, logical values and errors centred, as Excel's general alignment) and
         // a class for its format; formats that look alike share one class.
-        private static string Classes(Workbook book, SheetCell cell, Dictionary<int, string> used, StringBuilder css)
+        private static string Classes(Workbook book, SheetCell cell, Dictionary<int, string> used, Dictionary<LookKey, string> byLook, StringBuilder css)
         {
             var style = cell != null && cell.Style >= 0 && cell.Style < book.Styles.Count ? book.Styles[cell.Style] : null;
             var align = style?.Align ?? 0;
@@ -195,10 +219,8 @@ namespace Univer.Desktop.Core
             string name;
             if (!used.TryGetValue(cell.Style, out name))
             {
-                name = null;
-                foreach (var pair in used)
-                    if (pair.Value != null && book.Styles[pair.Key].SameLook(style)) { name = pair.Value; break; }
-                if (name == null)
+                var look = new LookKey(style);
+                if (!byLook.TryGetValue(look, out name))
                 {
                     var rule = new StringBuilder();
                     if (style.Bold) rule.Append("font-weight:700;"); if (style.Italic) rule.Append("font-style:italic;");
@@ -211,6 +233,7 @@ namespace Univer.Desktop.Core
                         name = "s" + used.Count;
                         css.Append(".grid .").Append(name).Append('{').Append(rule.ToString().TrimEnd(';')).Append('}');
                     }
+                    byLook[look] = name;
                 }
                 used[cell.Style] = name;
             }

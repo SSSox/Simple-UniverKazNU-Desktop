@@ -89,5 +89,118 @@ namespace Univer.Desktop.Tests
                 catch (IOException) { }
             }
         }
+        [Fact]
+        public void FormattingFollowsFkpBoundsAtEdgesEmptyIntervalsAndUnsortedBounds()
+        {
+            var sorted = RenderWithChpxBounds(
+                "ABCDEFGH\r",
+                origin => new[] { origin + 1, origin + 3, origin + 3, origin + 3, origin + 5, origin + 7, origin + 7 },
+                origin => new[]
+                {
+                    ChpxRun(origin + 1, origin + 3, 0x35, 0x08, 1), // Bold
+                    ChpxRun(origin + 3, origin + 3, 0x36, 0x08, 1), // Empty interval must never match
+                    ChpxRun(origin + 3, origin + 3, 0x3E, 0x2A, 1),
+                    ChpxRun(origin + 3, origin + 5, 0x36, 0x08, 1), // Italic
+                    ChpxRun(origin + 5, origin + 7, 0x3E, 0x2A, 1), // Underline
+                    ChpxRun(origin + 7, origin + 7, 0x35, 0x08, 1)  // Trailing empty interval
+                });
+            Assert.Contains("<p>A<b>BC</b><i>DE</i><u>FG</u>H</p>", sorted);
+
+            // Unsorted overlapping intervals: the first matching interval in table order wins.
+            var overlapping = RenderWithChpxBounds(
+                "ABCDEFGH\r",
+                origin => new[] { origin + 4, origin + 1, origin + 5, origin + 2, origin + 7 },
+                origin => new[]
+                {
+                    ChpxRun(origin + 1, origin + 4, 0x3E, 0x2A, 1), // Reversed [origin+4, origin+1) is empty
+                    ChpxRun(origin + 1, origin + 5, 0x35, 0x08, 1), // Matches [origin+1, origin+5) first
+                    ChpxRun(origin + 5, origin + 2, 0x3E, 0x2A, 1), // Reversed [origin+5, origin+2) is empty
+                    ChpxRun(origin + 2, origin + 7, 0x36, 0x08, 1)  // Only [origin+5, origin+7) reaches this
+                });
+            Assert.Contains("<p>A<b>BCDE</b><i>FG</i>H</p>", overlapping);
+
+            // Unsorted bounds where the first matching interval points to a damaged FKP page: stops without falling through.
+            var damagedFirst = RenderWithChpxBounds(
+                "ABCDEFGH\r",
+                origin => new[] { origin + 1, origin + 4, origin + 2, origin + 6 },
+                origin => new[]
+                {
+                    null, // Out-of-bounds page number
+                    ChpxRun(origin + 2, origin + 4, 0x36, 0x08, 1),
+                    ChpxRun(origin + 2, origin + 6, 0x35, 0x08, 1)
+                });
+            Assert.Contains("<p>ABCD<b>EF</b>GH</p>", damagedFirst);
+        }
+        private static byte[] ChpxRun(int first, int next, byte sprmLo, byte sprmHi, byte value)
+        {
+            var page = new byte[512];
+            BitConverter.GetBytes(first).CopyTo(page, 0);
+            BitConverter.GetBytes(next).CopyTo(page, 4);
+            page[8] = 250; // Offset * 2 = 500
+            page[500] = 3; // cb
+            page[501] = sprmLo; page[502] = sprmHi; page[503] = value;
+            page[511] = 1; // crun
+            return page;
+        }
+        private static string RenderWithChpxBounds(string text, Func<int, int[]> makeBounds, Func<int, byte[][]> makePages)
+        {
+            var container = new CompoundFile(File.ReadAllBytes(Doc));
+            var word = (byte[])container.Stream("WordDocument").Clone();
+            var lengths = 34 + BitConverter.ToUInt16(word, 32) * 2 + 2;
+            var blob = lengths + BitConverter.ToUInt16(word, lengths - 2) * 4 + 2;
+            var table = container.Stream((BitConverter.ToUInt16(word, 0x0A) & 0x0200) != 0 ? "1Table" : "0Table");
+
+            var chars = System.Text.Encoding.ASCII.GetBytes(text);
+            var origin = (word.Length + 511) / 512 * 512;
+            var bounds = makeBounds(origin);
+            var pages = makePages(origin);
+            var firstPage = (origin + chars.Length + 511) / 512;
+            var totalSize = firstPage * 512;
+            for (var i = 0; i < pages.Length; i++) if (pages[i] != null) totalSize += 512;
+            var padded = new byte[totalSize];
+            word.CopyTo(padded, 0);
+            chars.CopyTo(padded, origin);
+
+            var nextPage = firstPage;
+            var plcf = new byte[(pages.Length + 1) * 4 + pages.Length * 4];
+            for (var i = 0; i < bounds.Length; i++) BitConverter.GetBytes(bounds[i]).CopyTo(plcf, i * 4);
+            for (var i = 0; i < pages.Length; i++)
+            {
+                int pageIndex;
+                if (pages[i] == null) { pageIndex = firstPage + pages.Length + 10; }
+                else { pages[i].CopyTo(padded, nextPage * 512); pageIndex = nextPage++; }
+                BitConverter.GetBytes(pageIndex).CopyTo(plcf, (pages.Length + 1) * 4 + i * 4);
+            }
+
+            // Minimal style sheet with one plain Normal style, no PAPX table, and a single-piece CLX for the text.
+            var stsh = new byte[20];
+            BitConverter.GetBytes((ushort)18).CopyTo(stsh, 0);
+            BitConverter.GetBytes((ushort)0).CopyTo(stsh, 2);
+            BitConverter.GetBytes((ushort)10).CopyTo(stsh, 4);
+            var clx = new byte[5 + 8 + 8];
+            clx[0] = 2;
+            BitConverter.GetBytes(clx.Length - 5).CopyTo(clx, 1);
+            BitConverter.GetBytes(0).CopyTo(clx, 5);
+            BitConverter.GetBytes(chars.Length).CopyTo(clx, 9);
+            BitConverter.GetBytes(0x40000000 | origin * 2).CopyTo(clx, 15);
+
+            var combined = new byte[table.Length + stsh.Length + clx.Length + plcf.Length];
+            table.CopyTo(combined, 0);
+            var stshAt = table.Length; stsh.CopyTo(combined, stshAt);
+            var clxAt = stshAt + stsh.Length; clx.CopyTo(combined, clxAt);
+            var plcfAt = clxAt + clx.Length; plcf.CopyTo(combined, plcfAt);
+
+            BitConverter.GetBytes(stshAt).CopyTo(padded, blob + 1 * 8);
+            BitConverter.GetBytes(stsh.Length).CopyTo(padded, blob + 1 * 8 + 4);
+            BitConverter.GetBytes(plcfAt).CopyTo(padded, blob + 12 * 8);
+            BitConverter.GetBytes(plcf.Length).CopyTo(padded, blob + 12 * 8 + 4);
+            BitConverter.GetBytes(0).CopyTo(padded, blob + 13 * 8);
+            BitConverter.GetBytes(0).CopyTo(padded, blob + 13 * 8 + 4);
+            BitConverter.GetBytes(clxAt).CopyTo(padded, blob + 33 * 8);
+            BitConverter.GetBytes(clx.Length).CopyTo(padded, blob + 33 * 8 + 4);
+            BitConverter.GetBytes(chars.Length).CopyTo(padded, lengths + 12);
+
+            return Body(DocHtml.Convert(padded, name => name == "Data" ? container.Stream("Data") : combined, Options, System.Threading.CancellationToken.None).Html);
+        }
     }
 }
