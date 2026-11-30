@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Univer.Desktop.Core;
@@ -154,6 +156,99 @@ namespace Univer.Desktop.UI
             }
         }
 
+        // For several scroll positions, painting only the visible area gives the same pixels as painting the whole sheet,
+        // and skips off-screen steps when the sheet is taller than the viewport.
+        internal bool PartialPaintMatchesForQa(out string detail)
+        {
+            if (sheet.Size.Width <= 0 || sheet.Size.Height <= 0 || scroller.ClientSize.Width <= 0 || scroller.ClientSize.Height <= 0)
+            {
+                detail = "empty";
+                return false;
+            }
+            using (var full = new Bitmap(sheet.Size.Width, sheet.Size.Height, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(full)) { g.Clear(Theme.Background); sheet.Paint(g); }
+                var total = sheet.StepCountForQa;
+                var max = Math.Max(0, scroller.DisplayRectangle.Height - scroller.ClientSize.Height);
+                var positions = max > 0 ? new[] { 0, max / 3, max * 2 / 3, max } : new[] { 0 };
+                var savedY = -scroller.AutoScrollPosition.Y;
+                var fewer = false;
+                try
+                {
+                    foreach (var targetY in positions)
+                    {
+                        scroller.AutoScrollPosition = new Point(0, targetY);
+                        var scrollY = -scroller.AutoScrollPosition.Y;
+                        var w = Math.Min(scroller.ClientSize.Width, full.Width);
+                        var h = Math.Min(scroller.ClientSize.Height, full.Height - scrollY);
+                        using (var part = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+                        {
+                            int partRan;
+                            using (var g = Graphics.FromImage(part))
+                            {
+                                g.Clear(Theme.Background);
+                                g.TranslateTransform(0, -scrollY);
+                                partRan = sheet.Paint(g, new Rectangle(0, scrollY, w, h));
+                            }
+                            if (sheet.Size.Height > scroller.ClientSize.Height && partRan < total) fewer = true;
+                            string diff;
+                            if (!SamePixels(full, 0, scrollY, part, 0, 0, w, h, out diff))
+                            {
+                                detail = "mismatch scroll=" + scrollY + " ran=" + partRan + "/" + total + " " + diff;
+                                return false;
+                            }
+                            if (sheet.Size.Height > scroller.ClientSize.Height && (partRan <= 0 || partRan >= total))
+                            {
+                                detail = "bad step count scroll=" + scrollY + " ran=" + partRan + "/" + total;
+                                return false;
+                            }
+                            using (var view = new Bitmap(scroller.Width, scroller.Height, PixelFormat.Format32bppArgb))
+                            {
+                                scroller.DrawToBitmap(view, new Rectangle(Point.Empty, scroller.Size));
+                                if (scroller.LastPaintStepsForQa != partRan)
+                                {
+                                    detail = "host step mismatch scroll=" + scrollY + " host=" + scroller.LastPaintStepsForQa + " sheet=" + partRan;
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                    detail = "total=" + total + " positions=" + positions.Length + " sheet=" + sheet.Size.Height + " view=" + scroller.ClientSize.Height;
+                    return total > 0 && sheet.Size.Height > scroller.ClientSize.Height && fewer;
+                }
+                finally { scroller.AutoScrollPosition = new Point(0, savedY); }
+            }
+        }
+        private static bool SamePixels(Bitmap a, int ax, int ay, Bitmap b, int bx, int by, int width, int height, out string diff)
+        {
+            diff = "";
+            if (width <= 0 || height <= 0) return true;
+            var da = a.LockBits(new Rectangle(ax, ay, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                var db = b.LockBits(new Rectangle(bx, by, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    var rowA = new int[width];
+                    var rowB = new int[width];
+                    for (var y = 0; y < height; y++)
+                    {
+                        Marshal.Copy(IntPtr.Add(da.Scan0, y * da.Stride), rowA, 0, width);
+                        Marshal.Copy(IntPtr.Add(db.Scan0, y * db.Stride), rowB, 0, width);
+                        for (var x = 0; x < width; x++)
+                            if (rowA[x] != rowB[x])
+                            {
+                                diff = "at(" + x + "," + y + ") full=" + rowA[x].ToString("X8") + " view=" + rowB[x].ToString("X8");
+                                return false;
+                            }
+                    }
+                    return true;
+                }
+                finally { b.UnlockBits(db); }
+            }
+            finally { a.UnlockBits(da); }
+        }
+
         // A scrolling area that takes focus (a click, or the screen appearing over the page) and scrolls by the keys.
         private sealed class ScrollHost : Panel
         {
@@ -163,12 +258,15 @@ namespace Univer.Desktop.UI
                 AutoScroll = true; TabStop = true;
             }
             internal WeekSheet Sheet;
+            internal int LastPaintStepsForQa;
             protected override void OnPaint(PaintEventArgs e)
             {
                 using (var fill = new SolidBrush(Theme.Background)) e.Graphics.FillRectangle(fill, ClientRectangle);
                 if (Sheet == null) return;
+                var clip = e.ClipRectangle;
+                clip.Offset(-AutoScrollPosition.X, -AutoScrollPosition.Y);
                 e.Graphics.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
-                Sheet.Paint(e.Graphics);
+                LastPaintStepsForQa = Sheet.Paint(e.Graphics, clip);
             }
             // The student's own scrolling: keys, the wheel or the scroll bar (a position the view sets raises none of them).
             internal event Action UserScrolled;
@@ -209,7 +307,10 @@ namespace Univer.Desktop.UI
             private string exportHeading, exportNote;
             private float scale = 1;
             private Font titleFont, bodyFont, strongFont, metaFont;
-            private readonly List<Action<Graphics>> paint = new List<Action<Graphics>>();
+            private struct PaintStep { internal int Top, Bottom; internal Action<Graphics> Draw; }
+            private readonly List<PaintStep> paint = new List<PaintStep>();
+            internal int StepCountForQa { get { return paint.Count; } }
+            private static PaintStep Step(int top, int bottom, Action<Graphics> draw) { return new PaintStep { Top = top - 1, Bottom = bottom + 1, Draw = draw }; }
             internal string Title = "", Words = "";
             internal int TodayTop = -1, DayCount, GradesTop = -1, WeekBottom, ExamsTop = -1, ExamDays;
             internal readonly List<Rectangle> TitleBoxes = new List<Rectangle>();
@@ -341,14 +442,14 @@ namespace Univer.Desktop.UI
             private int Write(string text, Font font, Func<Color> color, int x, int y, int width)
             {
                 var height = Measure(text, font, width);
-                paint.Add(g => TextRenderer.DrawText(g, text, font, new Rectangle(x, y, width, height), color(), Wrap));
+                paint.Add(Step(y, y + height, g => TextRenderer.DrawText(g, text, font, new Rectangle(x, y, width, height), color(), Wrap)));
                 return y + height;
             }
             private int Card(DateTime day, List<ScheduleClass> classes, bool today, bool past, int left, int top, int width, StringBuilder words)
             {
                 var pad = D(16); var timeWidth = D(92); var gap = D(8);
                 var inner = width - pad * 2;
-                var steps = new List<Action<Graphics>>();
+                var steps = new List<PaintStep>();
                 var title = OfflineWeek.DayTitle(day, lang);
                 var titleHeight = Measure(title, strongFont, inner);
                 var chip = today ? Strings.Get("offlineToday", lang) : null;
@@ -357,18 +458,18 @@ namespace Univer.Desktop.UI
                 // The box is fixed here: y moves on below, and a painting step that read it would draw the name under the card.
                 var titleBox = new Rectangle(left + pad, y, inner, titleHeight); TitleBoxes.Add(titleBox);
                 // Colours are read when painting, so a theme switch repaints the laid-out sheet in the new one.
-                steps.Add(g => TextRenderer.DrawText(g, title, strongFont, titleBox, past ? Theme.Muted : Theme.Ink, Wrap));
+                steps.Add(Step(titleBox.Top, titleBox.Bottom, g => TextRenderer.DrawText(g, title, strongFont, titleBox, past ? Theme.Muted : Theme.Ink, Wrap)));
                 words.AppendLine(today ? title + " · " + chip : title);
                 if (chip != null)
                 {
                     var chipSize = TextRenderer.MeasureText(chip, metaFont, Size.Empty, Line);
                     var chipBox = new Rectangle(left + pad + Math.Min(titleWidth, inner) + gap, y + (titleHeight - chipSize.Height - D(4)) / 2, chipSize.Width + D(12), chipSize.Height + D(4));
                     if (chipBox.Right > left + width - pad) Fits = false;
-                    steps.Add(g =>
+                    steps.Add(Step(chipBox.Top, chipBox.Bottom, g =>
                     {
                         using (var path = Theme.Rounded(chipBox, chipBox.Height / 2f)) using (var fill = new SolidBrush(Theme.Selected)) g.FillPath(fill, path);
                         TextRenderer.DrawText(g, chip, metaFont, chipBox, Theme.AccentInk, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                    });
+                    }));
                 }
                 y += titleHeight + D(10);
                 foreach (var lesson in classes)
@@ -382,23 +483,23 @@ namespace Univer.Desktop.UI
                     var rowTop = lineTop + D(10);
                     var rowHeight = Math.Max(timeHeight, nameHeight + (detailsHeight > 0 ? D(2) + detailsHeight : 0));
                     var done = past || (today && lesson.End <= now);
-                    steps.Add(g =>
+                    steps.Add(Step(lineTop, rowTop + rowHeight, g =>
                     {
                         using (var pen = new Pen(Theme.Border)) g.DrawLine(pen, left + pad, lineTop, left + width - pad, lineTop);
                         TextRenderer.DrawText(g, time, bodyFont, new Rectangle(left + pad, rowTop, timeWidth, timeHeight), done ? Theme.Muted : Theme.Ink, Line);
                         TextRenderer.DrawText(g, lesson.Name, bodyFont, new Rectangle(left + pad + timeWidth, rowTop, nameWidth, nameHeight), done ? Theme.Muted : Theme.Ink, Wrap);
                         if (detailsHeight > 0) TextRenderer.DrawText(g, details, metaFont, new Rectangle(left + pad + timeWidth, rowTop + nameHeight + D(2), nameWidth, detailsHeight), Theme.Muted, Wrap);
-                    });
+                    }));
                     words.AppendLine(time + " " + lesson.Name + (details.Length > 0 ? " · " + details : ""));
                     y = rowTop + rowHeight + D(10);
                 }
                 var card = new Rectangle(left, top, width, y + D(4) - top);
-                paint.Add(g =>
+                paint.Add(Step(card.Top, card.Bottom, g =>
                 {
                     using (var path = Theme.Rounded(new RectangleF(card.X + .5f, card.Y + .5f, card.Width - 1, card.Height - 1), D(Kit.RadiusCard)))
                     using (var fill = new SolidBrush(Theme.Surface)) using (var pen = new Pen(today ? Theme.AccentInk : Theme.Border))
                     { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(fill, path); g.DrawPath(pen, path); g.SmoothingMode = SmoothingMode.None; }
-                });
+                }));
                 paint.AddRange(steps);
                 return card.Bottom;
             }
@@ -406,11 +507,11 @@ namespace Univer.Desktop.UI
             {
                 var pad = D(16); var labelWidth = D(92); var gap = D(8);
                 var inner = width - pad * 2;
-                var steps = new List<Action<Graphics>>();
+                var steps = new List<PaintStep>();
                 var title = course.Name; var titleHeight = Measure(title, strongFont, inner);
                 var y = top + D(14);
                 var titleBox = new Rectangle(left + pad, y, inner, titleHeight); TitleBoxes.Add(titleBox);
-                steps.Add(g => TextRenderer.DrawText(g, title, strongFont, titleBox, Theme.Ink, Wrap));
+                steps.Add(Step(titleBox.Top, titleBox.Bottom, g => TextRenderer.DrawText(g, title, strongFont, titleBox, Theme.Ink, Wrap)));
                 var line = new StringBuilder(title).Append(':');
                 y += titleHeight + D(10);
                 foreach (var score in course.Scores)
@@ -422,27 +523,39 @@ namespace Univer.Desktop.UI
                     var valueHeight = Measure(value, strongFont, valueWidth);
                     var rowTop = lineTop + D(10);
                     var rowHeight = Math.Max(labelHeight, valueHeight);
-                    steps.Add(g =>
+                    steps.Add(Step(lineTop, rowTop + rowHeight, g =>
                     {
                         using (var pen = new Pen(Theme.Border)) g.DrawLine(pen, left + pad, lineTop, left + width - pad, lineTop);
                         TextRenderer.DrawText(g, label, bodyFont, new Rectangle(left + pad, rowTop, labelWidth, labelHeight), Theme.Muted, Line);
                         TextRenderer.DrawText(g, value, strongFont, new Rectangle(left + pad + labelWidth, rowTop, valueWidth, valueHeight), Theme.Ink, Wrap);
-                    });
+                    }));
                     line.Append(' ').Append(label).Append(' ').Append(value);
                     y = rowTop + rowHeight + D(10);
                 }
                 words.AppendLine(line.ToString());
                 var card = new Rectangle(left, top, width, y + D(4) - top);
-                paint.Add(g =>
+                paint.Add(Step(card.Top, card.Bottom, g =>
                 {
                     using (var path = Theme.Rounded(new RectangleF(card.X + .5f, card.Y + .5f, card.Width - 1, card.Height - 1), D(Kit.RadiusCard)))
                     using (var fill = new SolidBrush(Theme.Surface)) using (var pen = new Pen(Theme.Border))
                     { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(fill, path); g.DrawPath(pen, path); g.SmoothingMode = SmoothingMode.None; }
-                });
+                }));
                 paint.AddRange(steps);
                 return card.Bottom;
             }
-            internal void Paint(Graphics g) { foreach (var step in paint) step(g); }
+            internal void Paint(Graphics g) { foreach (var step in paint) step.Draw(g); }
+            internal int Paint(Graphics g, Rectangle clip)
+            {
+                if (clip.Width <= 0 || clip.Height <= 0) return 0;
+                var ran = 0;
+                foreach (var step in paint)
+                {
+                    if (step.Bottom <= clip.Top || step.Top >= clip.Bottom) continue;
+                    step.Draw(g);
+                    ran++;
+                }
+                return ran;
+            }
             public void Dispose() { foreach (var font in new[] { titleFont, bodyFont, strongFont, metaFont }) font?.Dispose(); }
         }
     }

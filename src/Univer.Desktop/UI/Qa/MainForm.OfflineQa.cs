@@ -110,6 +110,10 @@ namespace Univer.Desktop.UI
                     offlineView.GradesBelowWeekForQa, "«Последние оценки» stands below the week with its saved time and each course's totals", results);
                 QaTrace("offline-layout " + offlineView.LayoutForQa);
                 Check(offlineView.TodayInViewForQa && offlineView.PaintedForQa, "today's card is scrolled into view when the screen appears (" + offlineView.LayoutForQa + ")", results);
+                string clipDetail;
+                var clipOk = offlineView.PartialPaintMatchesForQa(out clipDetail);
+                QaTrace("offline-clip " + clipOk + " " + clipDetail);
+                Check(clipOk, "clipped viewport painting matches full sheet pixels and skips off-screen steps (" + clipDetail + ")", results);
                 foreach (var lang in new[] { "ru", "kz", "en" })
                 {
                     prefs.Language = lang; Localize(); await Task.Delay(80);
