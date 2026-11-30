@@ -25,6 +25,7 @@ namespace Univer.Desktop.UI
         private DiagnosticLog DiagnosticEvents { get { return diagnosticLog ?? (diagnosticLog = new DiagnosticLog(DiagnosticSecrets)); } }
         private void NoteEvent(string text) { DiagnosticEvents.Add(DateTime.Now, text); }
         private void NoteStatus(string key) { if (key != null && !RoutineStatus.Contains(key)) NoteEvent("status " + key); }
+        private void NoteFailure(string source, Exception error) { NoteEvent(DiagnosticFile.Failure(source, error)); }
         // What could name the student or this computer, removed from every line wherever it appears.
         private IEnumerable<string> DiagnosticSecrets()
         {

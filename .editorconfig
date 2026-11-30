@@ -1,0 +1,24 @@
+# Describes the existing style of the repository; line endings are left to .gitattributes (* -text).
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cs,ps1,js,mjs}]
+indent_size = 4
+
+[tests/dom/*.cjs]
+indent_size = 2
+
+[*.{json,yml,yaml,csproj,props,xml}]
+indent_size = 2
+
+[packages*.lock.json]
+insert_final_newline = false
+
+[*.md]
+trim_trailing_whitespace = false

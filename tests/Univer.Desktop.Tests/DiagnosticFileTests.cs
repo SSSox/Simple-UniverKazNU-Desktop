@@ -127,5 +127,32 @@ namespace Univer.Desktop.Tests
             Assert.Equal(1, text.Split('\n').Count(l => l.Contains("networkError 49")));
             Assert.Equal("Univer-diagnostics-2026-11-20-0900.txt", DiagnosticFile.FileName(start));
         }
+
+        [Fact]
+        public void RecordedFailureKeepsOnlyExceptionTypeNamesAndDropsMessages()
+        {
+            var log = new DiagnosticLog(() => Secrets);
+            var start = new DateTime(2026, 11, 20, 9, 0, 0);
+            var secretMessage = "student.login https://univer.kaznu.kz/student/page?token=secret123 870112345678 personal text";
+            var inner = new System.IO.IOException("inner " + secretMessage);
+            var outer = new InvalidOperationException(secretMessage, inner);
+            var aggregate = new AggregateException(secretMessage, new UnauthorizedAccessException("nested " + secretMessage));
+
+            log.Add(start, DiagnosticFile.Failure("queued", outer));
+            log.Add(start.AddSeconds(10), DiagnosticFile.Failure("queued", aggregate));
+            log.Add(start.AddSeconds(20), DiagnosticFile.Failure("queued", new PendingCredentialRemovalException(inner)));
+            log.Add(start.AddSeconds(30), DiagnosticFile.Failure("queued", null));
+
+            var text = DiagnosticFile.Build(null, log.Items, Secrets, start);
+            Assert.Contains("queued failed InvalidOperationException/IOException", text);
+            Assert.Contains("queued failed AggregateException/UnauthorizedAccessException", text);
+            Assert.Contains("queued failed PendingCredentialRemovalException/IOException", text);
+            Assert.Contains("queued failed Exception", text);
+            Assert.DoesNotContain("<token>", text);
+            Assert.DoesNotContain("student.login", text);
+            Assert.DoesNotContain("personal text", text);
+            Assert.DoesNotContain("secret123", text);
+            Assert.DoesNotContain("870112345678", text);
+        }
     }
 }

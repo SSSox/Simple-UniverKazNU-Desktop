@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Univer.Desktop.Core;
@@ -247,6 +250,77 @@ namespace Univer.Desktop.Tests
         [Fact]
         public void PreferencesCopy_KeepsThePendingSessionClear()
         { Assert.True(new Preferences { SessionClearPending = true }.Clone().SessionClearPending); }
+        [Fact]
+        public void PreferencesClone_CopiesEveryPublicSettablePropertyAndCreatesFreshLists()
+        {
+            var properties = typeof(Preferences).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.CanRead && p.GetSetMethod(false) != null && p.GetIndexParameters().Length == 0)
+                .OrderBy(p => p.Name, StringComparer.Ordinal)
+                .ToArray();
+            Assert.NotEmpty(properties);
+
+            var source = new Preferences();
+            var assigned = new Dictionary<string, object>(StringComparer.Ordinal);
+            for (var i = 0; i < properties.Length; i++)
+            {
+                var property = properties[i];
+                var type = property.PropertyType;
+                object value;
+                if (type == typeof(bool))
+                    value = !(bool)property.GetValue(source);
+                else if (type == typeof(int))
+                    value = (int)property.GetValue(source) + 1000 + i;
+                else if (type == typeof(long))
+                    value = (long)property.GetValue(source) + 100000L + i;
+                else if (type == typeof(string))
+                    value = "non-default-" + property.Name;
+                else if (type == typeof(List<string>))
+                    value = new List<string> { "first-" + property.Name, "second-" + property.Name };
+                else if (type == typeof(List<PinnedLink>))
+                    value = new List<PinnedLink> { new PinnedLink { Title = "title-" + property.Name, Url = "https://univer.kaznu.kz/student/" + property.Name } };
+                else
+                {
+                    Assert.Fail("PreferencesClone test does not handle property type " + type.FullName + " on " + property.Name);
+                    return;
+                }
+                property.SetValue(source, value);
+                assigned[property.Name] = value;
+            }
+
+            var clone = source.Clone();
+            Assert.NotSame(source, clone);
+
+            foreach (var property in properties)
+            {
+                var expected = assigned[property.Name];
+                var actual = property.GetValue(clone);
+                var type = property.PropertyType;
+                if (type == typeof(List<string>))
+                {
+                    var expectedList = (List<string>)expected;
+                    var actualList = Assert.IsType<List<string>>(actual);
+                    Assert.NotSame(expectedList, actualList);
+                    Assert.Equal(expectedList, actualList);
+                }
+                else if (type == typeof(List<PinnedLink>))
+                {
+                    var expectedList = (List<PinnedLink>)expected;
+                    var actualList = Assert.IsType<List<PinnedLink>>(actual);
+                    Assert.NotSame(expectedList, actualList);
+                    Assert.Equal(expectedList.Count, actualList.Count);
+                    for (var i = 0; i < expectedList.Count; i++)
+                    {
+                        Assert.NotSame(expectedList[i], actualList[i]);
+                        Assert.Equal(expectedList[i].Title, actualList[i].Title);
+                        Assert.Equal(expectedList[i].Url, actualList[i].Url);
+                    }
+                }
+                else
+                {
+                    Assert.True(Equals(expected, actual), "Preferences.Clone missed or altered " + property.Name + ": expected " + expected + ", got " + actual);
+                }
+            }
+        }
         [Fact]
         public async Task PendingKeptCopiesClear_RoundTripsThroughAQueuedSave()
         {

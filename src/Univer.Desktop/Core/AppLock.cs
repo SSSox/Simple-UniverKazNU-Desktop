@@ -12,7 +12,11 @@ namespace Univer.Desktop.Core
     // hardware key as on the phone), and the browser profile keeps the site's session without the PIN.
     internal enum PinWeakness { None, Malformed, Repeated, Sequence, Common }
     // Read on Chromium's threads: while the lock shows, the pages' keyboard handlers swallow every key.
-    internal static class LockGate { public static volatile bool Engaged; }
+    internal static class LockGate
+    {
+        private static volatile bool engaged;
+        public static bool Engaged { get { return engaged; } set { engaged = value; } }
+    }
     // Which runs go without the PIN: only a throwaway profile under %TEMP%\Univer.Desktop.QA\ (self-test and the isolated
     // --qa-* checks) and the QA build's account review; the self-test's own lock step turns the lock back on. A command-line
     // flag alone never opens the real profile without the PIN.

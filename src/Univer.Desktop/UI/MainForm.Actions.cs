@@ -211,7 +211,7 @@ namespace Univer.Desktop.UI
             Dispatch(async () =>
             {
                 try { await operation(); }
-                catch (Exception) { if (!closing) SetStatus("networkError"); }
+                catch (Exception e) { if (!closing) { NoteFailure("queued", e); SetStatus("networkError"); } }
             });
         }
         // again: the user chose "Download again" for a file the list already has.

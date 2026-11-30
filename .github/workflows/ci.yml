@@ -1,0 +1,58 @@
+# Runs unit tests, page tests, localization checks, all four builds and start-up smoke on pushes to main and pull requests.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: Run the tests
+        run: |
+          dotnet restore .\Simple-UniverKazNU.sln --locked-mode
+          if ($LASTEXITCODE) { throw 'Restore failed.' }
+          dotnet test .\tests\Univer.Desktop.Tests\Univer.Desktop.Tests.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Unit tests failed.' }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { throw 'npm ci failed.' }
+          npm test
+          if ($LASTEXITCODE) { throw 'Page tests failed.' }
+          .\scripts\test-localization.ps1
+
+      - name: Build every variant
+        run: .\scripts\build.ps1 -BuildOnly -OutputRoot build\ci
+
+      - name: Start every variant
+        run: |
+          foreach ($flavor in 'Modern', 'Legacy') {
+              # The layout steps measure text with this machine's fonts, which differ on Windows Server.
+              foreach ($arch in 'x64', 'x86') { .\scripts\smoke.ps1 -Platform $arch -BrowserFlavor $flavor -OutputRoot build\ci -Only updates }
+          }
+
+      - name: Show why a variant did not start
+        if: failure()
+        run: Get-ChildItem build\ci -Recurse -Include self-test.failed, self-test.trace | ForEach-Object { $_.FullName; Get-Content -LiteralPath $_.FullName -Tail 20 }

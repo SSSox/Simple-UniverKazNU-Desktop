@@ -68,21 +68,57 @@ namespace Univer.Desktop.UI
         // Each adapter pass disconnects its observer first and observes again last, which brackets the pass for timing.
         private async Task LayoutLoadQaAsync(List<string> results)
         {
-            var rows = new System.Text.StringBuilder();
-            for (var i = 0; i < 1500; i++) rows.Append("<tr><td>").Append(i).Append("</td><td>Дисциплина ").Append(i).Append("</td><td>").Append(i % 100).Append("</td></tr>");
-            main.LoadHtml("<table class='inner'><tr><th>№</th><th>Дисциплина</th><th>Балл</th></tr>" + rows + "</table><div id='qa-ticker' style='position:relative;left:0'>QA</div>", SitePolicy.Origin + "/student/qa-load");
-            await WaitQaPresentationAsync();
-            var raw = await AutomationController.EvaluateAsync(main, "(function(){var s={runs:0,ms:0,at:0},o=MutationObserver.prototype.observe,d=MutationObserver.prototype.disconnect;" +
-                "MutationObserver.prototype.disconnect=function(){s.at=performance.now();return d.apply(this,arguments);};" +
-                "MutationObserver.prototype.observe=function(){if(s.at){s.runs++;s.ms+=performance.now()-s.at;s.at=0;}return o.apply(this,arguments);};" +
-                "window.__qaLoad=s;var x=0,t=document.getElementById('qa-ticker');s.timer=setInterval(function(){t.style.left=(x++%100)+'px';},16);return 'ok';})()");
-            await Task.Delay(2000);
-            var load = await AutomationController.EvaluateAsync(main, "(function(){var s=window.__qaLoad;clearInterval(s.timer);return s.runs+'|'+s.ms.toFixed(1);})()") ?? "";
-            QaTrace("qa-layout-load " + load);
-            var parts = load.Split('|'); var runs = 0; var ms = 0.0;
-            var measured = raw == "ok" && parts.Length == 2 && int.TryParse(parts[0], out runs) && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ms);
-            // Before the style-only throttle: 123 passes and 1626 ms of 2000 ms (Modern x64), 78 passes and 1536 ms (Legacy x64).
-            Check(measured && runs <= 20 && ms < 500, "a site style animation keeps the reading-mode adapter under a quarter of the page thread", results);
+            var preparedUntil = DateTime.UtcNow.AddSeconds(15);
+            while (!preparedBrowsers.Contains(main) && DateTime.UtcNow < preparedUntil) await Task.Delay(50);
+            var wasReadable = prefs.Readable;
+            try
+            {
+                if (!prefs.Readable) { prefs.Readable = true; await RefreshDocumentScriptsAsync(); }
+                var rows = new System.Text.StringBuilder();
+                for (var i = 0; i < 1500; i++) rows.Append("<tr><td>").Append(i).Append("</td><td>Дисциплина ").Append(i).Append("</td><td>").Append(i % 100).Append("</td></tr>");
+                SetPresentation(main, true);
+                main.LoadHtml("<table class='inner'><tr><th>№</th><th>Дисциплина</th><th>Балл</th></tr>" + rows + "</table><div id='qa-ticker' style='position:relative;left:0'>QA</div>", SitePolicy.Origin + "/student/qa-load");
+                await WaitQaPresentationAsync();
+                await ApplyPresentationAsync();
+                var active = await AutomationController.EvaluateAsync(main, "document.documentElement.classList.contains('univer-mobile')&&!!document.getElementById('univer-app-mobile-style')&&!!document.getElementById('univer-desktop-style')?'active':''");
+                Check(active == "active", "reading mode is applied before measuring adapter load", results);
+                // Let the initial pass settle before hooking the observer.
+                await Task.Delay(250);
+                var raw = await AutomationController.EvaluateAsync(main, "(function(){var s={runs:0,ms:0,at:0,o:MutationObserver.prototype.observe,d:MutationObserver.prototype.disconnect};" +
+                    "MutationObserver.prototype.disconnect=function(){s.at=performance.now();return s.d.apply(this,arguments);};" +
+                    "MutationObserver.prototype.observe=function(){if(s.at){s.runs++;s.ms+=performance.now()-s.at;s.at=0;}return s.o.apply(this,arguments);};" +
+                    "window.__qaLoad=s;var x=0,t=document.getElementById('qa-ticker');s.timer=setInterval(function(){t.style.left=(x++%100)+'px';},16);return 'ok';})()");
+                await Task.Delay(2000);
+                var load = await AutomationController.EvaluateAsync(main, "(function(){var s=window.__qaLoad;clearInterval(s.timer);return s.runs+'|'+s.ms.toFixed(1);})()") ?? "";
+                QaTrace("qa-layout-load " + load);
+                var parts = load.Split('|'); var runs = 0; var ms = 0.0;
+                var measured = raw == "ok" && parts.Length == 2 && int.TryParse(parts[0], out runs) && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ms);
+                // Wait for any queued 200 ms style pass to finish, then confirm a content change triggers a real adapter pass.
+                await Task.Delay(300);
+                await AutomationController.EvaluateAsync(main, "(function(){var s=window.__qaLoad;s.beforeContent=s.runs;var p=document.createElement('p');p.id='qa-content-change';p.textContent='QA';document.body.appendChild(p);return 'ok';})()");
+                var contentRuns = 0;
+                var contentUntil = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < contentUntil)
+                {
+                    var delta = await AutomationController.EvaluateAsync(main, "(function(){var s=window.__qaLoad;return String(s.runs-s.beforeContent);})()");
+                    if (int.TryParse(delta, out contentRuns) && contentRuns > 0) break;
+                    await Task.Delay(50);
+                }
+                QaTrace("qa-layout-load-content " + contentRuns);
+                Check(contentRuns > 0, "a content change triggers a reading-mode adapter pass", results);
+                // Before the style-only throttle: 123 passes and 1626 ms of 2000 ms (Modern x64), 78 passes and 1536 ms (Legacy x64).
+                Check(measured && runs <= 20 && ms < 500, "a site style animation keeps the reading-mode adapter under a quarter of the page thread", results);
+            }
+            finally
+            {
+                await AutomationController.EvaluateAsync(main, "(function(){var s=window.__qaLoad;if(s){clearInterval(s.timer);MutationObserver.prototype.observe=s.o;MutationObserver.prototype.disconnect=s.d;delete window.__qaLoad;}return 'ok';})()");
+                if (prefs.Readable != wasReadable)
+                {
+                    prefs.Readable = wasReadable;
+                    await RefreshDocumentScriptsAsync();
+                    await ApplyPresentationAsync();
+                }
+            }
         }
         private sealed class CookieQaTransport : HttpMessageHandler
         {

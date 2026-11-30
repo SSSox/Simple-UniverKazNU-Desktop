@@ -22,21 +22,21 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void AFinishedFileOfTheSavedSizeGoesToTheRecyclerAndNothingElseIsTouched()
+        public async Task AFinishedFileOfTheSavedSizeGoesToTheRecyclerAndNothingElseIsTouched()
         {
             var record = Saved("a.pdf"); var other = Saved("b.pdf");
             var recycler = new MemoryRecycler();
-            Assert.Equal(DeleteVerdict.Ok, FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Ok, await FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero));
             Assert.Equal(new[] { record.Path }, recycler.Calls.ToArray());
             Assert.True(File.Exists(other.Path));
         }
 
         [Fact]
-        public void ASizeThatDiffersFromTheRecordIsAFileChangedOutsideTheApp()
+        public async Task ASizeThatDiffersFromTheRecordIsAFileChangedOutsideTheApp()
         {
             var record = Saved("a.pdf"); record.Total = record.Received = 99;
             var recycler = new MemoryRecycler();
-            Assert.Equal(DeleteVerdict.Changed, FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Changed, await FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero));
             Assert.Empty(recycler.Calls);
         }
 
@@ -51,14 +51,14 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void AMissingFileAndADirectoryAreRefused()
+        public async Task AMissingFileAndADirectoryAreRefused()
         {
             var missing = Saved("a.pdf"); File.Delete(missing.Path);
             Assert.Equal(DeleteVerdict.Missing, FileDeletion.Check(missing));
             var directory = new DownloadRecord { FileName = "dir", Path = Path.Combine(folder, "dir"), State = DownloadState.Completed, Total = 0, Received = 0 };
             Directory.CreateDirectory(directory.Path);
             var recycler = new MemoryRecycler();
-            Assert.Equal(DeleteVerdict.Directory, FileDeletion.DeleteAsync(directory, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Directory, await FileDeletion.DeleteAsync(directory, recycler, IntPtr.Zero));
             Assert.Empty(recycler.Calls);
             Assert.True(Directory.Exists(directory.Path));
         }
@@ -76,7 +76,7 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void ALinkIsNeverFollowedOrDeleted()
+        public async Task ALinkIsNeverFollowedOrDeleted()
         {
             var target = Saved("target.pdf");
             var link = Path.Combine(folder, "link.pdf");
@@ -84,17 +84,17 @@ namespace Univer.Desktop.Tests
             if (!MakeLink(link, target.Path)) return;
             var record = new DownloadRecord { FileName = "link.pdf", Path = link, State = DownloadState.Completed, Total = 10, Received = 10 };
             var recycler = new MemoryRecycler();
-            Assert.Equal(DeleteVerdict.Link, FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Link, await FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero));
             Assert.Empty(recycler.Calls);
             Assert.True(File.Exists(target.Path));
         }
 
         [Fact]
-        public void ADriveWithoutARecycleBinRefusesInsteadOfDeletingForGood()
+        public async Task ADriveWithoutARecycleBinRefusesInsteadOfDeletingForGood()
         {
             var record = Saved("a.pdf");
             var recycler = new MemoryRecycler { Available = false };
-            Assert.Equal(DeleteVerdict.NoBin, FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.NoBin, await FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero));
             Assert.Empty(recycler.Calls);
             Assert.True(File.Exists(record.Path));
         }
@@ -148,7 +148,7 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void AFileThisUserMayNotReadIsStillJudgedByItsVolumeNotCalledBusy()
+        public async Task AFileThisUserMayNotReadIsStillJudgedByItsVolumeNotCalledBusy()
         {
             var record = Saved("a.pdf");
             var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
@@ -162,7 +162,7 @@ namespace Univer.Desktop.Tests
             }
             finally { security = File.GetAccessControl(record.Path); security.RemoveAccessRule(deny); File.SetAccessControl(record.Path, security); }
             var denied = new MemoryRecycler { Denied = true };
-            Assert.Equal(DeleteVerdict.Denied, FileDeletion.DeleteAsync(record, denied, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Denied, await FileDeletion.DeleteAsync(record, denied, IntPtr.Zero));
             Assert.Empty(denied.Calls);
             Assert.Equal("deleteDenied", FileDeletion.StatusKey(DeleteVerdict.Denied));
         }
@@ -225,44 +225,44 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void AReadOnlyFileNobodyHoldsIsReleasedAtOnce()
+        public async Task AReadOnlyFileNobodyHoldsIsReleasedAtOnce()
         {
             var record = Saved("a.pdf");
             File.SetAttributes(record.Path, FileAttributes.ReadOnly);
             try
             {
                 var watch = Stopwatch.StartNew();
-                Assert.True(FileDeletion.WaitReleasedAsync(record.Path, 1500, 50).GetAwaiter().GetResult());
+                Assert.True(await FileDeletion.WaitReleasedAsync(record.Path, 1500, 50));
                 Assert.InRange(watch.ElapsedMilliseconds, 0, 1000);
             }
             finally { File.SetAttributes(record.Path, FileAttributes.Normal); }
         }
 
         [Fact]
-        public void AFileAnotherProgramHoldsIsBusyNotWithoutABin()
+        public async Task AFileAnotherProgramHoldsIsBusyNotWithoutABin()
         {
             var record = Saved("a.pdf");
             var recycler = new MemoryRecycler { Busy = true };
-            Assert.Equal(DeleteVerdict.Busy, FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Busy, await FileDeletion.DeleteAsync(record, recycler, IntPtr.Zero));
             Assert.Empty(recycler.Calls);
             Assert.Equal("deleteBusy", FileDeletion.StatusKey(DeleteVerdict.Busy));
         }
 
         [Fact]
-        public void TheOwnerWindowReachesTheRecycler()
+        public async Task TheOwnerWindowReachesTheRecycler()
         {
             var record = Saved("a.pdf"); var recycler = new MemoryRecycler();
-            FileDeletion.DeleteAsync(record, recycler, new IntPtr(1234)).GetAwaiter().GetResult();
+            await FileDeletion.DeleteAsync(record, recycler, new IntPtr(1234));
             Assert.Equal(new[] { new IntPtr(1234) }, recycler.Owners.ToArray());
         }
 
         [Fact]
-        public void WaitingForARelease_GivesUpAfterTheLimitAndSucceedsOnceTheHolderLetsGo()
+        public async Task WaitingForARelease_GivesUpAfterTheLimitAndSucceedsOnceTheHolderLetsGo()
         {
             var record = Saved("a.pdf");
             using (var holder = new FileStream(record.Path, FileMode.Open, FileAccess.Read, FileShare.None))
-                Assert.False(FileDeletion.WaitReleasedAsync(record.Path, 250, 50).GetAwaiter().GetResult());
-            Assert.True(FileDeletion.WaitReleasedAsync(record.Path, 250, 50).GetAwaiter().GetResult());
+                Assert.False(await FileDeletion.WaitReleasedAsync(record.Path, 250, 50));
+            Assert.True(await FileDeletion.WaitReleasedAsync(record.Path, 250, 50));
         }
 
         [Fact]
@@ -276,17 +276,17 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void ARecyclerThatCannotMoveTheFileIsAFailureNotASuccess()
+        public async Task ARecyclerThatCannotMoveTheFileIsAFailureNotASuccess()
         {
             var record = Saved("a.pdf");
-            Assert.Equal(DeleteVerdict.Failed, FileDeletion.DeleteAsync(record, new Throwing(), IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Failed, await FileDeletion.DeleteAsync(record, new Throwing(), IntPtr.Zero));
         }
 
         [Fact]
-        public void AFileThisAccountMayNotDeleteIsDeniedNotFailed()
+        public async Task AFileThisAccountMayNotDeleteIsDeniedNotFailed()
         {
             var record = Saved("a.pdf");
-            Assert.Equal(DeleteVerdict.Denied, FileDeletion.DeleteAsync(record, new Throwing(new UnauthorizedAccessException()), IntPtr.Zero).GetAwaiter().GetResult());
+            Assert.Equal(DeleteVerdict.Denied, await FileDeletion.DeleteAsync(record, new Throwing(new UnauthorizedAccessException()), IntPtr.Zero));
         }
 
         [Fact]

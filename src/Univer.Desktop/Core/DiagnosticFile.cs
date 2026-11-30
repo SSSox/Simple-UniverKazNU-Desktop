@@ -28,10 +28,43 @@ namespace Univer.Desktop.Core
         private static readonly Regex Token = new Regex(@"[A-Za-z0-9_\-+=%]{24,}", Options, Limit);
         // The same word as Token counts it, anchored at the end: what a cut leaves behind.
         private static readonly Regex Tail = new Regex(@"[A-Za-z0-9_\-+=%]+\z", Options, Limit);
-        // The only words the app prints that Token would otherwise hide, found by reading what reaches Clean: the site's
-        // «Онлайн тест» route (Core/SitePolicy.cs, 29 characters, also kept in an address's path). Every status key, setting
-        // word and fact value is shorter than 24, and a CefErrorCode name is printed beside its number instead.
-        private static readonly HashSet<string> Words = new HashSet<string>(StringComparer.Ordinal) { "AuthorizationOnOnlineTestForm" };
+        // Words of 24+ characters the app prints that Token would otherwise hide: the site's «Онлайн тест» route
+        // (Core/SitePolicy.cs, also kept in an address's path) and standard 24+-character exception type names. Every
+        // status key, setting word and fact value is shorter than 24, and a CefErrorCode name is printed beside its number.
+        private static readonly HashSet<string> Words = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "AuthorizationOnOnlineTestForm",
+            "ArgumentOutOfRangeException",
+            "DirectoryNotFoundException",
+            "IndexOutOfRangeException",
+            "InvalidOperationException",
+            "NetworkInformationException",
+            "OperationCanceledException",
+            "PendingCredentialRemovalException",
+            "PlatformNotSupportedException",
+            "ProtocolViolationException",
+            "RegexMatchTimeoutException",
+            "TargetInvocationException",
+            "TypeInitializationException",
+            "UnauthorizedAccessException"
+        };
+
+        // Safe diagnostic line for an unexpected exception: only the type name (and distinct inner type name), never
+        // Message, StackTrace or Data, which may hold personal data, file paths, URLs with values or page text.
+        internal static string Failure(string source, Exception error)
+        {
+            var name = ExceptionName(error);
+            var inner = error is AggregateException ? ((AggregateException)error).Flatten().InnerExceptions.FirstOrDefault() : error?.InnerException;
+            if (inner != null && inner.GetType() != error.GetType()) name += "/" + ExceptionName(inner);
+            return string.IsNullOrWhiteSpace(source) ? "failed " + name : source.Trim() + " failed " + name;
+        }
+        private static string ExceptionName(Exception error)
+        {
+            if (error == null) return "Exception";
+            var name = error.GetType().Name;
+            var tick = name.IndexOf('`');
+            return tick > 0 ? name.Substring(0, tick) : name;
+        }
 
         // One line with nothing that could name the student. Secrets are whole words (a Windows user called «User» leaves
         // «Users» alone); ones shorter than MinSecret are ignored, or a one-letter login would empty the file.

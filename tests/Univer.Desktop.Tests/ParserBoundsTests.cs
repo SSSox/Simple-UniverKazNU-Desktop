@@ -568,7 +568,7 @@ namespace Univer.Desktop.Tests
                 for (var i = 0; i < SheetData.MergeLimit / 2; i++) sheet.Merge(book, i, 0, i, 1);
             }
             Assert.Equal(SheetData.MergeLimit, book.Sheets.Sum(sheet => sheet.Merges.Count));
-            Assert.Equal(0, book.Sheets[2].Merges.Count);
+            Assert.Empty(book.Sheets[2].Merges);
         }
 
         [Fact]

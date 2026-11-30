@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Univer.Desktop.Core;
 using Xunit;
 
@@ -91,16 +92,16 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
-        public void OpeningAMissingFileForgetsItOnlyWhenItIsStillGoneAMomentLater()
+        public async Task OpeningAMissingFileForgetsItOnlyWhenItIsStillGoneAMomentLater()
         {
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, "Лекция 2.pdf");
-            Assert.True(DownloadHistory.StillGoneAsync(file, TimeSpan.FromMilliseconds(50)).Result);
+            Assert.True(await DownloadHistory.StillGoneAsync(file, TimeSpan.FromMilliseconds(50)));
             // A file written back during the pause (an editor replacing it) is not gone.
             var check = DownloadHistory.StillGoneAsync(file, TimeSpan.FromMilliseconds(600));
-            System.Threading.Thread.Sleep(150); File.WriteAllText(file, "x");
-            Assert.False(check.Result);
-            Assert.False(DownloadHistory.StillGoneAsync(file, TimeSpan.FromMilliseconds(10)).Result);
+            await Task.Delay(150); File.WriteAllText(file, "x");
+            Assert.False(await check);
+            Assert.False(await DownloadHistory.StillGoneAsync(file, TimeSpan.FromMilliseconds(10)));
         }
         [Fact]
         public void FileIsGoneOnlyWhenItsPlaceAnswersWithoutIt()
