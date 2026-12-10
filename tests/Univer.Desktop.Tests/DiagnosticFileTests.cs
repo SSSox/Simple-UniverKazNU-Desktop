@@ -91,6 +91,27 @@ namespace Univer.Desktop.Tests
             var text = DiagnosticFile.Build(null, log.Items, Secrets, start);
             Assert.Contains("profile cleanup left 2", text);
         }
+        // The start's wiring: a count is noted once the cleanup ends; none, a fault or a stop notes nothing and throws nothing.
+        [Fact]
+        public void TheStartNotesTheCleanupsCountOnlyWhenItLeftSome()
+        {
+            var noted = new System.Collections.Generic.List<string>();
+            var scheduler = System.Threading.Tasks.TaskScheduler.Default;
+            DiagnosticFile.NoteCleanup(System.Threading.Tasks.Task.FromResult(3), noted.Add, scheduler).Wait();
+            Assert.Equal(new[] { "profile cleanup left 3" }, noted);
+            noted.Clear();
+            DiagnosticFile.NoteCleanup(System.Threading.Tasks.Task.FromResult(0), noted.Add, scheduler).Wait();
+            var failed = new System.Threading.Tasks.TaskCompletionSource<int>(); failed.SetException(new System.IO.IOException("disk"));
+            var stopped = new System.Threading.Tasks.TaskCompletionSource<int>(); stopped.SetCanceled();
+            foreach (var cleanup in new[] { failed.Task, stopped.Task })
+            {
+                // The note is skipped, so the returned continuation ends cancelled; nothing else is raised.
+                var skipped = DiagnosticFile.NoteCleanup(cleanup, noted.Add, scheduler);
+                try { skipped.Wait(); } catch (AggregateException) { }
+                Assert.True(skipped.IsCanceled);
+            }
+            Assert.Empty(noted);
+        }
 
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/attentionStudents/12345/?token=abc#top", "https://univer.kaznu.kz/student/attentionStudents/{n}/")]
