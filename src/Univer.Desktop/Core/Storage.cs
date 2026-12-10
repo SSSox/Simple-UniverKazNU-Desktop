@@ -460,16 +460,19 @@ namespace Univer.Desktop.Core
         // settings still name the profiles it was given. A logout or account change saves the new names before it opens
         // their profiles, so a cleanup queued before it can never delete a profile in use.
         // A stop (the window closing) ends it between profiles, so a closing write queued behind it is not kept waiting;
-        // what is left goes at the next start.
-        public Task CleanAtStartAsync(string profile, string webProfile, CancellationToken stop = default(CancellationToken))
+        // what is left goes at the next start. The result is the number of old profiles it had to leave for another reason
+        // (a junction, a directory held by another program, an IO error), for the diagnostics file.
+        public async Task<int> CleanAtStartAsync(string profile, string webProfile, CancellationToken stop = default(CancellationToken))
         {
-            return writes.RunAsync(() => Task.Run(() =>
+            var left = 0;
+            await writes.RunAsync(() => Task.Run(() =>
             {
                 var path = Path.Combine(root, "preferences.json");
                 var saved = File.Exists(path) ? LoadPreferences() : null;
-                if (saved == null || saved.Profile == profile) CleanOldProfiles(profile, stop);
-                if (saved == null || saved.WebProfile == webProfile) CleanOldWebProfiles(webProfile, stop);
-            }));
+                if (saved == null || saved.Profile == profile) left += CleanOldProfiles(profile, stop);
+                if (saved == null || saved.WebProfile == webProfile) left += CleanOldWebProfiles(webProfile, stop);
+            })).ConfigureAwait(false);
+            return left;
         }
         public string BrowserRoot { get { return Path.Combine(root, browserFlavor == BrowserProfileFlavor.Modern ? "Browser-Modern" : "Browser"); } }
         public string ProfilePath(string profile)
@@ -493,34 +496,32 @@ namespace Univer.Desktop.Core
         }
         public Task CleanOldWebProfilesAsync(string active) { return writes.RunAsync(() => Task.Run(() => CleanOldWebProfiles(active))); }
         // Only obsolete in-app browser profiles, by the same rules as the Univer ones.
-        public void CleanOldWebProfiles(string active, CancellationToken stop = default(CancellationToken))
+        public int CleanOldWebProfiles(string active, CancellationToken stop = default(CancellationToken))
         {
-            if (!Directory.Exists(BrowserRoot) || !ProfileCleanup.IsPlainPath(BrowserRoot)) return;
-            var prefix = Path.GetFullPath(BrowserRoot) + Path.DirectorySeparatorChar;
-            foreach (var path in Directory.GetDirectories(BrowserRoot))
-            {
-                if (stop.IsCancellationRequested) return;
-                var name = Path.GetFileName(path);
-                if (!name.StartsWith(WebPrefix, StringComparison.Ordinal) || name == WebPrefix + active || !IsProfileName(name.Substring(WebPrefix.Length))) continue;
-                if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!ProfileCleanup.IsPlainTree(path)) continue;
-                try { ProfileCleanup.DeleteTree(path, stop); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
+            return CleanProfiles(name => name.StartsWith(WebPrefix, StringComparison.Ordinal) && name != WebPrefix + active && IsProfileName(name.Substring(WebPrefix.Length)), stop);
         }
         // Only obsolete session profiles within this application's own Browser directory.
-        public void CleanOldProfiles(string active, CancellationToken stop = default(CancellationToken))
+        public int CleanOldProfiles(string active, CancellationToken stop = default(CancellationToken))
         {
-            if (!Directory.Exists(BrowserRoot) || !ProfileCleanup.IsPlainPath(BrowserRoot)) return;
+            return CleanProfiles(name => name != active && IsProfileName(name), stop);
+        }
+        // Deletes the Browser root's directories whose names are old, and counts those still there without a stop: a
+        // junction inside, a directory another program holds, an IO error. A stop is not counted; its rest goes next start.
+        private int CleanProfiles(Func<string, bool> old, CancellationToken stop)
+        {
+            if (!Directory.Exists(BrowserRoot) || !ProfileCleanup.IsPlainPath(BrowserRoot)) return 0;
             var prefix = Path.GetFullPath(BrowserRoot) + Path.DirectorySeparatorChar;
+            var left = 0;
             foreach (var path in Directory.GetDirectories(BrowserRoot))
             {
-                if (stop.IsCancellationRequested) return;
-                var name = Path.GetFileName(path);
-                if (name == active || !IsProfileName(name)) continue;
+                if (stop.IsCancellationRequested) return left;
+                if (!old(Path.GetFileName(path))) continue;
                 if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!ProfileCleanup.IsPlainTree(path)) continue;
-                try { ProfileCleanup.DeleteTree(path, stop); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                if (ProfileCleanup.IsPlainTree(path))
+                    try { ProfileCleanup.DeleteTree(path, stop); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                if (!stop.IsCancellationRequested && Directory.Exists(path)) left++;
             }
+            return left;
         }
     }
 }

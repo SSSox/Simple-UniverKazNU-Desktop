@@ -133,12 +133,34 @@ namespace Univer.Desktop.Tests
             ProfileCleanup.DeleteTree(old, System.Threading.CancellationToken.None, null, () =>
             {
                 if (tried++ > 0) return;
-                foreach (var held in new[] { cache, parent, old })
+                foreach (var held in new[] { cache, parent, old, storage.BrowserRoot, root })
                     try { Directory.Move(held, held + "-moved"); moved += Path.GetFileName(held) + " "; Directory.Move(held + "-moved", held); }
                     catch (IOException) { refused++; }
                     catch (UnauthorizedAccessException) { refused++; }
             });
-            Assert.True(refused == 3, "moved: " + moved); Assert.False(Directory.Exists(old));
+            Assert.True(refused == 5, "moved: " + moved); Assert.False(Directory.Exists(old));
+        }
+        // An old profile the start had to leave (a junction inside, a file another program holds) is counted for the
+        // diagnostics file; one a stop left is not, and a clean run reports none.
+        [Fact]
+        public async Task StartCleanup_CountsTheProfilesItHadToLeave()
+        {
+            var storage = new Storage(root);
+            MakeSentinel(storage.ProfilePath(Active)); var plain = MakeSentinel(storage.WebProfilePath(Old));
+            var held = MakeSentinel(storage.ProfilePath(Old));
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal(1, await storage.CleanAtStartAsync(Active, Active));
+            Assert.False(File.Exists(plain));
+            var target = Path.Combine(root, "target"); var foreign = MakeSentinel(target);
+            junction = Path.Combine(storage.WebProfilePath(Old), "nested"); CreateJunction(junction, target);
+            Assert.Equal(1, await storage.CleanAtStartAsync(Active, Active)); Assert.True(File.Exists(foreign));
+            Directory.Delete(junction, false); junction = null;
+            using (var closed = new System.Threading.CancellationTokenSource())
+            {
+                closed.Cancel(); Assert.Equal(0, await storage.CleanAtStartAsync(Active, Active, closed.Token));
+            }
+            Assert.Equal(0, await storage.CleanAtStartAsync(Active, Active));
+            Assert.False(Directory.Exists(storage.ProfilePath(Old))); Assert.False(Directory.Exists(storage.WebProfilePath(Old)));
         }
         // A stop that comes while a profile's files are going ends the run after that file: the rest stays for next time.
         [Fact]

@@ -192,8 +192,13 @@ namespace Univer.Desktop.UI
             {
                 if (Program.WindowShown == 0) Program.WindowShown = Program.Clock.ElapsedMilliseconds;
                 // Old browser profiles (a logout's, an account change's) are removed now, off the UI thread, not before the
-                // first paint; a failure only leaves them for the next start.
-                if (!storageFailed && !accountReview) { var cleanup = storage.CleanAtStartAsync(prefs.Profile, prefs.WebProfile, lifetime.Token); cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted); }
+                // first paint; a failure only leaves them for the next start, and the diagnostics file says how many it left.
+                if (!storageFailed && !accountReview)
+                {
+                    var cleanup = storage.CleanAtStartAsync(prefs.Profile, prefs.WebProfile, lifetime.Token);
+                    cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+                    cleanup.ContinueWith(t => { if (t.Result > 0) NoteEvent("profile cleanup left " + t.Result); }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.FromCurrentSynchronizationContext());
+                }
                 if (!restored)
                 {
                     var area = Screen.FromControl(this).WorkingArea;
