@@ -48,7 +48,7 @@ function page(options) {
   o.scripts.forEach(name => w.eval(read(name)));
   const apply = () => { w.__univerStudyV1?.apply('ru'); w.__univerAttendanceV1.apply('ru'); };
   const settle = async () => { for (let i = 0; i < 200 && w.document.querySelector('.univer-app-work-note[data-state=pending]'); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
-  const rows = id => Array.from(w.document.getElementById(id).closest('td').querySelectorAll('li.univer-app-work')).map(says);
+  const rows = () => Array.from(w.document.querySelectorAll('.univer-app-works>p,.univer-app-works li.univer-app-work')).map(says);
   const note = () => w.document.querySelector('.univer-app-work-note');
   return {w, d: w.document, requests, apply, settle, rows, note, close: () => w.close()};
 }
@@ -68,22 +68,32 @@ test('a syllabus row matches the journal label by its name, a combined СРО/С
   dom.window.close();
 });
 
-test('an open course lists each grade under its class type with the syllabus topic and maximum, and says where topics come from', async () => {
+test('an open course lists its grades and absences by control period, kind and number first, with the syllabus topic and maximum', async () => {
   const p = page(), original = p.d.querySelector('#l4').innerHTML;
   p.apply();
   assert.equal(p.note().textContent, 'Ищу темы в вашем силлабусе…');
-  assert.deepEqual(p.rows('seminars'), ['19.10 семинар 2 20', '23.10 семинар 9 7'], 'the label stands alone until the syllabus is read; an absence is not a grade');
+  assert.deepEqual(p.rows(), ['РК1 сумма 27 из 100', 'Семинар 2 19.10 20', 'Семинар 9 23.10 7', 'Семинар 3 30.10 н пропуск', 'РК2 сумма 19 из 100', 'СРО 8 05.11 19'],
+    'the label stands alone until the syllabus is read; an absence is a row of its own');
   await p.settle(); p.apply();
   assert.equal(p.note().dataset.state, 'ready');
   assert.equal(p.note().textContent, 'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.');
-  assert.deepEqual(p.rows('seminars'), ['19.10 семинар 2 Источники по истории степи 20 из 25', '23.10 семинар 9 в силлабусе нет такого занятия 7']);
-  assert.deepEqual(p.rows('sro'), ['05.11 СРО/СРОП 8 Эссе о городах Великого шёлкового пути 19 из 20']);
-  assert.deepEqual(p.rows('lectures'), [], 'a table without graded cells gets no list');
+  assert.deepEqual(p.rows(), ['РК1 сумма 27 из 100', 'Семинар 2 19.10 Источники по истории степи 20 из 25', 'Семинар 9 23.10 в силлабусе нет такого занятия 7',
+    'Семинар 3 30.10 н пропуск', 'РК2 сумма 19 из 100', 'СРО 8 05.11 Эссе о городах Великого шёлкового пути 19 из 20']);
+  assert.equal(p.d.querySelector('.univer-app-work-name').title, 'семинар 2', 'the teacher\'s own label stays in the title');
   assert.ok(p.requests.includes('/student/interactive/syllabus/print/9001/2'), 'the printed syllabus is read with GET');
-  // The class-type filter hides the other types' lists with their tables.
+  // The site's grid waits behind a button; pointing at a row lights its cell once the grid is shown.
+  const grid = () => p.d.querySelector('.univer-app-attendance-grid-toggle');
+  const tableShown = id => !p.d.getElementById(id).closest('[hidden]');
+  assert.equal(tableShown('seminars'), false); assert.equal(grid().getAttribute('aria-expanded'), 'false'); assert.equal(grid().textContent, 'Показать сетку журнала');
+  grid().click();
+  assert.equal(tableShown('seminars'), true); assert.equal(grid().textContent, 'Скрыть сетку журнала'); assert.equal(p.d.activeElement, grid(), 'the focus stays on the button');
+  const first = p.d.querySelector('li.univer-app-work'), cell = p.d.querySelector('#seminars td[title="семинар 2"]');
+  first.dispatchEvent(new p.w.Event('mouseenter')); assert.ok(cell.classList.contains('univer-app-work-lit'));
+  first.dispatchEvent(new p.w.Event('mouseleave')); assert.equal(cell.classList.contains('univer-app-work-lit'), false);
+  first.dispatchEvent(new p.w.FocusEvent('focus')); assert.ok(cell.classList.contains('univer-app-work-lit'));
+  // The class-type filter keeps that type's rows.
   p.d.querySelector('[data-kind=seminar]').click();
-  const shown = id => !p.d.getElementById(id).closest('td').querySelector('ul.univer-app-works')?.closest('[hidden]');
-  assert.equal(shown('seminars'), true); assert.equal(shown('sro'), false);
+  assert.deepEqual(p.rows().map(r => r.split(' ')[0]), ['РК1', 'Семинар', 'Семинар', 'Семинар']);
   p.w.__univerAttendanceV1.release(); p.w.__univerStudyV1.release();
   assert.equal(p.d.querySelector('.univer-app-works'), null);
   assert.equal(p.d.querySelector('#l4').innerHTML, original, 'Original keeps the site\'s journal as it was');
@@ -95,12 +105,13 @@ test('in English the score reads "of", and without a syllabus the grades keep th
   p.w.__univerStudyV1.apply('en'); p.w.__univerAttendanceV1.apply('en');
   await p.settle(); p.w.__univerAttendanceV1.apply('en');
   assert.equal(p.note().textContent, 'No topics: your syllabus was not found.');
-  assert.deepEqual(p.rows('seminars'), ['19.10 семинар 2 20', '23.10 семинар 9 7']);
+  assert.deepEqual(p.rows(), ['РК1 total 27 of 100', 'Seminar 2 19.10 20', 'Seminar 9 23.10 7', 'Seminar 3 30.10 н absent', 'РК2 total 19 of 100', 'Self-study 8 05.11 19']);
+  assert.equal(p.d.querySelector('.univer-app-attendance-grid-toggle').textContent, 'Show journal grid');
   p.close();
   const q = page();
-  q.w.__univerStudyV1.apply('en'); q.w.__univerAttendanceV1.apply('en');
-  await q.settle(); q.w.__univerAttendanceV1.apply('en');
-  assert.deepEqual(q.rows('sro'), ['05.11 СРО/СРОП 8 Эссе о городах Великого шёлкового пути 19 of 20']);
+  q.w.__univerStudyV1.apply('kz'); q.w.__univerAttendanceV1.apply('kz');
+  await q.settle(); q.w.__univerAttendanceV1.apply('kz');
+  assert.deepEqual(q.rows().slice(-2), ['РК2 жиыны 19 / 100', 'СӨЖ 8 05.11 Эссе о городах Великого шёлкового пути 19 / 20']);
   q.close();
 });
 
@@ -108,7 +119,7 @@ test('a page without the study links module (or the syllabus module) shows the g
   const p = page({scripts: ['page-common.js', 'attendance.js']});
   p.w.__univerAttendanceV1.apply('ru');
   assert.equal(p.note().dataset.state, 'none');
-  assert.deepEqual(p.rows('seminars'), ['19.10 семинар 2 20', '23.10 семинар 9 7']);
+  assert.deepEqual(p.rows(), ['РК1 сумма 27 из 100', 'Семинар 2 19.10 20', 'Семинар 9 23.10 7', 'Семинар 3 30.10 н пропуск', 'РК2 сумма 19 из 100', 'СРО 8 05.11 19']);
   assert.equal(p.requests.length, 0);
   p.close();
 });

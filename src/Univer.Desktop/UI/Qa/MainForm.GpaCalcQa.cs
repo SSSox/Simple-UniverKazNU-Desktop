@@ -77,12 +77,14 @@ namespace Univer.Desktop.UI
                 var state = await open();
                 QaTrace("gpa-calc open " + state + " " + await AutomationController.EvaluateAsync(main, "location.pathname+'/'+!!document.getElementById('gpa-table')+'/'+document.querySelectorAll('.univer-app-gpa-score').length+'/'+!!document.querySelector('.univer-app-gpa-scale-toggle')+'/'+!!window.__univerGpaV1+'/'+document.documentElement.className"));
                 Check(state == "ready" && await AutomationController.EvaluateAsync(main, "(function(){var t=document.querySelector('.univer-app-gpa-scale-toggle');return t&&t.getAttribute('aria-expanded')==='false'&&document.querySelector('table[data-univer-gpa-folded]').getClientRects().length===0?'folded':''})()") == "folded",
-                    "the GPA calculator offers «Заполнить из аттестации» and folds the grading scale", results);
-                var filled = await fill();
+                    "the GPA calculator offers «Обновить из аттестации» and folds the grading scale", results);
+                var filled = await WaitForAsync("(function(){var s=document.querySelector('.univer-app-gpa-status');return s&&s.dataset.state?s.dataset.state:''})()", 8000);
                 var listed = await AutomationController.EvaluateAsync(main, table);
                 QaTrace("gpa-calc " + filled + " " + listed);
-                Check(filled == "done" && listed == "Алгоритмы и структуры данных/5/4/on|Дискретная математика/5/3,33/on|Иностранный язык (профессионально-ориентированный)/3/2,67/on|Физическая культура/2/1,67/on|Психология/3//wait|///#3.20#из 15 кредитов",
-                    "«Заполнить из аттестации» fills courses, credits and final letters, leaves a course without its exam to the student, and the site's own total counts them", results);
+                Check(filled == "done" && listed == "Алгоритмы и структуры данных/5/4/on|Дискретная математика/5/3,33/on|Иностранный язык (профессионально-ориентированный)/3/2,67/on|Физическая культура/2/1,67/on|Психология/3/0/off|///#3.20#из 15 кредитов",
+                    "the calculator fills itself from the attestation when it opens: final letters, the current total's letter for a course without its exam, and the site's own total counts them", results);
+                Check(await fill() == "done" && await AutomationController.EvaluateAsync(main, "Array.from(document.querySelectorAll('#gpa-table tr')).filter(function(r){return r.querySelector('.credit-input')&&r.getClientRects().length}).length+'/'+!!document.querySelector('.univer-app-gpa-add:not([hidden])')") == "5/true",
+                    "«Обновить из аттестации» reads again, empty rows stay out of sight and «Добавить дисциплину» is offered", results);
                 var scored = await AutomationController.EvaluateAsync(main, "(function(){var r=Array.from(document.querySelectorAll('#gpa-table tr')).filter(function(r){return r.querySelector('.credit-input')})[4],s=r.querySelector('.univer-app-gpa-score');s.value='91';s.dispatchEvent(new Event('input',{bubbles:true}));return 'set'})()");
                 var after = await WaitForAsync("document.getElementById('resultCell').textContent==='3.28'?document.querySelector('.univer-app-gpa-credits').textContent:''", 3000);
                 Check(scored == "set" && after == "из 18 кредитов", "a score of 91 picks A- from the page's scale and the site counts it", results);

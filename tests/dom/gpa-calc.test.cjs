@@ -61,95 +61,129 @@ const apply = (p, on = true, language = 'ru') => p.w.__univerDesktop.apply(on, f
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const records = p => Array.from(p.d.querySelectorAll('#gpa-table tr')).filter(r => r.querySelector('.credit-input'));
 const notes = p => records(p).map(r => r.querySelector('.univer-app-gpa-note').textContent);
-async function fill(p) { trustedClick(p.w, p.d.querySelector('.univer-app-gpa-fill')); for (let i = 0; i < 5; i++) await tick(); }
+const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };
+async function fill(p) { trustedClick(p.w, p.d.querySelector('.univer-app-gpa-fill')); await settle(); }
+const shownRows = p => records(p).filter(r => r.style.display !== 'none');
+const typeIn = (p, input, value, kind = 'input') => { input.value = value; input.dispatchEvent(new p.w.Event(kind, { bubbles: true })); };
 
-test('fills courses, credits and final letters from the current attestation; the site counts the total', async () => {
-  const p = page(attestation(done)); apply(p);
-  await fill(p);
+test('opens filled from the current attestation; a course without its final letter takes the current total’s letter', async () => {
+  const p = page(attestation(done)); apply(p); await settle();
   assert.equal(p.asked.length, 1);
   assert.equal(p.asked[0][0], '/student/attestation/');
   assert.equal(p.asked[0][1].redirect, 'error');
   const rows = records(p);
-  assert.deepEqual(rows.slice(0, 4).map(r => [r.querySelector('input[type=text]').value, r.querySelector('.credit-input').value, r.querySelector('.mark-select').value]),
-    [['Алгоритмы', '5', '4'], ['Дискретная математика', '4', '3,33'], ['Психология', '3', ''], ['', '', '']]);
-  // The site's own handler counted A×5 + B+×4; the F without an exam waits for the student's letter.
+  assert.deepEqual(rows.slice(0, 3).map(r => [r.querySelector('input[type=text]').value, r.querySelector('.credit-input').value, r.querySelector('.mark-select').value, r.querySelector('.univer-app-gpa-score').value]),
+    [['Алгоритмы', '5', '4', ''], ['Дискретная математика', '4', '3,33', ''], ['Психология', '3', '0', '18']]);
+  // The site's own handler counted A×5 + B+×4 (it skips F).
   assert.equal(p.d.getElementById('resultCell').textContent, ((4 * 5 + 3.33 * 4) / 9).toFixed(2));
-  assert.equal(notes(p)[0], 'A · вклад 4 × 5 = 20');
-  assert.equal(notes(p)[1], 'B+ · вклад 3,33 × 4 = 13,32');
-  assert.match(notes(p)[2], /Итоговой оценки ещё нет/);
+  assert.equal(notes(p)[0], 'вклад 4 × 5 = 20');
+  assert.equal(notes(p)[2], 'по текущим баллам, итога ещё нет · Калькулятор сайта не считает F (0)');
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, 'из 9 кредитов');
-  assert.equal(p.d.querySelector('.univer-app-gpa-status').textContent, 'Заполнено из текущей аттестации: 3 дисциплины. Меняйте любую оценку, чтобы посмотреть, что получится. Итоговой оценки ещё нет у 1 дисциплины: выберите букву или введите балл.');
-  assert.equal(records(p)[2].querySelector('.univer-app-gpa-note').dataset.state, 'wait');
+  assert.equal(p.d.querySelector('.univer-app-gpa-status').textContent, 'Заполнено из текущей аттестации: 3 дисциплины. Меняйте любую оценку, чтобы посмотреть, что получится. Итога ещё нет у 1 дисциплины: буква поставлена по текущим баллам.');
+  assert.equal(p.d.querySelector('.univer-app-gpa-fill').textContent, 'Обновить из аттестации');
+  // A course from the attestation reads as text; empty rows are out of sight until «Добавить дисциплину».
+  assert.equal(rows[0].querySelector('.univer-app-gpa-name').textContent, 'Алгоритмы');
+  assert.equal(rows[0].querySelector('input[type=text]').style.display, 'none');
+  assert.equal(shownRows(p).length, 3);
+  p.d.querySelector('.univer-app-gpa-add').click();
+  assert.equal(shownRows(p).length, 4);
+  assert.equal(p.d.activeElement, rows[3].querySelector('input[type=text]'));
+  assert.notEqual(rows[3].querySelector('input[type=text]').style.display, 'none');
+  // «Обновить» reads again.
+  await fill(p); assert.equal(p.asked.length, 2);
   p.close();
 });
 
-test('an untrusted click reads nothing, and a sign-in page is said, not filled', async () => {
-  const p = page('<form id="login_frm"></form>'); apply(p);
-  p.d.querySelector('.univer-app-gpa-fill').click(); await tick();
-  assert.equal(p.asked.length, 0);
-  await fill(p);
-  assert.match(p.d.querySelector('.univer-app-gpa-status').textContent, /войдите на сайт заново/);
+test('a current total the scale leaves out of the site list, and a course with no total, say why', async () => {
+  const rows = '<tr><td>Политология</td><td>2</td><td>60</td><td>0</td><td>0</td><td>40</td><td>0</td><td>F</td><td>неуд.</td></tr>' +
+    '<tr><td>Логика</td><td>3</td><td>60</td><td>0</td><td>0</td><td></td><td>0</td><td>F</td><td>неуд.</td></tr>';
+  const p = page(attestation(rows)); apply(p); await settle();
+  assert.deepEqual(notes(p).slice(0, 2), ['по текущим баллам, итога ещё нет · FX (0,5) нет в списке сайта: строка не считается', 'Итога ещё нет, а текущего балла в аттестации нет']);
+  assert.equal(records(p)[1].querySelector('.mark-select').value, '');
+  p.close();
+});
+
+test('what the student typed before the attestation came back is not overwritten', async () => {
+  let release; const answer = new Promise(resolve => { release = resolve; });
+  const p = page(attestation(done)); p.w.fetch = async (url, options) => { p.asked.push([url, options]); await answer; return { ok: true, status: 200, text: async () => attestation(done) }; };
+  apply(p); await tick();
+  const credit = records(p)[0].querySelector('.credit-input');
+  credit.value = '7'; const event = new p.w.Event('input', { bubbles: true }); require('jsdom/lib/jsdom/living/generated/utils').implForWrapper(event).isTrusted = true; credit.dispatchEvent(event);
+  release(); await settle();
+  assert.equal(credit.value, '7');
   assert.equal(records(p)[0].querySelector('input[type=text]').value, '');
   p.close();
 });
 
+test('an untrusted click reads nothing, and a sign-in page is said, not filled', async () => {
+  const p = page('<form id="login_frm"></form>'); apply(p); await settle();
+  assert.equal(p.asked.length, 1);
+  assert.match(p.d.querySelector('.univer-app-gpa-status').textContent, /войдите на сайт заново/);
+  p.d.querySelector('.univer-app-gpa-fill').click(); await tick();
+  assert.equal(p.asked.length, 1);
+  assert.equal(records(p)[0].querySelector('input[type=text]').value, '');
+  assert.equal(shownRows(p).length, 1);
+  p.close();
+});
+
 test('a 0–100 score picks the letter from the page scale; FX is not in the site list and is not counted', async () => {
-  const p = page(''); apply(p);
+  const p = page(''); apply(p); await settle();
   const [first, second] = records(p);
-  first.querySelector('.credit-input').value = '5'; first.querySelector('.credit-input').dispatchEvent(new p.w.Event('input', { bubbles: true }));
+  typeIn(p, first.querySelector('.credit-input'), '5');
   const score = first.querySelector('.univer-app-gpa-score');
-  score.value = '91'; score.dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  typeIn(p, score, '91'); await tick();
   assert.equal(first.querySelector('.mark-select').value, '3,67');
   assert.equal(p.d.getElementById('resultCell').textContent, '3.67');
-  score.value = '40'; score.dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  typeIn(p, score, '40'); await tick();
   assert.equal(first.querySelector('.mark-select').value, '');
   assert.equal(notes(p)[0], 'FX (0,5) нет в списке сайта: строка не считается');
-  score.value = '101'; score.dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  typeIn(p, score, '101'); await tick();
   assert.equal(notes(p)[0], 'Балл — целое число от 0 до 100');
   // A letter chosen by hand drops a score that says otherwise.
-  score.value = '96'; score.dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
-  const select = first.querySelector('.mark-select'); select.value = '2'; select.dispatchEvent(new p.w.Event('change', { bubbles: true })); await tick();
+  typeIn(p, score, '96'); await tick();
+  const select = first.querySelector('.mark-select'); typeIn(p, select, '2', 'change'); await tick();
   assert.equal(score.value, '');
-  assert.equal(notes(p)[0], 'C · вклад 2 × 5 = 10');
-  second.querySelector('input[type=text]').value = 'Без кредитов'; second.querySelector('input[type=text]').dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  assert.equal(notes(p)[0], 'вклад 2 × 5 = 10');
+  typeIn(p, second.querySelector('input[type=text]'), 'Без кредитов'); await tick();
   assert.equal(notes(p)[1], 'Не считается: укажите кредиты');
-  second.querySelector('.credit-input').value = '3'; second.querySelector('.credit-input').dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  typeIn(p, second.querySelector('.credit-input'), '3'); await tick();
   assert.equal(notes(p)[1], 'Не считается: выберите оценку или введите балл');
-  const s2 = second.querySelector('.mark-select'); s2.value = '0'; s2.dispatchEvent(new p.w.Event('change', { bubbles: true })); await tick();
+  typeIn(p, second.querySelector('.mark-select'), '0', 'change'); await tick();
   assert.equal(notes(p)[1], 'Калькулятор сайта не считает F (0)');
   // A blank choice drops a score that would say otherwise.
-  score.value = '90'; score.dispatchEvent(new p.w.Event('input', { bubbles: true })); await tick();
+  typeIn(p, score, '90'); await tick();
   select.selectedIndex = 0; select.dispatchEvent(new p.w.Event('change', { bubbles: true })); await tick();
   assert.equal(score.value, '');
   p.close();
 });
 
 test('«Убрать» moves the rows below up and the site counts again; Original removes every addition', async () => {
-  const p = page(attestation(done)); apply(p);
-  await fill(p);
+  const p = page(attestation(done)); apply(p); await settle();
   trustedClick(p.w, records(p)[0].querySelector('.univer-app-gpa-remove')); await tick();
   assert.deepEqual(records(p).slice(0, 3).map(r => r.querySelector('input[type=text]').value), ['Дискретная математика', 'Психология', '']);
+  assert.equal(records(p)[0].querySelector('.univer-app-gpa-name').textContent, 'Дискретная математика');
   assert.equal(p.d.getElementById('resultCell').textContent, '3.33');
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, 'из 4 кредитов');
-  assert.equal(records(p)[2].querySelector('.univer-app-gpa-remove').hidden, true);
-  // The scale is folded behind its own button.
+  assert.equal(shownRows(p).length, 2);
   const toggle = p.d.querySelector('.univer-app-gpa-scale-toggle'), scale = p.d.getElementById('scale');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false'); assert.ok(scale.hasAttribute('data-univer-gpa-folded'));
   toggle.click(); assert.equal(toggle.getAttribute('aria-expanded'), 'true'); assert.ok(!scale.hasAttribute('data-univer-gpa-folded'));
   apply(p, false);
-  assert.equal(p.d.querySelectorAll('[class*=univer-app-gpa],[data-univer-gpa-folded],#univer-gpa-style').length, 0);
+  assert.equal(p.d.querySelectorAll('[class*=univer-app-gpa],[data-univer-gpa-folded],[data-univer-gpa-line],#univer-gpa-style').length, 0);
+  assert.equal(records(p).filter(r => r.getAttribute('style')).length, 0);
+  assert.equal(records(p)[0].querySelector('input[type=text]').getAttribute('style'), 'width:100%;');
   assert.equal(records(p)[0].querySelector('input[type=text]').value, 'Дискретная математика');
   p.close();
 });
 
 test('Kazakh and English words', async () => {
-  const p = page(attestation(done)); apply(p, true, 'kz');
-  assert.equal(p.d.querySelector('.univer-app-gpa-fill').textContent, 'Аттестациядан толтыру');
-  await fill(p);
+  const p = page(attestation(done)); apply(p, true, 'kz'); await settle();
+  assert.equal(p.d.querySelector('.univer-app-gpa-fill').textContent, 'Аттестациядан жаңарту');
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, '9 кредиттен');
   apply(p, true, 'en');
   assert.equal(p.d.querySelector('.univer-app-gpa-scale-toggle').textContent, 'Grading scale');
+  assert.equal(p.d.querySelector('.univer-app-gpa-add').textContent, 'Add a course');
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, 'of 9 credits');
-  assert.equal(notes(p)[1], 'B+ · share 3.33 × 4 = 13.32');
+  assert.equal(notes(p)[1], 'share 3.33 × 4 = 13.32');
   p.close();
 });

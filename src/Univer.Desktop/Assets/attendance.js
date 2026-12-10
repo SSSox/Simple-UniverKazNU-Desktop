@@ -9,7 +9,7 @@
     // The user's own choice per course; without one, details open only when a single course is shown. Nothing of it is
     // stored (the owner's choice): every visit starts with all courses and all classes, each course as its summary. The
     // one course a home-page row asks for (overview.js) is read once and removed; choices kept by earlier versions go too.
-    var expanded=new Map(), focusToggle=null;
+    var expanded=new Map(), focusToggle=null, gridOpen=new Map(), focusGrid=null;
     try {
         var course=sessionStorage.getItem(courseKey); if (course && course.length<=1000) selectedCourse=course;
         sessionStorage.removeItem(courseKey); sessionStorage.removeItem('univer.desktop.attendance-kind.v1');
@@ -19,9 +19,9 @@
             language==='kz'?{label:'Пәндер',all:'Барлығы',empty:'Сабақтар әлі жоқ'}:{label:'Предметы',all:'Все',empty:'Занятия пока не добавлены'};
     }
     function text() {
-        return language==='en' ? {all:'All classes', lecture:'Lectures', seminar:'Seminars', sro:'Independent work', filter:'Class type', totals:'Totals by class type', overall:'Overall course total', empty:'No classes of this type', ungraded:'No grades yet', note:'The overall course total includes every class type.', lectureLabel:'Lecture', seminarLabel:'Seminar', sroLabel:'Independent work', overview:'Course summary', showDetails:'Show class log', hideDetails:'Hide class log', kind:'Class type', total:'Total', outOf:'of', works:'Grades by class', workNote:'Topics come from your syllabus by class number. The journal does not list them.', workPending:'Looking up topics in your syllabus…', workNone:'No topics: your syllabus was not found.', workMissing:'not in the syllabus'} :
-            language==='kz' ? {all:'Барлық сабақтар', lecture:'Дәрістер', seminar:'Семинарлар', sro:'СӨЖ', filter:'Сабақ түрі', totals:'Сабақ түрлері бойынша қорытынды', overall:'Пән бойынша жалпы қорытынды', empty:'Бұл түрдегі сабақтар жоқ', ungraded:'Бағалар әлі қойылмаған', note:'Пән бойынша жалпы қорытынды сабақтардың барлық түрін қамтиды.', lectureLabel:'Дәріс', seminarLabel:'Семинар', sroLabel:'СӨЖ', overview:'Пәндер бойынша қорытынды', showDetails:'Сабақ журналын көрсету', hideDetails:'Сабақ журналын жасыру', kind:'Сабақ түрі', total:'Барлығы', outOf:'/', works:'Сабақтар бойынша бағалар', workNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды. Журналда олар жоқ.', workPending:'Силлабусыңыздан тақырыптар ізделуде…', workNone:'Тақырып жоқ: силлабусыңыз табылмады.', workMissing:'силлабуста бұл сабақ жоқ'} :
-            {all:'Все занятия', lecture:'Лекции', seminar:'Семинары', sro:'СРО', filter:'Тип занятий', totals:'Итоги по видам занятий', overall:'Общий итог предмета', empty:'Нет занятий этого вида', ungraded:'Оценки пока не выставлены', note:'Общий итог предмета учитывает все виды занятий.', lectureLabel:'Лекция', seminarLabel:'Семинар', sroLabel:'СРО / СРОП', overview:'Сводка по предметам', showDetails:'Показать журнал занятий', hideDetails:'Скрыть журнал занятий', kind:'Вид занятий', total:'Итого', outOf:'из', works:'Оценки по занятиям', workNote:'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.', workPending:'Ищу темы в вашем силлабусе…', workNone:'Тем нет: ваш силлабус не найден.', workMissing:'в силлабусе нет такого занятия'};
+        return language==='en' ? {all:'All classes', lecture:'Lectures', seminar:'Seminars', sro:'Independent work', filter:'Class type', totals:'Totals by class type', overall:'Overall course total', empty:'No classes of this type', ungraded:'No grades yet', note:'The overall course total includes every class type.', lectureLabel:'Lecture', seminarLabel:'Seminar', sroLabel:'Independent work', overview:'Course summary', showDetails:'Show class log', hideDetails:'Hide class log', kind:'Class type', total:'Total', outOf:'of', works:'Grades by class', workNote:'Topics come from your syllabus by class number. The journal does not list them.', workPending:'Looking up topics in your syllabus…', workNone:'No topics: your syllabus was not found.', workMissing:'not in the syllabus', workMissed:'absent', workExcused:'with a valid reason', periodSum:'total', showGrid:'Show journal grid', hideGrid:'Hide journal grid'} :
+            language==='kz' ? {all:'Барлық сабақтар', lecture:'Дәрістер', seminar:'Семинарлар', sro:'СӨЖ', filter:'Сабақ түрі', totals:'Сабақ түрлері бойынша қорытынды', overall:'Пән бойынша жалпы қорытынды', empty:'Бұл түрдегі сабақтар жоқ', ungraded:'Бағалар әлі қойылмаған', note:'Пән бойынша жалпы қорытынды сабақтардың барлық түрін қамтиды.', lectureLabel:'Дәріс', seminarLabel:'Семинар', sroLabel:'СӨЖ', overview:'Пәндер бойынша қорытынды', showDetails:'Сабақ журналын көрсету', hideDetails:'Сабақ журналын жасыру', kind:'Сабақ түрі', total:'Барлығы', outOf:'/', works:'Сабақтар бойынша бағалар', workNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды. Журналда олар жоқ.', workPending:'Силлабусыңыздан тақырыптар ізделуде…', workNone:'Тақырып жоқ: силлабусыңыз табылмады.', workMissing:'силлабуста бұл сабақ жоқ', workMissed:'қатыспады', workExcused:'дәлелді себеппен', periodSum:'жиыны', showGrid:'Журнал торын көрсету', hideGrid:'Журнал торын жасыру'} :
+            {all:'Все занятия', lecture:'Лекции', seminar:'Семинары', sro:'СРО', filter:'Тип занятий', totals:'Итоги по видам занятий', overall:'Общий итог предмета', empty:'Нет занятий этого вида', ungraded:'Оценки пока не выставлены', note:'Общий итог предмета учитывает все виды занятий.', lectureLabel:'Лекция', seminarLabel:'Семинар', sroLabel:'СРО / СРОП', overview:'Сводка по предметам', showDetails:'Показать журнал занятий', hideDetails:'Скрыть журнал занятий', kind:'Вид занятий', total:'Итого', outOf:'из', works:'Оценки по занятиям', workNote:'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.', workPending:'Ищу темы в вашем силлабусе…', workNone:'Тем нет: ваш силлабус не найден.', workMissing:'в силлабусе нет такого занятия', workMissed:'пропуск', workExcused:'по уважительной причине', periodSum:'сумма', showGrid:'Показать сетку журнала', hideGrid:'Скрыть сетку журнала'};
     }
     // Server totals read as "РК1 (100): 51 РК2 (100): 0"; each control period becomes a score tile.
     function scores(value) {
@@ -183,7 +183,12 @@
     var SCORE=/^\d+(?:[.,]\d+)?$/;
     function graded(cell) { return cell.tagName==='TD' && !!(cell.getAttribute('title')||'').trim() && SCORE.test(clean(cell)); }
     function hasWorks(group) { return group.lessons.some(lesson=>lesson.tables.some(table=>Array.from(table.querySelectorAll('td[title]')).some(graded))); }
-    function worksOf(table) {
+    // In the reading layout an open course shows its list first; the site's grid waits behind a button (Original: as it was).
+    function hasRows(group) { return group.lessons.some(lesson=>lesson.tables.some(table=>ownRows(table).some(row=>Array.from(row.cells).some(cell=>absent(cell)||graded(cell))))); }
+    function gridHidden(group) { return !!group.heading&&!gridOpen.get(group.token)&&hasRows(group); }
+    // An absence is a row of the list too: the journal's «н» (or an excused mark) in a class's date cell.
+    function absent(cell) { var mark=cell.tagName==='TD'?clean(cell):''; return /^н$/i.test(mark)?'missed':EXCUSED.test(mark)?'excused':''; }
+    function worksOf(table,type) {
         var rows=ownRows(table), grid=[], found=[];
         rows.forEach((row,r)=>{
             if (!grid[r]) grid[r]=[];
@@ -194,14 +199,81 @@
                 column+=cell.colSpan;
             });
         });
+        // The control period (РК1, РК2) is the table's first header, «РК1 (100)».
+        var first=rows[0]?.cells[0], period=first?.tagName==='TH'?(clean(first).match(/(?:РК|RK|МБ|АБ)\s*\d/i)?.[0]||''):'';
         rows.forEach((row,r)=>(grid[r]||[]).forEach((cell,c)=>{
-            if (cell.parentElement!==row || grid[r][c-1]===cell || !graded(cell)) return;
+            if (cell.parentElement!==row || grid[r][c-1]===cell) return;
+            var miss=absent(cell); if (!miss && !graded(cell)) return;
             var head=null;
             for (var y=r-1;y>=0&&!head;y--) if (grid[y]?.[c]?.tagName==='TH') head=grid[y][c];
             var date=head?clean(head):'';
-            found.push({date:date.match(/\d{1,2}\.\d{1,2}(?:\.\d{2,4})?/)?.[0]||date,label:cell.getAttribute('title').replace(/\s+/g,' ').trim(),value:clean(cell)});
+            found.push({date:date.match(/\d{1,2}\.\d{1,2}(?:\.\d{2,4})?/)?.[0]||date,label:(cell.getAttribute('title')||'').replace(/\s+/g,' ').trim(),value:clean(cell),cell,type:type||'',absent:miss,period:period.replace(/\s+/g,'').toUpperCase()});
         }));
         return found;
+    }
+    // «семинар 4», «СРО1.», «СРО/СРОП 8» read as «Семинар 4», «СРО 1», «СРО 8»; the teacher's own words stay in the title.
+    function shortKind() { return language==='en'?{lecture:'Lecture',seminar:'Seminar',sro:'Self-study'}:language==='kz'?{lecture:'Дәріс',seminar:'Семинар',sro:'СӨЖ'}:{lecture:'Лекция',seminar:'Семинар',sro:'СРО'}; }
+    function workName(item) {
+        var type=kind(item.label)||item.type, number=item.label.match(/(\d+)\D*$/)?.[1], name=shortKind()[type];
+        return name?(number?name+' '+number:name):item.label||'—';
+    }
+    // Class order inside a control period: by date (day.month; a term never runs from December into September), then by type.
+    function dayOf(item) { var m=item.date.match(/^(\d{1,2})\.(\d{1,2})/); return m?Number(m[2])*100+Number(m[1]):9999; }
+    function workRow(item,plan) {
+        var t=text(), li=document.createElement('li'); li.className='univer-app-work'; li.tabIndex=0;
+        var type=kind(item.label)||item.type; if (type) li.dataset.kind=type;
+        var main=document.createElement('span'); main.className='univer-app-work-main';
+        var head=document.createElement('span'); head.className='univer-app-work-head';
+        var name=document.createElement('b'); name.className='univer-app-work-name'; name.textContent=workName(item); if (item.label) name.title=item.label;
+        var date=document.createElement('span'); date.className='univer-app-work-date'; date.textContent=item.date;
+        head.append(name,date); main.appendChild(head);
+        var entry=!item.absent&&plan.state==='ready'?window.__univerSyllabusV1?.matchWork?.(plan.entries,item.label):null;
+        if (plan.state==='ready' && !item.absent) {
+            var topic=document.createElement('span'); topic.className='univer-app-work-topic';
+            if (entry) { topic.textContent=entry.topic.length>220?entry.topic.slice(0,220).replace(/\s+\S*$/,'')+'…':entry.topic; topic.title=entry.topic; }
+            else { topic.textContent=t.workMissing; topic.dataset.missing='true'; }
+            main.appendChild(topic);
+        }
+        var score=document.createElement('span'); score.className='univer-app-work-score';
+        if (item.absent) {
+            li.dataset.absent=item.absent;
+            var mark=document.createElement('b'); mark.textContent=item.value; score.appendChild(mark);
+            var why=document.createElement('small'); why.textContent=item.absent==='excused'?t.workExcused:t.workMissed; score.appendChild(why);
+        }
+        else {
+            var value=document.createElement('b'); value.textContent=item.value; score.appendChild(value);
+            if (entry && entry.score>0) { var max=document.createElement('small'); max.textContent=t.outOf+' '+String(entry.score).replace('.',language==='en'?'.':','); score.appendChild(max); }
+        }
+        li.append(main,score);
+        li.setAttribute('aria-label',[name.textContent,item.date,main.querySelector('.univer-app-work-topic')?.textContent,Array.from(score.children).map(n=>n.textContent).join(' ')].filter(Boolean).join(', '));
+        // Pointing at a row lights its cell in the journal grid, when the grid is shown.
+        var lit=on=>{ if (on) markCell(item.cell,'univer-app-work-lit'); else item.cell.classList.remove('univer-app-work-lit'); };
+        li.addEventListener('mouseenter',()=>lit(true)); li.addEventListener('mouseleave',()=>lit(false));
+        li.addEventListener('focus',()=>lit(true)); li.addEventListener('blur',()=>lit(false));
+        return li;
+    }
+    // A course's grades and absences, one list per control period in class order, the period's total from the course row.
+    function workList(lessons,group,plan) {
+        var items=[]; lessons.forEach(lesson=>lesson.tables.forEach(table=>items.push(...worksOf(table,lesson.type))));
+        if (!items.length) return null;
+        var order=['lecture','seminar','sro'], t=text(), totals=group.overall?scores(clean(group.overall)):[];
+        items.forEach((item,index)=>item.index=index);
+        items.sort((a,b)=>(a.period===b.period?0:a.period<b.period?-1:1)||dayOf(a)-dayOf(b)||order.indexOf(a.type)-order.indexOf(b.type)||a.index-b.index);
+        var box=document.createElement('div'); box.className='univer-app-works'; box.setAttribute('role','group'); box.setAttribute('aria-label',t.works);
+        var part=null, current=null;
+        items.forEach(item=>{
+            if (!part || item.period!==current) {
+                current=item.period;
+                var heading=document.createElement('p'); heading.className='univer-app-works-period';
+                var label=document.createElement('b'); label.textContent=current||t.works; heading.appendChild(label);
+                var total=totals.find(p=>periodKey(p.label).toUpperCase()===current);
+                if (current && total && total.value!=='') { var sum=document.createElement('span'); sum.textContent=t.periodSum+' '+total.value+(total.max?' '+t.outOf+' '+total.max:''); heading.appendChild(sum); }
+                part=document.createElement('ul'); part.className='univer-app-works-list';
+                box.append(heading,part);
+            }
+            part.appendChild(workRow(item,plan));
+        });
+        return box;
     }
     // One course's syllabus rows: found at once when the syllabus is known, otherwise asked of study-links.js one course
     // at a time; the page is drawn again when an answer comes.
@@ -227,34 +299,12 @@
             pumpPlans();
         });
     }
-    function workList(lesson,plan) {
-        var items=[].concat(...lesson.tables.map(worksOf)); if (!items.length) return null;
-        var t=text(), list=document.createElement('ul'); list.className='univer-app-works'; list.setAttribute('aria-label',t.works);
-        items.forEach(item=>{
-            var li=document.createElement('li'); li.className='univer-app-work';
-            var date=document.createElement('span'); date.className='univer-app-work-date'; date.textContent=item.date;
-            var main=document.createElement('span'); main.className='univer-app-work-main';
-            var name=document.createElement('b'); name.className='univer-app-work-name'; name.textContent=item.label; main.appendChild(name);
-            var entry=plan.state==='ready'?window.__univerSyllabusV1?.matchWork?.(plan.entries,item.label):null;
-            if (plan.state==='ready') {
-                var topic=document.createElement('span'); topic.className='univer-app-work-topic';
-                if (entry) { topic.textContent=entry.topic.length>220?entry.topic.slice(0,220).replace(/\s+\S*$/,'')+'…':entry.topic; topic.title=entry.topic; }
-                else { topic.textContent=t.workMissing; topic.dataset.missing='true'; }
-                main.appendChild(topic);
-            }
-            var score=document.createElement('span'); score.className='univer-app-work-score';
-            var value=document.createElement('b'); value.textContent=item.value; score.appendChild(value);
-            if (entry && entry.score>0) { var max=document.createElement('small'); max.textContent=t.outOf+' '+String(entry.score).replace('.',language==='en'?'.':','); score.appendChild(max); }
-            li.append(date,main,score); list.appendChild(li);
-        });
-        return list;
-    }
-    // Each class type's list sits under its own tables, inside the site's row: it folds, filters and hides with them.
+    // A page without course headings (one class's page) keeps a list under each class type's tables.
     function placeWorks(groups) {
         groups.forEach(group=>{
-            var plan=group.heading&&hasWorks(group)?planFor(group):{state:'none',entries:null};
+            if (group.heading) return;
             group.lessons.forEach(lesson=>{
-                var list=lesson.tables.length?workList(lesson,plan):null; if (!list) return;
+                var list=lesson.tables.length?workList([lesson],group,{state:'none',entries:null}):null; if (!list) return;
                 var last=lesson.tables[lesson.tables.length-1], box=last.parentElement?.closest('td');
                 var anchor=[last.closest('.univer-app-table-scroll'),last.closest('div.inner')].find(node=>node&&box?.contains(node))||last;
                 anchor.after(list); owned.push(list);
@@ -269,7 +319,7 @@
     function clearTableMarks(table) {
         ownRows(table).forEach(row=>Array.from(row.cells).forEach(cell=>{
             if (!marked.has(cell)) return;
-            cell.classList.remove('univer-app-sum','univer-app-absent','univer-app-excused','univer-app-empty-col');
+            cell.classList.remove('univer-app-sum','univer-app-absent','univer-app-excused','univer-app-empty-col','univer-app-work-lit');
         }));
     }
     function sums(table) {
@@ -535,6 +585,19 @@
             source.textContent=plan.state==='ready'?t.workNote:plan.state==='pending'?t.workPending:t.workNone;
             box.appendChild(source);
         }
+        if (group.heading && hasRows(group)) {
+            var shownLessons=group.lessons.filter(lesson=>selected==='all'||lesson.type===selected);
+            var works=workList(shownLessons,group,hasWorks(group)?planFor(group):{state:'none',entries:null}); if (works) box.appendChild(works);
+            var gridButton=document.createElement('button'); gridButton.type='button'; gridButton.className='univer-app-attendance-grid-toggle';
+            var gridShown=!gridHidden(group); gridButton.setAttribute('aria-expanded',String(gridShown)); gridButton.textContent=gridShown?text().hideGrid:text().showGrid;
+            gridButton.addEventListener('click',event=>{
+                gridOpen.set(group.token,!gridOpen.get(group.token)); focusGrid=group.token;
+                compensate(group.heading,()=>render(model()));
+                if (event.detail>0 && gridOpen.get(group.token)) journalOf(group.token).filter(row=>!row.hidden).forEach(row=>window.__univerMotionUI?.reveal(row,'content'));
+            });
+            box.appendChild(gridButton);
+            if (focusGrid===group.token) { focusGrid=null; box.dataset.univerFocusGrid='true'; }
+        }
         if (!any && !group.overall) box.classList.add('univer-app-attendance-summary-empty');
         if (group.heading && group.lessons.length && selected==='all') {
             var toggle=document.createElement('button'); toggle.type='button'; toggle.className='univer-app-attendance-details-toggle';
@@ -567,7 +630,7 @@
                     unmarkJournal(token);
                     var excludeCourse=selectedCourse!=='all'&&selectedCourse!==token, shownRows=[];
                     group.lessons.forEach(lesson=>{
-                        var exclude=excludeCourse||!nextOpen||(selected!=='all'&&selected!==lesson.type);
+                        var exclude=excludeCourse||!nextOpen||(selected!=='all'&&selected!==lesson.type)||gridHidden(group);
                         hideRange(lesson.start,lesson.end,exclude,null,exclude?null:shownRows);
                     });
                     if (nextOpen&&!excludeCourse) markJournal(group,shownRows);
@@ -734,6 +797,8 @@
     }
     function focusSummary() {
         var root=document.querySelector('#l4'); if (!root) return;
+        var grid=root.querySelector('.univer-app-attendance-summary[data-univer-focus-grid] .univer-app-attendance-grid-toggle');
+        if (grid) { grid.closest('.univer-app-attendance-summary').removeAttribute('data-univer-focus-grid'); if (grid.focus) grid.focus({preventScroll:true}); }
         var focused=root.querySelector('.univer-app-attendance-summary[data-univer-focus] .univer-app-attendance-details-toggle');
         if (!focused) return;
         focused.closest('.univer-app-attendance-summary').removeAttribute('data-univer-focus');
@@ -752,7 +817,7 @@
             var open=!group.heading||selected!=='all'||(expanded.has(group.token)?expanded.get(group.token):single);
             var rows=[];
             group.lessons.forEach(lesson=>{
-                var exclude=excludeCourse||!open||(selected!=='all'&&selected!==lesson.type);
+                var exclude=excludeCourse||!open||(selected!=='all'&&selected!==lesson.type)||gridHidden(group);
                 hideRange(lesson.start,lesson.end,exclude,null,exclude?null:rows);
             });
             if(excludeCourse&&group.heading)hideRange(group.start,group.end,true,!group.end&&group.overall?boundary(group.overall):null);
@@ -831,7 +896,7 @@
     function release() {
         tableFacts=new WeakMap(); plans.clear(); planQueue=[]; planBusy=false; planEpoch++;
         window.__univerReportV1?.close();
-        marked.forEach((absent,cell)=>{cell.classList.remove('univer-app-sum','univer-app-absent','univer-app-excused','univer-app-empty-col');if(absent&&!cell.className)cell.removeAttribute('class');}); marked.clear();
+        marked.forEach((absent,cell)=>{cell.classList.remove('univer-app-sum','univer-app-absent','univer-app-excused','univer-app-empty-col','univer-app-work-lit');if(absent&&!cell.className)cell.removeAttribute('class');}); marked.clear();
         stopClosing(); resetVisibility(); owned.forEach(node=>{window.__univerMotionUI?.stop(node);node.remove();}); owned=[];
         labels.forEach((record,link)=>{record.caption.remove();record.attrs.forEach(a=>{if(a[1]===null)link.removeAttribute(a[0]);else link.setAttribute(a[0],a[1]);});}); labels.clear();
         state?.host.remove(); state=null;

@@ -12,6 +12,8 @@ const fixture=(a='<b>РК1 (100): </b>63 <b>РК2 (100): </b>',b='<b>РК1 (100)
  lesson('a1','лекция',['н','2','Н'],'10')+lesson('a2','семинар',['н','3'],'20')+`<tr><td class="ct" id="total-a">${a}</td></tr>`+
  `<tr><td class="ct" id="course-b">Философия ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>`+
  lesson('b1','лекция',['2','нб','5'],'30')+`<tr><td class="ct" id="total-b">${b}</td></tr></table></td></tr></table>`;
+// The class-log motion is about the grid rows: these tests show each course's grid first (it is folded under a button now).
+function showGrid(p){p.d.querySelectorAll('.univer-app-attendance-grid-toggle').forEach((_,i)=>p.d.querySelectorAll('.univer-app-attendance-grid-toggle')[i].click());}
 function page(html=fixture(),before) {
  const dom=new JSDOM(html,{url:'https://univer.kaznu.kz/student/attendance/full/',runScripts:'outside-only'});
  if(before)before(dom.window);
@@ -165,7 +167,7 @@ test('absences with a valid reason («нб», «ну», any case) are counted ap
 });
 
 test('a pointer opens a class log by growing its block rows (not the table) and closes it by folding them first; a key is immediate',async()=>{
- const p=page(),calls=[];let finish=[];
+ const p=page(),calls=[];let finish=[]; showGrid(p);
  p.w.__univerMotionUI={reveal(n){calls.push(['reveal',n]);},stop(n){calls.push(['stop',n]);},resize(n){calls.push(['resize',n]);},collapse(n,done){calls.push(['collapse',n]);finish.push(done);}};
  const toggle=()=>card(p,'course-a').querySelector('.univer-app-attendance-details-toggle');
  const log=()=>Array.from(p.d.querySelectorAll('[data-univer-journal]'),r=>r.getAttribute('data-univer-journal'));
@@ -187,7 +189,7 @@ test('a pointer opens a class log by growing its block rows (not the table) and 
 });
 
 test('the course grid slides with a class log on both opening and closing, and the card\'s room before the next course grows with it',async()=>{
- const p=page(),calls=[],rooms=[];let finish=[];
+ const p=page(),calls=[],rooms=[];let finish=[]; showGrid(p);
  const end=()=>p.d.querySelector('[data-univer-journal-end]');
  p.w.HTMLElement.prototype.animate=function(frames){if(frames.some(f=>'marginBottom' in f))rooms.push([this,[...frames].map(f=>f.marginBottom)]);return {cancel(){}};};
  const real=p.w.getComputedStyle;p.w.getComputedStyle=n=>n.hasAttribute?.('data-univer-journal-end')?{marginBottom:'24px'}:real(n);
@@ -215,7 +217,7 @@ test('the course grid slides with a class log on both opening and closing, and t
 });
 
 test('a class log grows and folds as one block: every row runs at the pace of the whole log, its room too',async()=>{
- const p=page(),grows=[],folds=[],rooms=[];let finish=[];
+ const p=page(),grows=[],folds=[],rooms=[];let finish=[]; showGrid(p);
  p.w.HTMLElement.prototype.animate=function(frames,options){if(frames.some(f=>'marginBottom' in f))rooms.push(options);return {cancel(){}};};
  p.w.HTMLElement.prototype.getBoundingClientRect=function(){return {top:0,left:0,width:300,height:this.hasAttribute('data-univer-journal')?40:100};};
  const real=p.w.getComputedStyle;p.w.getComputedStyle=n=>n.hasAttribute?.('data-univer-journal-end')?{marginBottom:'24px'}:real(n);
@@ -236,7 +238,7 @@ test('a class log grows and folds as one block: every row runs at the pace of th
 });
 
 test('opening a class log passes its toggle as scroll anchor and syncs growing journal rows with the widening card',async()=>{
- const p=page(),anchors=[],widths=[],scrolls=[]; let y=300;
+ const p=page(),anchors=[],widths=[],scrolls=[]; let y=300; showGrid(p);
  Object.defineProperty(p.w,'scrollY',{configurable:true,get:()=>y});
  p.w.scrollTo=o=>{scrolls.push(o.top);y=o.top;};
  const row=p.d.getElementById('course-a').closest('tr');
@@ -260,7 +262,7 @@ test('opening a class log passes its toggle as scroll anchor and syncs growing j
 });
 
 test('closing a class log before its open frame fires cancels the open cleanly, and clicking mid-close grows back smoothly',async()=>{
- const p=page(),resizes=[]; let finish=[], collapsing=false;
+ const p=page(),resizes=[]; let finish=[], collapsing=false; showGrid(p);
  const toggle=card(p,'course-a').querySelector('.univer-app-attendance-details-toggle');
  const click=()=>toggle.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
  p.w.HTMLElement.prototype.getBoundingClientRect=function(){return {top:0,left:0,width:300,height:collapsing?18:60};};
@@ -293,7 +295,7 @@ test('closing a class log before its open frame fires cancels the open cleanly, 
 
 test('opening a class log with real reflow captures final width before backwards-filled animation and syncs header and lesson rows',async()=>{
  const desktop=read('desktop.js');
- const p=page(fixture(),w=>{w.eval(desktop);});
+ const p=page(fixture(),w=>{w.eval(desktop);}); showGrid(p);
  p.d.documentElement.classList.add('univer-mobile');
  p.w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
  const active=new Map(), anims=[];

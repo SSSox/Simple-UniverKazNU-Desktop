@@ -39,7 +39,7 @@ namespace Univer.Desktop.UI
                 await Task.Delay(200);
                 return state;
             };
-            const string rows = "(function(){return Array.from(document.querySelectorAll('.univer-app-work')).map(function(li){return [li.querySelector('.univer-app-work-date').textContent,li.querySelector('.univer-app-work-name').textContent," +
+            const string rows = "(function(){return Array.from(document.querySelectorAll('.univer-app-work')).map(function(li){return [li.querySelector('.univer-app-work-name').textContent,li.querySelector('.univer-app-work-date').textContent," +
                 "(li.querySelector('.univer-app-work-topic')||{textContent:''}).textContent.slice(0,40),li.querySelector('.univer-app-work-score').textContent].join('/')}).join('|')})()";
             // Each row lies inside the window, and the topic keeps 4.5:1 against what is behind it.
             const string looks = "(function(){var lum=function(c){var v=c.match(/[\\d.]+/g).map(Number).slice(0,3).map(function(x){x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)});return .2126*v[0]+.7152*v[1]+.0722*v[2]};" +
@@ -62,11 +62,19 @@ namespace Univer.Desktop.UI
                 await AutomationController.EvaluateAsync(main, clear);
                 var state = await open();
                 var listed = await AutomationController.EvaluateAsync(main, rows);
-                QaTrace("journal-works " + state + " " + listed);                Check(state == "ready" && listed == "06.10/лекция 4/Политическая власть и её источники/1из 1|" + "07.10/семинар 4/" + SyllabusLong.Substring(0, 40) + "/6из 7|02.12/семинар 13/в силлабусе нет такого занятия/5",
-                    "each grade in the journal names its class, the topic and maximum from the student's own syllabus, or says the syllabus has no such class; absences are not listed", results);
-                Check(await AutomationController.EvaluateAsync(main, "(function(){var n=document.querySelector('.univer-app-work-note'),t=document.querySelectorAll('.univer-app-work-topic')[1];return n.textContent.indexOf('силлабус')>=0&&t.title.length>300&&/…$/.test(t.textContent)&&t.textContent.length<=221&&document.querySelectorAll('.univer-app-works').length===2?'note':''})()") == "note",
+                QaTrace("journal-works " + state + " " + listed);                Check(state == "ready" && listed == "Лекция 3/29.09//нпропуск|Лекция 4/06.10/Политическая власть и её источники/1из 1|Семинар 4/07.10/" + SyllabusLong.Substring(0, 40) + "/6из 7|Семинар 13/02.12/в силлабусе нет такого занятия/5",
+                    "each grade starts with its class kind and number, then the date, the topic and maximum from the student's own syllabus (or that the syllabus has no such class); an absence is a row of its own, in class order", results);
+                Check(await AutomationController.EvaluateAsync(main, "(function(){var n=document.querySelector('.univer-app-work-note'),t=document.querySelectorAll('.univer-app-work-topic')[1];return n.textContent.indexOf('силлабус')>=0&&t.title.length>300&&/…$/.test(t.textContent)&&t.textContent.length<=221&&document.querySelectorAll('.univer-app-works').length===1?'note':''})()") == "note",
                     "the course says the topics come from its syllabus, and a cut topic keeps the whole text in its tooltip", results);
+                Check(await AutomationController.EvaluateAsync(main, "(function(){var p=Array.from(document.querySelectorAll('.univer-app-works-period')).map(function(n){return n.textContent}).join('|'),t=document.querySelector('table.inner');return p+'/'+!!t.closest('[hidden]')+'/'+document.querySelector('.univer-app-attendance-grid-toggle').textContent})()") == "РК1сумма 12 из 100/true/Показать сетку журнала",
+                    "the grades sit under their control period with its total, and the site's grid waits behind a button", results);
                 await look("light");
+                var lit = await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-attendance-grid-toggle').click();var li=document.querySelectorAll('li.univer-app-work')[2];li.dispatchEvent(new MouseEvent('mouseenter'));var c=document.querySelector('td.univer-app-work-lit'),r=c&&c.getBoundingClientRect();if(c)window.scrollTo({top:scrollY+r.top-200,behavior:'instant'});return c&&r.height>0?c.title+'/'+(getComputedStyle(c).boxShadow.indexOf('inset')>=0)+'/'+document.querySelector('.univer-app-attendance-grid-toggle').getAttribute('aria-expanded'):'none'})()");
+                QaTrace("journal-works grid " + lit);
+                Check(lit == "семинар 4/true/true", "the grid opens from its button and pointing at a row lights that row's cell", results);
+                await Task.Delay(200);
+                using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "journal-works-grid.png"), (await client.Page.CaptureScreenshotAsync()).Data);
+                await AutomationController.EvaluateAsync(main, "(function(){document.querySelectorAll('li.univer-app-work')[2].dispatchEvent(new MouseEvent('mouseleave'));document.querySelector('.univer-app-attendance-grid-toggle').click();return 'shut'})()");
                 Size = MinimumSize; await look("narrow");
                 Size = size;
                 prefs.Theme = ThemeChoice.Dark; ApplyTheme(); await RefreshDocumentScriptsAsync();
