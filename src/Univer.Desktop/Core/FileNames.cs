@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -85,26 +86,16 @@ namespace Univer.Desktop.Core
             if (savedPath == null) return null;
             try
             {
-                var bytes = new byte[Math.Min(new FileInfo(savedPath).Length, 64L * 1024 * 1024)];
-                using (var file = File.OpenRead(savedPath)) { var read = 0; while (read < bytes.Length) { var n = file.Read(bytes, read, bytes.Length - read); if (n == 0) break; read += n; } }
-                // Directory entries store UTF-16LE stream names.
-                if (Contains(bytes, Encoding.Unicode.GetBytes("WordDocument"))) return ".doc";
-                if (Contains(bytes, Encoding.Unicode.GetBytes("Workbook")) || Contains(bytes, Encoding.Unicode.GetBytes("Book\0"))) return ".xls";
-                if (Contains(bytes, Encoding.Unicode.GetBytes("PowerPoint Document"))) return ".ppt";
+                List<string> names;
+                using (var file = File.OpenRead(savedPath)) names = CompoundFile.StreamNames(file);
+                if (names.Contains("WordDocument")) return ".doc";
+                if (names.Contains("Workbook") || names.Contains("Book")) return ".xls";
+                if (names.Contains("PowerPoint Document")) return ".ppt";
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            catch (InvalidDataException) { }
             return null;
-        }
-        private static bool Contains(byte[] data, byte[] pattern)
-        {
-            for (var i = 0; i <= data.Length - pattern.Length; i++)
-            {
-                if (data[i] != pattern[0]) continue;
-                var j = 1; while (j < pattern.Length && data[i + j] == pattern[j]) j++;
-                if (j == pattern.Length) return true;
-            }
-            return false;
         }
         public static string HeaderName(string disposition)
         {

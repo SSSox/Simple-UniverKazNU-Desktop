@@ -111,23 +111,36 @@
     function quote(value) { return '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ') + '"'; }
     // Colours written on the site's own elements: style attributes, bgcolor and font colours. The rules match the exact
     // attribute value with no specificity, so the reading layout's own rules still win wherever they did before.
-    function inline(doc) {
-        var text = [], seen = new Set(), probe = doc.createElement('div');
+    // Each attribute value is parsed and mapped once a document (`cache`, value → rule or ''): a page that keeps writing
+    // colours, such as a timer or a progress bar, costs a lookup per element on later passes, not a CSS parse.
+    function inline(doc, cache) {
+        var text = [], seen = new Set(), probe = null;
+        if (cache.size > 4000) cache.clear();
+        function rule(key, make) {
+            var known = cache.get(key);
+            if (known === undefined) { probe = probe || doc.createElement('div'); known = make(probe); cache.set(key, known); }
+            if (known) text.push(known);
+        }
         doc.querySelectorAll('[style*="color" i],[style*="background" i],[bgcolor],font[color]').forEach(function (node) {
             var style = node.getAttribute('style');
             if (style && !seen.has('s' + style) && /color|background/i.test(style)) {
-                seen.add('s' + style); probe.setAttribute('style', style);
-                var body = declarations(probe.style);
-                if (body) text.push(':where([style=' + quote(style) + ']){' + body.split(';').map(function (d) { return /!important$/.test(d) ? d : d + '!important'; }).join(';') + '}');
+                seen.add('s' + style);
+                rule('s' + style, function (probe) {
+                    probe.setAttribute('style', style);
+                    var body = declarations(probe.style);
+                    return body ? ':where([style=' + quote(style) + ']){' + body.split(';').map(function (d) { return /!important$/.test(d) ? d : d + '!important'; }).join(';') + '}' : '';
+                });
             }
             [['bgcolor', 'background-color', ''], ['color', 'color', 'font']].forEach(function (pair) {
                 var value = node.getAttribute(pair[0]);
                 if (!value || (pair[2] && node.localName !== pair[2]) || seen.has(pair[0] + value)) return;
                 seen.add(pair[0] + value);
-                var color = /^[0-9a-f]{6}$/i.test(value.trim()) ? '#' + value.trim() : value.trim();
-                probe.removeAttribute('style'); probe.style.color = color;
-                var parsed = NAMES[(probe.style.color || '').toLowerCase()] || probe.style.color, mapped = map(parsed, 'color');
-                if (parsed && mapped !== parsed) text.push(':where(' + (pair[2] || '') + '[' + pair[0] + '=' + quote(value) + ' i]){' + pair[1] + ':' + mapped + '}');
+                rule(pair[0] + value, function (probe) {
+                    var color = /^[0-9a-f]{6}$/i.test(value.trim()) ? '#' + value.trim() : value.trim();
+                    probe.removeAttribute('style'); probe.style.color = color;
+                    var parsed = NAMES[(probe.style.color || '').toLowerCase()] || probe.style.color, mapped = map(parsed, 'color');
+                    return parsed && mapped !== parsed ? ':where(' + (pair[2] || '') + '[' + pair[0] + '=' + quote(value) + ' i]){' + pair[1] + ':' + mapped + '}' : '';
+                });
             });
         });
         return text.join('\n');
@@ -143,7 +156,7 @@
     }
     function stateOf(doc) {
         var state = states.get(doc);
-        if (!state) { state = { on: false, observer: null, timer: 0, queued: false }; states.set(doc, state); }
+        if (!state) { state = { on: false, observer: null, timer: 0, queued: false, inline: new Map() }; states.set(doc, state); }
         return state;
     }
     function own(node) { return node && node.id && OWN.test(node.id); }
@@ -172,7 +185,7 @@
             if (node.id && /^univer-/.test(node.id)) { if (text) app.push(text); }
             else { if (text) site.push(text); lastSite = node; }
         });
-        app.push(inline(doc));
+        app.push(inline(doc, state.inline));
         app.push(':root.univer-app-dark{color-scheme:dark;background:' + PAGE + '}:root.univer-mobile.univer-app-dark{--u-bg:' + PAGE + ';--u-shadow-pop:0 12px 36px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3)}' +
             // The site's logo is a JPEG with dark text on white: inverted and screened, the white drops out and the text turns light.
             ':root.univer-app-dark #logo{filter:invert(1) brightness(.9);mix-blend-mode:screen}' +

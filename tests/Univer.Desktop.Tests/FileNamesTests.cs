@@ -90,15 +90,81 @@ namespace Univer.Desktop.Tests
             var path = Path.GetTempFileName();
             try
             {
-                // Synthetic compound-file header followed by a UTF-16 directory entry name.
-                var header = new byte[] { 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1 };
-                var bytes = new byte[2048]; Array.Copy(header, bytes, header.Length);
-                var name = Encoding.Unicode.GetBytes(stream); Array.Copy(name, 0, bytes, 1024, name.Length);
-                File.WriteAllBytes(path, bytes);
+                WriteCompound(path, 9, stream, 0);
+                var bytes = File.ReadAllBytes(path);
                 Assert.Equal(hint + extension, FileNames.Resolve(null, hint, null, "application/octet-stream", bytes, bytes.Length, path));
                 Assert.Equal("table.xls", FileNames.Resolve("attachment; filename=table.xls", null, null, "application/octet-stream", bytes, bytes.Length, path));
             }
             finally { File.Delete(path); }
+        }
+        // The stream names are read through the directory chain, not by loading the file: a workbook whose directory
+        // sits after 70 MB of cells is still named .xls (reading the first 64 MB found nothing and said .doc).
+        [Fact]
+        public void Resolve_LargeCompoundFileIsNamedFromItsDirectoryAtTheEnd()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                WriteCompound(path, 12, "Workbook", 70 * 256);
+                var bytes = new byte[512];
+                using (var file = File.OpenRead(path)) file.Read(bytes, 0, bytes.Length);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Assert.Equal("Ведомость.xls", FileNames.Resolve(null, "Ведомость", null, "application/octet-stream", bytes, bytes.Length, path));
+                Assert.True(watch.ElapsedMilliseconds < 500, watch.ElapsedMilliseconds + " ms");
+            }
+            finally { File.Delete(path); }
+        }
+        [Fact]
+        public void Resolve_DamagedCompoundDirectoryFallsBackToTheServerType()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                WriteCompound(path, 9, "Workbook", 0);
+                var bytes = File.ReadAllBytes(path);
+                // The directory sector number points past the end of the file.
+                BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
+                File.WriteAllBytes(path, bytes);
+                Assert.Equal("Лекция.ppt", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", bytes, bytes.Length, path));
+            }
+            finally { File.Delete(path); }
+        }
+        // A minimal compound file: FAT sectors first, then `pad` unused sectors, then one directory sector holding the
+        // root entry and one stream entry named `stream`.
+        private static void WriteCompound(string path, int shift, string stream, int pad)
+        {
+            int size = 1 << shift, per = size / 4, fatCount = 1;
+            while ((long)fatCount * per < fatCount + pad + 1) fatCount++;
+            var directoryAt = (uint)(fatCount + pad);
+            var header = new byte[size];
+            new byte[] { 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1 }.CopyTo(header, 0);
+            BitConverter.GetBytes((ushort)shift).CopyTo(header, 0x1E);
+            BitConverter.GetBytes((ushort)6).CopyTo(header, 0x20);
+            BitConverter.GetBytes((uint)fatCount).CopyTo(header, 0x2C);
+            BitConverter.GetBytes(directoryAt).CopyTo(header, 0x30);
+            BitConverter.GetBytes(0xFFFFFFFEu).CopyTo(header, 0x3C);
+            BitConverter.GetBytes(0xFFFFFFFEu).CopyTo(header, 0x44);
+            for (var i = 0; i < 109; i++) BitConverter.GetBytes(i < fatCount ? (uint)i : 0xFFFFFFFFu).CopyTo(header, 0x4C + i * 4);
+            var fat = new byte[fatCount * size];
+            for (var i = 0; i < fatCount * per; i++) BitConverter.GetBytes(i < fatCount ? 0xFFFFFFFDu : i == directoryAt ? 0xFFFFFFFEu : 0xFFFFFFFFu).CopyTo(fat, i * 4);
+            var directory = new byte[size];
+            Entry(directory, 0, "Root Entry", 5);
+            Entry(directory, 128, stream, 2);
+            using (var file = File.Create(path))
+            {
+                file.Write(header, 0, size);
+                file.Write(fat, 0, fat.Length);
+                file.Position = ((long)directoryAt + 1) * size;
+                file.Write(directory, 0, size);
+            }
+        }
+        private static void Entry(byte[] directory, int at, string name, byte type)
+        {
+            var bytes = Encoding.Unicode.GetBytes(name + "\0");
+            bytes.CopyTo(directory, at);
+            BitConverter.GetBytes((ushort)bytes.Length).CopyTo(directory, at + 64);
+            directory[at + 66] = type;
+            BitConverter.GetBytes(0xFFFFFFFEu).CopyTo(directory, at + 116);
         }
         [Theory]
         [InlineData("notes.pdf", ".pdf")]

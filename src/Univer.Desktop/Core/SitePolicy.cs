@@ -24,7 +24,7 @@ namespace Univer.Desktop.Core
         private static readonly Regex LanguagePath = new Regex(@"^/lang/change/(ru|kz|en)/?$", RegexOptions.CultureInvariant);
         private static readonly Regex LogoutPath = new Regex(@"^/user/logout/?$", RegexOptions.CultureInvariant);
         private static readonly Regex LoginPath = Path(@"^/user/login/?$");
-        private static readonly Regex AccountPath = Path(@"^/(?:user|lang|student/attention)");
+        private static readonly Regex AccountPath = Path(@"^/(?:(?:user|lang)(?:/|$|;|%2f)|student/attention)");
         private static readonly Regex NewsPath = new Regex(@"^/(?:|my/news/?|my/news/(\d{1,4})/?)$", RegexOptions.CultureInvariant);
         private static readonly Regex ControlCharacter = new Regex(@"[\p{Cc}]", RegexOptions.CultureInvariant);
         private static Regex Path(string pattern) { return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }

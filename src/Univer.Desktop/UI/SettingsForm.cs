@@ -147,7 +147,9 @@ namespace Univer.Desktop.UI
             startLanguage = Language; startTheme = theme; startReadable = readable.Checked; startTray = tray.Checked; startAnimations = animations.Checked; startExternalLinks = externalLinks.Checked;
             startReminders = reminders.Checked; startLead = lead; startGrades = grades.Checked; startInterval = interval; startStartPage = startPage;
             Wire();
-            AcceptButton = save; if (!firstLaunch) CancelButton = cancel;
+            // Escape does what the window's X does: at first launch both choose signing in on the site by hand.
+            // The setter gives the button DialogResult.Cancel, which would close the window before the click's own work.
+            AcceptButton = save; CancelButton = cancel; cancel.DialogResult = DialogResult.None;
             fadeIn = Motion.Enabled && !Motion.KeyboardInput;
             if (fadeIn) Opacity = .25;
             // The window follows the app's zoom like the rest of the chrome: every bound, then every font.

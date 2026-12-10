@@ -273,6 +273,17 @@ test('bulk downloads never ask a session-changing step a redirect points to (log
  }finally{d.close();}
 });
 
+test('bulk downloads still follow a redirect to a path that only starts like an account page (/userfiles, /language)',async()=>{
+ const d=downloads();
+ try{
+  const first=SITE+'/userfiles/a.pdf',second=SITE+'/language/b.pdf';
+  d.set({[file(1)]:()=>new Response(null,{status:302,headers:{Location:'/userfiles/a.pdf'}}),[first]:named('%PDF a','a.pdf'),
+   [file(2)]:()=>new Response(null,{status:302,headers:{Location:'/language/b.pdf'}}),[second]:named('%PDF b','b.pdf')});
+  await d.job([file(1),file(2)]);
+  assert.deepEqual(d.saved.map(s=>s.name).sort(),['a.pdf','b.pdf']);
+ }finally{d.close();}
+});
+
 test('bulk downloads follow visible same-origin redirect hops with the same session and cancellation signal',async()=>{
  const d=downloads();
  try{

@@ -28,6 +28,11 @@ namespace Univer.Desktop.Tests
         [InlineData("https://univer.kaznu.kz/student/attentionStudents/12/", true)]
         [InlineData("https://univer.kaznu.kz/student/attestation/", false)]
         [InlineData("https://univer.kaznu.kz/student/umkd/get/1/2/2026/1", false)]
+        [InlineData("https://univer.kaznu.kz/user", true)]
+        [InlineData("https://univer.kaznu.kz/user%2Flogout", true)]
+        [InlineData("https://univer.kaznu.kz/user;x/logout", true)]
+        [InlineData("https://univer.kaznu.kz/userfiles/lecture.pdf", false)]
+        [InlineData("https://univer.kaznu.kz/language/guide.pdf", false)]
         public void AccountPage_SessionChangingSteps(string url, bool expected) { Assert.Equal(expected, SitePolicy.AccountPage(url)); }
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/myschedule/", true)]

@@ -606,13 +606,13 @@ namespace Univer.Desktop.UI
                 snapshot.Window = string.Join(",", bounds.X, bounds.Y, bounds.Width, bounds.Height, WindowState == FormWindowState.Maximized ? "1" : "0");
             // Serialized behind any pending settings write; a failure only loses the window position.
             var save = storage.SavePreferencesAsync(snapshot);
-            if (wait)
-            {
-                try { save.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
-                return;
-            }
+            // On close the window goes away at once; Program waits for this write after the message loop ends.
+            if (wait) { ClosingSave = save; return; }
             QueueAsync(async () => { try { await save; } catch (Exception) { } });
         }
+        // The last preferences write started by closing the window, or null. The write never needs the UI thread
+        // (AsyncOperationGate and Storage continue on the pool), so waiting for it after Application.Run is safe.
+        internal Task ClosingSave { get; private set; }
         // Each poll is round trips into Chromium. While nobody can see the window (tray or minimized), and once a shown page
         // has settled, the timer runs at a calmer 1 s pace; deadlines and attempt budgets use real time. A navigation goes
         // back to the fast pace at once. A settled page that is also quiet (AutomationController.Quiet) is asked more rarely

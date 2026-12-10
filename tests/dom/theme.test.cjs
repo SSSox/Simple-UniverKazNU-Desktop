@@ -90,6 +90,26 @@ test('score bands and letter grades in the dark reading layout are soft tints of
   p.close();
 });
 
+test('a page that keeps rewriting known inline colours is not parsed again; a new colour still maps', async () => {
+  const p = page(site);
+  apply(p);
+  const cell = p.d.getElementById('cell'), app = () => p.d.getElementById('univer-app-dark-app').textContent;
+  const create = p.d.createElement.bind(p.d);
+  let probes = 0;
+  p.d.createElement = (name, ...rest) => { if (String(name).toLowerCase() === 'div') probes++; return create(name, ...rest); };
+  const settle = () => new Promise(resolve => setTimeout(resolve, 160));
+  // A timer flipping between two colours the theme has already seen: lookups only.
+  cell.setAttribute('style', 'color:#123456'); await settle();
+  const first = probes, mappedOnce = app();
+  for (const colour of ['color:#1f3864', 'color:#123456', 'color:#1f3864', 'color:#123456']) { cell.setAttribute('style', colour); await settle(); }
+  assert.equal(probes, first, 'known values are looked up, not parsed');
+  assert.equal(app(), mappedOnce);
+  assert.match(mappedOnce, /:where\(\[style="color:#123456"\]\)\{color:(#[0-9a-f]{6}|rgb\(\d+, \d+, \d+\))!important\}/);
+  cell.setAttribute('style', 'background-color:#fafafa'); await settle();
+  assert.match(app(), /:where\(\[style="background-color:#fafafa"\]\)/);
+  p.close();
+});
+
 test('light theme and Original leave the page alone; refresh switches a shown page', () => {
   const p = page(site, false);
   apply(p);

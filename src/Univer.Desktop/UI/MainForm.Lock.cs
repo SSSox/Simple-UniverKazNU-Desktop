@@ -79,18 +79,37 @@ namespace Univer.Desktop.UI
             if (findBar.Searching) findBar.Close();
             // A moment when another program holds the file is not a lost record: it is read again before giving up.
             // LoadLock also retries a pending account removal; if that file stays locked, the pad stays unavailable.
-            var unreadable = true;
-            for (var attempt = 0; attempt < 3 && unreadable; attempt++)
-            {
-                if (attempt > 0) System.Threading.Thread.Sleep(60);
-                try { storage.LoadLock(); unreadable = false; } catch (Exception) { }
-            }
-            lockView.Render(prefs.Language); lockView.SetUnavailable(unreadable); lockView.Pad.Clear(); lockView.Pad.ShowMessage("", false);
+            // The retries run on a timer after the lock is shown, so the window never stalls behind them.
+            StopLockReader();
+            var readable = ReadLockRecord();
+            lockView.Render(prefs.Language); lockView.SetUnavailable(!readable); lockView.Pad.Clear(); lockView.Pad.ShowMessage("", false);
             ShowLockView(); lockView.FocusInput(); OfflineLockChanged();
+            if (readable) LockRecordRead(); else StartLockReader();
+        }
+        private bool ReadLockRecord() { try { storage.LoadLock(); return true; } catch (Exception) { return false; } }
+        private void LockRecordRead()
+        {
             var wait = pinGuard.RemainingWait(); if (wait > 0) lockView.Pad.Wait(wait);
             // The tenth wrong guess was counted, but the app closed before the account ended: finish it now.
             if (pinGuard.Exhausted()) Dispatch(() => QueueAsync(() => WipeAsync("lockWiped")));
         }
+        private void StartLockReader()
+        {
+            var tries = 0;
+            lockReader = new Timer { Interval = LockReadDelay };
+            lockReader.Tick += (s, e) =>
+            {
+                tries++;
+                if (closing || !locked) { StopLockReader(); return; }
+                if (ReadLockRecord()) { StopLockReader(); lockView.SetUnavailable(false); if (!lockDialogOpen) lockView.FocusInput(); LockRecordRead(); }
+                else if (tries >= LockReadTries) StopLockReader();
+            };
+            lockReader.Start();
+        }
+        private void StopLockReader() { if (lockReader == null) return; lockReader.Stop(); lockReader.Dispose(); lockReader = null; }
+        // Two more reads 60 ms apart, as before, but off the path that shows the lock.
+        private const int LockReadDelay = 60, LockReadTries = 2;
+        private Timer lockReader;
         private bool CloseOverLock()
         {
             var open = Application.OpenForms.Cast<Form>().Where(f => f != this && !f.IsDisposed && f.Visible).ToList();
@@ -114,7 +133,7 @@ namespace Univer.Desktop.UI
         }
         private void Unlock()
         {
-            locked = false; covered = false; LockGate.Engaged = false; StopLockCloser();
+            locked = false; covered = false; LockGate.Engaged = false; StopLockCloser(); StopLockReader();
             lockView.Visible = false; lockView.Pad.Clear();
             // A success that arrived while locked shows now.
             RenderFeedback();
@@ -376,6 +395,6 @@ namespace Univer.Desktop.UI
             return keyData == (Keys.Alt | Keys.F4) || plain && ((key >= Keys.D0 && key <= Keys.D9 && (keyData & Keys.Shift) == 0) || (key >= Keys.NumPad0 && key <= Keys.NumPad9) ||
                 key == Keys.Back || key == Keys.Delete || key == Keys.Tab || key == Keys.Enter || key == Keys.Space);
         }
-        private void DisposeLock() { SystemEvents.SessionSwitch -= SessionSwitched; LockGate.Engaged = false; StopLockCloser(); }
+        private void DisposeLock() { SystemEvents.SessionSwitch -= SessionSwitched; LockGate.Engaged = false; StopLockCloser(); StopLockReader(); }
     }
 }

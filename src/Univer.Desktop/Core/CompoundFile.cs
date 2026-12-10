@@ -98,6 +98,54 @@ namespace Univer.Desktop.Core
             if (size != long.MaxValue && result.Length < size) throw new InvalidDataException("Truncated compound file");
             return result.ToArray();
         }
+        // Stream names from the directory alone, read with seeks: the header, the FAT locations, one FAT entry per
+        // directory sector and the directory sectors themselves, so a large file costs a few kilobytes, not its size.
+        internal static List<string> StreamNames(Stream file, int maxDirectorySectors = 4096)
+        {
+            var header = ReadAt(file, 0, 512);
+            if (U32(header, 0) != 0xE011CFD0 || U32(header, 4) != 0xE11AB1A1) throw new InvalidDataException("Not a compound file");
+            var shift = U16(header, 0x1E);
+            if (shift != 9 && shift != 12) throw new InvalidDataException("Unsupported compound file");
+            var size = 1 << shift; var per = size / 4;
+            var sectors = (file.Length + size - 1) / size;
+            var fatCount = U32(header, 0x2C);
+            if (fatCount > sectors) throw new InvalidDataException("Damaged compound file");
+            Func<uint, long> offset = s => { var o = ((long)s + 1) * size; if (o + size > file.Length) throw new InvalidDataException("Damaged compound file"); return o; };
+            var fatSectors = new List<uint>();
+            for (var i = 0; i < 109 && fatSectors.Count < fatCount; i++) fatSectors.Add(U32(header, 0x4C + i * 4));
+            var next = U32(header, 0x44);
+            for (var guard = 0; fatSectors.Count < fatCount && next != EndOfChain && next != FreeSector; guard++)
+            {
+                if (guard > sectors) throw new InvalidDataException("Damaged compound file");
+                var difat = ReadAt(file, offset(next), size);
+                for (var j = 0; j < per - 1 && fatSectors.Count < fatCount; j++) fatSectors.Add(U32(difat, j * 4));
+                next = U32(difat, (per - 1) * 4);
+            }
+            var names = new List<string>();
+            var sector = U32(header, 0x30);
+            for (var guard = 0; sector != EndOfChain; guard++)
+            {
+                if (guard >= maxDirectorySectors || guard > sectors) throw new InvalidDataException("Damaged compound file");
+                var directory = ReadAt(file, offset(sector), size);
+                for (var at = 0; at + 128 <= size; at += 128)
+                {
+                    var length = Math.Min(64, (int)U16(directory, at + 64));
+                    if (directory[at + 66] == 2 && length >= 2) names.Add(Encoding.Unicode.GetString(directory, at, length - 2));
+                }
+                var index = sector / (uint)per;
+                if (index >= fatSectors.Count) throw new InvalidDataException("Damaged compound file");
+                sector = U32(ReadAt(file, offset(fatSectors[(int)index]) + sector % per * 4, 4), 0);
+            }
+            return names;
+        }
+        private static byte[] ReadAt(Stream file, long position, int count)
+        {
+            if (position < 0 || position + count > file.Length) throw new InvalidDataException("Damaged compound file");
+            file.Position = position;
+            var buffer = new byte[count]; var read = 0;
+            while (read < count) { var n = file.Read(buffer, read, count - read); if (n == 0) throw new InvalidDataException("Truncated compound file"); read += n; }
+            return buffer;
+        }
         internal static ushort U16(byte[] buffer, int offset)
         {
             if (offset < 0 || offset + 2 > buffer.Length) throw new InvalidDataException("Damaged document");

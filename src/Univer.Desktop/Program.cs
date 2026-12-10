@@ -163,6 +163,8 @@ namespace Univer.Desktop
                             if (!isolated && !accountReview) { form.RunKey = new RegistryRunKey(); form.Recycler = new RecycleBinRecycler(); }
                             form.StartHidden = !selfTest && !accountReview && Autostart.StartsInTray(args);
                             Application.Run(form);
+                            // The window is already gone: only the process waits for the window position to be written.
+                            try { form.ClosingSave?.Wait(TimeSpan.FromSeconds(5)); } catch (Exception) { }
                         }
                     }
                     finally { Cef.Shutdown(); }
