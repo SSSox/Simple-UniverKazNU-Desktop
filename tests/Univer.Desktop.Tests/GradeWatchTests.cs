@@ -367,11 +367,28 @@ namespace Univer.Desktop.Tests
         }
 
         [Theory]
+        [InlineData(5, 5)]
         [InlineData(15, 15)]
         [InlineData(120, 120)]
+        [InlineData(4, 30)]
         [InlineData(0, 30)]
         [InlineData(7, 30)]
         public void OnlyTheOfferedIntervalsAreKept(int asked, int kept) { Assert.Equal(kept, GradeNotice.Interval(asked)); }
+
+        // Five minutes was added on 10 Dec 2026 (owner's answer); the default stays 30, and a failed reading still waits
+        // one minute, then five, before the chosen interval.
+        [Fact]
+        public void FiveMinutesIsOfferedFirstWithoutChangingTheDefault()
+        {
+            Assert.Equal(new[] { 5, 15, 30, 60, 120 }, GradeNotice.Intervals);
+            Assert.Equal(30, GradeNotice.DefaultInterval);
+            Assert.Equal(30, new Preferences().GradeInterval);
+            var watch = new GradeWatch();
+            Assert.Equal(300000L, watch.NextDelay(5, true));
+            Assert.Equal(60000L, watch.NextDelay(5, false));
+            Assert.Equal(300000L, watch.NextDelay(5, false));
+            Assert.Equal(300000L, watch.NextDelay(5, false));
+        }
 
         [Fact]
         public void APageOfManyUnclosedOpenersEndsWithinTheBudget()

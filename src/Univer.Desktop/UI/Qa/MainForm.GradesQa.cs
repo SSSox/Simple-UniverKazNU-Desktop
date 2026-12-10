@@ -31,6 +31,10 @@ namespace Univer.Desktop.UI
                         interval.Text == string.Format(Strings.Get("gradeInterval", lang), 30) && interval.AccessibleName.StartsWith(Strings.Get("gradeIntervalTitle", lang) + ": ") && !form.SaveButton.Enabled,
                         "the new-grade row fits with its interval choice and changes nothing until touched (" + lang + ")", results);
                     SaveBitmap(form, Path.Combine(qa, "grades-" + lang + ".png"));
+                    form.ChooseIntervalForQa(5); await Task.Delay(50);
+                    Check(form.GradeInterval == 5 && interval.Text == string.Format(Strings.Get("gradeInterval", lang), 5) && form.SaveButton.Enabled && form.IntervalFitsForQa,
+                        "every 5 minutes is offered and fits its row (" + lang + ")", results);
+                    if (lang == "ru") SaveBitmap(form, Path.Combine(qa, "grades-5.png"));
                     form.ChooseIntervalForQa(60); await Task.Delay(50);
                     var chosen = form.GradeInterval == 60 && interval.Text == string.Format(Strings.Get("gradeInterval", lang), 60) && form.SaveButton.Enabled && form.IntervalFitsForQa;
                     form.GradesForQa.Checked = false; await Task.Delay(50);

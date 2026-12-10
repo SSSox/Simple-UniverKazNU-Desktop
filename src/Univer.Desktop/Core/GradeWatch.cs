@@ -236,7 +236,7 @@ namespace Univer.Desktop.Core
             return body.Length > 250 ? body.Substring(0, 249) + "…" : body;
         }
         // How often the attestation page is read: a choice of these, in minutes.
-        internal static readonly int[] Intervals = { 15, 30, 60, 120 };
+        internal static readonly int[] Intervals = { 5, 15, 30, 60, 120 };
         internal const int DefaultInterval = 30;
         internal static int Interval(int minutes) { return Intervals.Contains(minutes) ? minutes : DefaultInterval; }
     }
