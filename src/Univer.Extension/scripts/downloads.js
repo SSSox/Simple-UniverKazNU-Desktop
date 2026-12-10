@@ -193,7 +193,8 @@
             if (current.origin !== ext.origin || current.username || current.password) throw new Error('answer');
             // Sign-in, logout, agreement, language and read-notice steps change the session: refused before the request,
             // as the app's SitePolicy.AccountPage does.
-            if (/^\/(?:(?:user|lang)(?:\/|$|;|%2f)|student\/attention)/i.test(current.pathname)) throw new Error('answer');
+            // Repeated slashes count as one (//user/logout): a server may join them.
+            if (/^\/(?:(?:user|lang)(?:\/|$|;|%2f)|student\/attention)/i.test(current.pathname.replace(/\/{2,}/g, '/'))) throw new Error('answer');
             response = await fetch(current.href, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: signal });
             // Browsers may hide a manual redirect's destination; never follow one we cannot check.
             if (response.type === 'opaqueredirect') throw new Error('answer');

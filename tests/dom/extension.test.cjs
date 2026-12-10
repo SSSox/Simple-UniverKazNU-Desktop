@@ -264,7 +264,7 @@ test('bulk downloads check every redirect target before contacting anything outs
 test('bulk downloads never ask a session-changing step a redirect points to (logout, agreement, language, notice)',async()=>{
  const d=downloads();
  try{
-  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x'];
+  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x',SITE+'//user/logout',SITE+'/student//attentionStudents/12/'];
   const answers={},expected=[];
   targets.forEach((target,i)=>{answers[file(i+1)]=()=>new Response(null,{status:302,headers:{Location:target}});expected.push(file(i+1));});
   d.set(answers);await d.job(targets.map((_,i)=>file(i+1)));

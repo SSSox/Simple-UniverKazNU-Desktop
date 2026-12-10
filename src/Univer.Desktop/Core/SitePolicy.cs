@@ -109,10 +109,13 @@ namespace Univer.Desktop.Core
         public static bool Resumable(string url)
         {
             return Trusted(url) && NewsShortcut(url) == null && !DocumentDownload(url) && !ProtectedDownload(url) && !PrintDocument(url) &&
-                new Uri(url).AbsolutePath.Length > 1 && !AccountPath.IsMatch(new Uri(url).AbsolutePath);
+                new Uri(url).AbsolutePath.Length > 1 && !AccountPath.IsMatch(Collapsed(url));
         }
         // Account, language, logout and read-notice addresses: GET requests there change the session or the site's settings.
-        public static bool AccountPage(string url) { return TrustedPath(url, AccountPath); }
+        // Repeated slashes are read as one (//user/logout, /student//attentionStudents/1): a server may join them.
+        public static bool AccountPage(string url) { return Trusted(url) && AccountPath.IsMatch(Collapsed(url)); }
+        private static string Collapsed(string url) { return RepeatedSlash.Replace(new Uri(url).AbsolutePath, "/"); }
+        private static readonly Regex RepeatedSlash = new Regex("/{2,}", RegexOptions.CultureInvariant);
         public static bool UserLogout(string url, bool userGesture, bool isRedirect) { return userGesture && !isRedirect && Logout(url); }
         public static bool Logout(string url) { return TrustedPath(url, LogoutPath); }
         public static bool External(string url)

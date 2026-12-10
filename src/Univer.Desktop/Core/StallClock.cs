@@ -11,6 +11,7 @@ namespace Univer.Desktop.Core
     {
         private readonly CancellationTokenSource source;
         private readonly TimeSpan limit;
+        private readonly object gate = new object();
         private bool stopped;
         public StallClock(CancellationToken user, TimeSpan limit)
         {
@@ -19,8 +20,9 @@ namespace Univer.Desktop.Core
             source.CancelAfter(limit);
         }
         public CancellationToken Token { get { return source.Token; } }
-        public void Renew() { if (!stopped) source.CancelAfter(limit); }
-        public void Stop() { stopped = true; source.CancelAfter(Timeout.InfiniteTimeSpan); }
+        // One lock: a Renew on another thread can never re-arm the deadline after Stop.
+        public void Renew() { lock (gate) if (!stopped) source.CancelAfter(limit); }
+        public void Stop() { lock (gate) { stopped = true; source.CancelAfter(Timeout.InfiniteTimeSpan); } }
         // Work on the finished file (naming it reads it back) runs off the UI thread with the clock stopped first, so
         // however long it takes it is not a stall.
         public Task<T> AfterLastByteAsync<T>(Func<T> work) { Stop(); return Task.Run(work); }
