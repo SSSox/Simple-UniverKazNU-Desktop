@@ -670,7 +670,12 @@
             term.at = Date.now();
             term.pages[page.href] = {at:at, items:items};
             var paths = Object.keys(term.pages);
-            if (paths.length > LIMITS.weeks) delete term.pages[paths[0]];
+            // Weeks are read in parallel, so insertion order says nothing about age: the oldest reading goes.
+            if (paths.length > LIMITS.weeks) {
+                var oldest = paths[0];
+                paths.forEach(function (href) { if (term.pages[href].at < term.pages[oldest].at) oldest = href; });
+                delete term.pages[oldest];
+            }
             var terms = Object.keys(cache.terms).sort(function (a, b) { return cache.terms[b].at - cache.terms[a].at; });
             terms.slice(4).forEach(function (key) { delete cache.terms[key]; });
             keep(WEEKS, cache);

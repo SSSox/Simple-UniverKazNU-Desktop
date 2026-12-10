@@ -290,6 +290,15 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
+        public void ARecordWithAnAbsurdRoundCountIsUnavailableInsteadOfFreezing()
+        {
+            var salt = new byte[PinHash.SaltSize]; salt[0] = 7;
+            var store = new MemoryStore { Record = new LockRecord { Salt = Convert.ToBase64String(salt), Hash = Convert.ToBase64String(new byte[PinHash.KeySize]), Iterations = int.MaxValue } };
+            Assert.Equal(PinOutcome.Unavailable, Guard(store).Guess(Pin).Outcome);
+            Assert.Equal(0, store.Record.Failures);
+        }
+
+        [Fact]
         public void ASealIsRefusedForAnotherKeyPurposeOrAChangedByte()
         {
             var key = PinSeal.RandomKey(); var data = Encoding.UTF8.GetBytes("synthetic");

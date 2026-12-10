@@ -350,6 +350,9 @@ namespace Univer.Desktop.UI
             appPanel.Controls.Add(diagSheet);
             about.SetBounds(TextInput.Ring, appSheet.Bottom + 12, Inner, 54); about.ForeColor = Theme.Muted; about.Font = Theme.Font(Theme.Meta); about.UseMnemonic = false;
             appPanel.Height = about.Bottom; appPanel.Controls.Add(appSheet); appPanel.Controls.Add(about);
+            // The scroll bar comes and goes with the tab's height (a wrapped hint, the update row): the sheets follow its width.
+            var arrangedWidth = 0;
+            appPanel.SizeChanged += (s, e) => { if (appPanel.Width != arrangedWidth) { arrangedWidth = appPanel.Width; ArrangeApp(); } };
             updateCheck.Click += async (s, e) => await updates.CheckAsync();
             updateInstall.Click += (s, e) =>
             {
@@ -426,6 +429,14 @@ namespace Univer.Desktop.UI
         {
             if (!laidOut || IsDisposed) return;
             var scale = Px(1); Func<int, int> d = value => (int)Math.Round(value * scale);
+            // This tab scrolls: its bar takes its width from the panel, which clipped the sheets' right side (corners, the
+            // switches' and buttons' margin). The sheets narrow with the panel instead; rows below are laid out from their width.
+            if (appPanel.ClientSize.Width > 0)
+            {
+                var width = Math.Min(d(Inner), appPanel.ClientSize.Width - appSheet.Left);
+                foreach (var sheet in new Control[] { appSheet, remindSheet, gradeSheet, securitySheet, linksSheet, diagSheet, about }) sheet.Width = width;
+                foreach (var toggle in new[] { tray, startup, reminders, grades, externalLinks }) toggle.Width = width - d(Pad) * 2;
+            }
             // The start page's button hugs the section's name; the words keep clear of it.
             var hug = startPageButton.HugWidth;
             startPageSlot.SetBounds(viewSheet.Width - d(Pad) - hug, d(342 + 14), hug, d(32));

@@ -94,6 +94,17 @@ namespace Univer.Desktop.UI
                 return shown.Bottom <= content.ClientSize.Height && status.Height <= updateStatus.Height;
             }
         }
+        // The app tab's sheets stay inside its panel when its scroll bar narrows it: no sheet, switch or button is cut at the right.
+        // Returns what sticks out (name, right edge, limit), empty when everything fits.
+        internal string[] AppSheetsOutsideForQa()
+        {
+            var margin = (int)Px(Pad) - 1;
+            var sheets = new Control[] { appSheet, remindSheet, gradeSheet, securitySheet, linksSheet, diagSheet }
+                .Where(sheet => sheet.Right > appPanel.ClientSize.Width).Select(sheet => "sheet " + sheet.Right + ">" + appPanel.ClientSize.Width);
+            var parts = new Control[] { tray, startup, reminders, grades, externalLinks, updates != null ? updateSlot : null, pinSlot, leadButton.Parent, intervalButton.Parent, webDataClear.Parent, diagSave.Parent }
+                .Where(part => part != null && part.Right > part.Parent.Width - margin).Select(part => (part.Name.Length > 0 ? part.Name : part.GetType().Name + "@" + part.Top) + " " + part.Right + ">" + (part.Parent.Width - margin));
+            return sheets.Concat(parts).ToArray();
+        }
         internal bool AboutFitsForQa()
         {
             // The app tab scrolls once its sheets are taller than the window; the note is read where scrolling brings it.

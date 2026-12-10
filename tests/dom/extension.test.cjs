@@ -261,6 +261,18 @@ test('bulk downloads check every redirect target before contacting anything outs
  }finally{d.close();}
 });
 
+test('bulk downloads never ask a session-changing step a redirect points to (logout, agreement, language, notice)',async()=>{
+ const d=downloads();
+ try{
+  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x'];
+  const answers={},expected=[];
+  targets.forEach((target,i)=>{answers[file(i+1)]=()=>new Response(null,{status:302,headers:{Location:target}});expected.push(file(i+1));});
+  d.set(answers);await d.job(targets.map((_,i)=>file(i+1)));
+  assert.deepEqual(d.requested.map(([url])=>url),expected,'the session-changing step is refused before it is requested');
+  assert.equal(d.saved.length,0);
+ }finally{d.close();}
+});
+
 test('bulk downloads follow visible same-origin redirect hops with the same session and cancellation signal',async()=>{
  const d=downloads();
  try{
@@ -544,6 +556,41 @@ test('two tabs with the same notice send it once, and the other tab never sends 
  assert.equal(a.sent.posts+b.sent.posts,1);
  assert.deepEqual(plain(bg.budgets.budgets.notice.reserved),{},'the next page freed the form');
  a.close();b.close();next.close();
+});
+
+test('an absent report the background does not answer is sent again on a later tick, a successful one is not repeated',{timeout:20000},async()=>{
+  const bg=background();let reports=0,failing=true;
+  const deliver=bg.deliver;
+  bg.deliver=(message,sender)=>{
+    // A restarted service worker or {ok:false}: the report did not reach the background's budgets.
+    if(message.type==='confirm'&&message.op==='absent'){
+      reports++;
+      if(failing) return Promise.resolve({ok:false});
+    }
+    return deliver(message,sender);
+  };
+  const p=confirmPage(bg,'/student/bachelor/','<p>Главная страница</p>');
+  await until(()=>reports>=2,6000);
+  assert.equal(reports,2,'the notice and agreement reports are sent, and both failed');
+  failing=false;
+  await until(()=>reports>=4,6000);
+  await pause(1500);
+  assert.equal(reports,4,'a successful report is not sent again');
+  p.close();
+});
+
+test('an absent report that never gets through is tried three times, then the poll is left to end',{timeout:20000},async()=>{
+  const bg=background();let reports=0;
+  bg.deliver=message=>{
+    // An extension reloaded under the page: every message fails.
+    if(message.type==='confirm'&&message.op==='absent') reports++;
+    return Promise.resolve({ok:false});
+  };
+  const p=confirmPage(bg,'/student/bachelor/','<p>Главная страница</p>');
+  await until(()=>reports>=6,10000);
+  await pause(2500);
+  assert.equal(reports,6,'three tries of the two reports, then no more');
+  p.close();
 });
 
 test('a notice the student starts answering is left to the student; with the setting off or unreadable nothing is sent',async()=>{

@@ -157,7 +157,7 @@ namespace Univer.Desktop.UI
             {
                 var r = new RectangleF(x, y, size, size);
                 if (i < digits.Length) using (var brush = new SolidBrush(Theme.Accent)) g.FillEllipse(brush, r);
-                else using (var pen = new Pen(error ? Theme.Danger : Focused && i == digits.Length ? Theme.Accent : Theme.Current.Line, sz(2) / 1.5f)) g.DrawEllipse(pen, r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2);
+                else using (var pen = new Pen(error ? Theme.Danger : Focused && i == digits.Length ? Theme.Accent : Theme.Current.Muted, sz(2) / 1.5f)) g.DrawEllipse(pen, r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2);
             }
         }
         protected override void Dispose(bool disposing) { if (disposing) countdown.Dispose(); base.Dispose(disposing); }

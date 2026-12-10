@@ -70,10 +70,13 @@ namespace Univer.Desktop.UI
         {
             if (!DownloadsVisible) return;
             ++coverGeneration; pageCover.Visible = false;
+            // The keyboard goes back to the page it left, as when the notices close: otherwise typing goes nowhere until a click.
+            var focused = downloadsView.ContainsFocus;
             downloadsView.ClosePreview(); downloadsView.Visible = false; downloadsView.ReleaseViewer();
             if (loading.Visible) loading.BringToFront();
             UpdateOffline();
             UpdateLocation(); UpdateHistoryButtons(); ArrangeToolbar();
+            if (focused && !LockShown && Active != null && !Active.IsDisposed && Active.Visible) Active.Focus();
         }
         private void ForgetRecord(string id)
         {

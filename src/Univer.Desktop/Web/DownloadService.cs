@@ -123,8 +123,8 @@ namespace Univer.Desktop.Web
             for (var redirects = 0; redirects < RedirectLimit; redirects++)
             {
                 if (!SitePolicy.Trusted(next)) throw new IOException("offOrigin");
-                var path = new Uri(next).AbsolutePath;
-                if (path.StartsWith("/user/login", StringComparison.OrdinalIgnoreCase) || path.IndexOf("/attentionStudents/", StringComparison.OrdinalIgnoreCase) >= 0) throw new IOException("downloadLogin");
+                // Sign-in, logout, agreement, language and read-notice steps change the session: refused before the request.
+                if (SitePolicy.AccountPage(next)) throw new IOException("downloadLogin");
                 var response = await http.GetAsync(next, transfer.Token);
                 string redirect;
                 try { redirect = SessionHttp.Redirect(response, next); }

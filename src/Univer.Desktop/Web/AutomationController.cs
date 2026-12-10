@@ -426,6 +426,10 @@ namespace Univer.Desktop.Web
                     // retries, so no caller token is passed.
                     return null;
                 }
+                // A browser or frame that went away meanwhile: no answer, like a cancelled call. Callers that send an answer
+                // without awaiting it (`_ = EvaluateAsync(…)`) would otherwise leave the exception unobserved.
+                catch (ObjectDisposedException) { return null; }
+                catch (InvalidOperationException) { return null; }
             }
         }
         // The page's probe answer: missing keys read as empty, false or zero.

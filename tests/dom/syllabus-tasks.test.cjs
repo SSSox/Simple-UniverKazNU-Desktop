@@ -1016,6 +1016,32 @@ test('an expired future reading is refreshed once before being kept as a past we
   assert.deepEqual(last.requests.filter(route => route.includes('/myschedule/')), []);
 });
 
+test('a full week cache evicts the oldest reading, not the first key inserted', async () => {
+  const weeks = [1, 2, 3], now = Date.now(), at = now;
+  // Insertion order deliberately differs from age: the first key is the newest reading.
+  const cache = { owner: 'a1', terms: { 'ru|/2026/1': { at: now, pages: {
+    [weekHref(2)]: { at: at, items: [] },
+    [weekHref(9)]: { at: at - 500000, items: [] },
+    [weekHref(3)]: { at: at - 100000, items: [] }
+  } } } };
+  const p = page(schedule(lessons, 1, '2026/1', weeks), { routes: routes(), local: { [ACCOUNT]: 'a1', [WEEK_CACHE]: JSON.stringify(cache) } });
+  p.w.__univerSyllabusV1.limits.weeks = 3;
+  apply(p);
+  const cached = () => {
+    try {
+      const pages = JSON.parse(p.w.localStorage.getItem(WEEK_CACHE) || '{}')?.terms?.['ru|/2026/1']?.pages || {};
+      return !!pages[weekHref(1)];
+    } catch (_) { return false; }
+  };
+  for (let i = 0; i < 300 && !cached(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(cached(), 'the newly read week is stored');
+  const pages = JSON.parse(p.w.localStorage.getItem(WEEK_CACHE)).terms['ru|/2026/1'].pages;
+  assert.ok(pages[weekHref(2)], 'the newest reading survives even though it was inserted first');
+  assert.ok(pages[weekHref(3)], 'the middle reading survives');
+  assert.equal(pages[weekHref(9)], undefined, 'the oldest reading is the one evicted');
+  apply(p, false); p.close();
+});
+
 test('Original aborts all schedule discovery, including the shared course list', async () => {
   const p = page(shiftedSchedule(5)), reads = new Map();
   p.w.fetch = (address, options) => { reads.set(address, options.signal); return new Promise(() => {}); };

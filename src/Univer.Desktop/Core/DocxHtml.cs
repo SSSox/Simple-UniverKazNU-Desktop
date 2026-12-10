@@ -23,7 +23,7 @@ namespace Univer.Desktop.Core
         private static readonly XNamespace Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/package/2006/relationships";
         private const long DocumentLimit = 16L * 1024 * 1024;
-        private const int DepthLimit = 128, NodeLimit = 2000000, TextLimit = 2 * 1024 * 1024, StyleDepth = 32;
+        private const int DepthLimit = 128, NodeLimit = 2000000, TextLimit = 2 * 1024 * 1024, StyleDepth = 32, FieldDepth = 64;
         private sealed class Style
         {
             public string BasedOn; public XElement Paragraph, Run; public int Level; public bool Resolved;
@@ -40,7 +40,9 @@ namespace Univer.Desktop.Core
             public Dictionary<string, string> Nums = new Dictionary<string, string>(StringComparer.Ordinal);
             public Dictionary<string, Dictionary<int, int>> StartOverrides = new Dictionary<string, Dictionary<int, int>>(StringComparer.Ordinal);
             public Dictionary<string, int?[]> Counters = new Dictionary<string, int?[]>(StringComparer.Ordinal);
+            // The fields open at a place in the text (at most FieldDepth), and how many more were opened past it and are not followed.
             public Stack<Field> Fields = new Stack<Field>();
+            public int IgnoredFields;
             public PreviewImages Images = new PreviewImages();
             public PreviewOptions Options;
             public CancellationToken Cancellation;
@@ -157,7 +159,8 @@ namespace Univer.Desktop.Core
                 if (part.Name == W + "fldChar")
                 {
                     var kind = part.Attribute(W + "fldCharType")?.Value;
-                    if (kind == "begin") context.Fields.Push(new Field());
+                    if (kind == "begin") { if (context.Fields.Count >= FieldDepth) context.IgnoredFields++; else context.Fields.Push(new Field()); }
+                    else if (context.IgnoredFields > 0) { if (kind == "end") context.IgnoredFields--; }
                     else if (kind == "separate" && context.Fields.Count > 0)
                     {
                         var field = context.Fields.Peek(); field.Result = true;

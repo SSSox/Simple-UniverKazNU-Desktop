@@ -20,7 +20,8 @@ namespace Univer.Desktop.Core
             var next = url;
             for (var redirects = 0; redirects <= RedirectLimit; redirects++)
             {
-                if (!SitePolicy.Trusted(next) || Signs(next)) return null;
+                // Sign-in, logout, agreement, language and read-notice steps change the session: never asked, even by a redirect.
+                if (!SitePolicy.Trusted(next) || SitePolicy.AccountPage(next)) return null;
                 using (var response = await get(next, token).ConfigureAwait(false))
                 {
                     var code = (int)response.StatusCode;
@@ -49,12 +50,6 @@ namespace Univer.Desktop.Core
         // The site's own sign-in form, shown at the asked address when the session has ended.
         private static readonly Regex SignInForm = new Regex(@"\bid\s*=\s*[""']?login_frm\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         internal static bool SignInPage(string html) { return html != null && SignInForm.IsMatch(html); }
-        private static bool Signs(string url)
-        {
-            var path = new Uri(url).AbsolutePath;
-            return path.StartsWith("/user/login", StringComparison.OrdinalIgnoreCase) || path.IndexOf("/attentionStudents/", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                path.StartsWith("/user/setagree", StringComparison.OrdinalIgnoreCase);
-        }
         // At most SizeLimit bytes: a longer answer is no reading.
         private static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken token)
         {

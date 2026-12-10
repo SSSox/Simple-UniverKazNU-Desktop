@@ -271,7 +271,8 @@ namespace Univer.Desktop.Core
                     else hash = Convert.FromBase64String(record.Hash ?? "");
                 }
                 catch (FormatException) { return new PinResult(PinOutcome.Unavailable); }
-                if (salt.Length == 0 || record.Iterations < 1 || (wrapped == null && hash.Length != PinHash.KeySize)) return new PinResult(PinOutcome.Unavailable);
+                // A damaged round count would freeze every guess (and turning the PIN off) for hours.
+                if (salt.Length == 0 || record.Iterations < 1 || record.Iterations > PinHash.Iterations * 10 || (wrapped == null && hash.Length != PinHash.KeySize)) return new PinResult(PinOutcome.Unavailable);
                 if (PinLockout.ShouldWipe(record.Failures)) return new PinResult(PinOutcome.Wiped);
                 var wait = PinLockout.Remaining(record.WaitMs, record.WaitStart, clock().Ticks);
                 if (wait > 0) return new PinResult(PinOutcome.Wait, PinLockout.AttemptsLeft(record.Failures), wait);

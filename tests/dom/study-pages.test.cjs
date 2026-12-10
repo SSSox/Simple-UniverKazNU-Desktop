@@ -251,6 +251,25 @@ test('UMKD marks a teacher\'s outside links, links written addresses, and Origin
   p.close();
 });
 
+test('a materials cell with thousands of addresses is adapted without throwing and keeps at most 200 links', () => {
+  // The existing UMKD fixture with its one description text replaced by a long block of addresses.
+  const addresses = Array.from({ length: 5000 }, (_, i) => 'https://example.org/material/' + i).join(' ');
+  const flood = umkdCourse.replace('Источники: https://example.org/book, затем http://example.net/Метод_(наука)).', addresses);
+  const p = page(flood, 'https://univer.kaznu.kz/student/umkd/321/2026/1'), floodCell = p.d.getElementById('9003').cells[2];
+  assert.doesNotThrow(() => apply(p));
+  const links = Array.from(floodCell.querySelectorAll('a.univer-app-outside-link'));
+  assert.equal(links.length, 200, 'one text node makes at most 200 links');
+  assert.equal(links[0].getAttribute('href'), 'https://example.org/material/0');
+  assert.equal(floodCell.textContent.split('https://').length - 1, 5000, 'the remaining addresses stay plain text');
+  p.close();
+
+  const two = page(umkdCourse, 'https://univer.kaznu.kz/student/umkd/321/2026/1'), twoCell = two.d.getElementById('9003').cells[2];
+  apply(two);
+  assert.deepEqual(Array.from(twoCell.querySelectorAll('a.univer-app-outside-link')).map(a => a.getAttribute('href')),
+    ['https://example.org/book', encodeURI('http://example.net/Метод_(наука)')], 'both addresses are linked and trailing punctuation stays outside');
+  two.close();
+});
+
 const linkRow = (id, name) => fileRow(id, name, '').replace('34,68 Кб', '0 б');
 const umkdSections = shell(panel(row('<td class="ct"><a href="/student/umkd/0/2026/1">УМКД</a> \\ <a href="/student/umkd/321/2026/1">Социология</a></td>', 'top') +
   row('<td class="tt"><div class="inner"><div><h4>Силлабус</h4><a href="/student/interactive/syllabus/print/22/2">Социология</a><a href="/student/interactive/syllabus/print/22/3">Әлеуметтану</a></div>' +

@@ -668,13 +668,20 @@
             value = cut;
         }
     }
+    // One text node holds a bounded number of links: a page cannot make the adapter build thousands of anchors, and the
+    // loop keeps a long block of addresses from nesting the call stack as deep as the file is long.
     function linkify(node) {
-        var match = /https?:\/\/[^\s<>"']+/.exec(node.data), address = match && written(match[0]), url;
-        try { url = new URL(address); } catch (_) { return; }
-        var tail = node.splitText(match.index), rest = tail.splitText(address.length);
-        var link = document.createElement('a'); link.href = url.href;
-        tail.parentNode.insertBefore(link, tail); link.appendChild(tail); links.push(link);
-        if (/https?:\/\//.test(rest.data)) linkify(rest);
+        var rest = node, made = 0;
+        while (rest && made < 200) {
+            var match = /https?:\/\/[^\s<>"']+/.exec(rest.data), address = match && written(match[0]), url;
+            if (!match) return;
+            try { url = new URL(address); } catch (_) { return; }
+            var tail = rest.splitText(match.index), next = tail.splitText(address.length);
+            var link = document.createElement('a'); link.href = url.href;
+            tail.parentNode.insertBefore(link, tail); link.appendChild(tail); links.push(link);
+            made++;
+            rest = /https?:\/\//.test(next.data) ? next : null;
+        }
     }
     function icon(svg, color) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" + (color || 'black') + "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + svg + '</svg>') + '")'; }
     function css() {

@@ -18,6 +18,17 @@ namespace Univer.Desktop.Tests
         [InlineData("file:///c:/test", false)]
         [InlineData(null, false)]
         public void Trusted_ExactOrigin_RejectsLookalikes(string url, bool expected) { Assert.Equal(expected, SitePolicy.Trusted(url)); }
+
+        // Downloads and the background grade check refuse these steps before asking, even when a redirect leads there.
+        [Theory]
+        [InlineData("https://univer.kaznu.kz/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/user/login?return=/x", true)]
+        [InlineData("https://univer.kaznu.kz/user/setagree", true)]
+        [InlineData("https://univer.kaznu.kz/lang/change/en/", true)]
+        [InlineData("https://univer.kaznu.kz/student/attentionStudents/12/", true)]
+        [InlineData("https://univer.kaznu.kz/student/attestation/", false)]
+        [InlineData("https://univer.kaznu.kz/student/umkd/get/1/2/2026/1", false)]
+        public void AccountPage_SessionChangingSteps(string url, bool expected) { Assert.Equal(expected, SitePolicy.AccountPage(url)); }
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/myschedule/", true)]
         [InlineData("https://univer.kaznu.kz/student/attendance/full/", true)]

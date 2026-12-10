@@ -160,6 +160,8 @@ namespace Univer.Desktop.UI
                     form.SelectAppearanceForQa(); SaveBitmap(form, Path.Combine(qa, "appearance-" + lang + ".png"));
                     form.SelectUpdatesForQa(); SaveBitmap(form, Path.Combine(qa, "app-" + lang + ".png"));
                     Check(form.AboutFitsForQa(), "about line shows version, engine and unofficial notice without clipping " + lang, results);
+                    var outside = form.AppSheetsOutsideForQa(); if (outside.Length > 0) QaTrace("qa-settings-outside " + lang + " " + string.Join(" | ", outside));
+                    Check(outside.Length == 0,"the app tab's sheets, switches and buttons keep their right margin beside its scroll bar " + lang, results);
                     var overflow = form.OverflowForQa(); if (overflow.Length > 0) QaTrace("qa-settings-overflow " + lang + " " + string.Join(" | ", overflow));
                     Check(overflow.Length == 0, "every setting keeps its name and short line on one line " + lang, results);
                     Check(form.TabsFitForQa, "tabs keep the width of their words after the window's scale " + lang, results);

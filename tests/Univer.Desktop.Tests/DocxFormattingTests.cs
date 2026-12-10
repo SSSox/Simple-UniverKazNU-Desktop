@@ -28,6 +28,19 @@ namespace Univer.Desktop.Tests
         private static void Write(ZipArchive zip, string name, string text)
         { using (var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false))) writer.Write(text); }
         [Fact]
+        public void FieldsOpenedWithoutEndStayCheapToRead()
+        {
+            // One field left open, 60 000 more with a result inside it, then 60 000 runs of text: before the depth limit every
+            // run scanned the whole field stack (3.6·10⁹ checks).
+            var body = new StringBuilder("<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r>");
+            for (var i = 0; i < 60000; i++) body.Append("<w:r><w:fldChar w:fldCharType='begin'/></w:r><w:r><w:fldChar w:fldCharType='separate'/></w:r>");
+            for (var i = 0; i < 60000; i++) body.Append("<w:r><w:t>a</w:t></w:r>");
+            body.Append("</w:p>");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Contains("</body>", Render(body.ToString()));
+            Assert.True(clock.Elapsed < System.TimeSpan.FromSeconds(5), "took " + clock.Elapsed);
+        }
+        [Fact]
         public void ParagraphAndCharacterStylesApplyThroughBasedOn()
         {
             var styles = "<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val='24'/></w:rPr></w:rPrDefault></w:docDefaults>" +

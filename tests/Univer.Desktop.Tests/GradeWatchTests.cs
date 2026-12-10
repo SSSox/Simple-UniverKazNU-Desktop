@@ -430,6 +430,13 @@ namespace Univer.Desktop.Tests
             fake = new Fake { Answer = url => Redirect("/student/attentionStudents/12/") };
             Assert.Null(await GradeFetch.ReadAsync(fake.GetAsync, Url, CancellationToken.None));
             Assert.Single(fake.Asked);
+            // Steps that change the session (logout, agreement, language) are never asked either.
+            foreach (var step in new[] { "/user/logout", "/user/setagree", "/lang/change/en/" })
+            {
+                fake = new Fake { Answer = url => Redirect(step) };
+                Assert.Null(await GradeFetch.ReadAsync(fake.GetAsync, Url, CancellationToken.None));
+                Assert.Single(fake.Asked);
+            }
         }
 
         [Fact]

@@ -6,7 +6,7 @@
     'use strict';
     if (location.origin !== 'https://univer.kaznu.kz' || window.__univerOverviewV1) return;
     var common = window.__univerCommonV1, clean = common.clean;
-    var language = 'ru', active = false, owned = [], loads = new Map(), generation = 0, scheduleTimer;
+    var language = 'ru', active = false, owned = [], loads = new Map(), generation = 0, scheduleTimer, scheduleVisibility;
     function text() {
         return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today',
                 allSchedule:'Full schedule', allGrades:'All grades', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
@@ -496,8 +496,15 @@
                 } finally { updating = false; }
             }
             await update();
-            // A summary rebuilt after the site replaced the page content takes over the single refresh timer.
-            if (epoch === generation) { clearInterval(scheduleTimer); scheduleTimer = setInterval(update, 30000); }
+            // A summary rebuilt after the site replaced the page content takes over the single refresh timer and the
+            // wake-up listener. A hidden page skips its own updates, so the panel must read the time again on return.
+            if (epoch === generation) {
+                clearInterval(scheduleTimer);
+                scheduleTimer = setInterval(update, 30000);
+                if (scheduleVisibility) document.removeEventListener('visibilitychange', scheduleVisibility);
+                scheduleVisibility = function () { if (!document.hidden) update(); };
+                document.addEventListener('visibilitychange', scheduleVisibility);
+            }
         }, function () { if (epoch === generation) fail(today.body); });
         listed(grades, 'grades', '/student/attendance/full/', isCourses, courseScores, renderGrades);
     }
@@ -656,7 +663,7 @@
             if (/^\/student\/bachelor\/?$/i.test(location.pathname)) bachelor();
             else if (/^\/ssc\/?$/i.test(location.pathname)) desk();
         },
-        release: function () { active = false; generation++; clearInterval(scheduleTimer); owned.forEach(function (node) { window.__univerMotionUI?.stop(node); node.remove(); }); owned = []; },
+        release: function () { active = false; generation++; clearInterval(scheduleTimer); if (scheduleVisibility) { document.removeEventListener('visibilitychange', scheduleVisibility); scheduleVisibility = null; } owned.forEach(function (node) { window.__univerMotionUI?.stop(node); node.remove(); }); owned = []; },
         // The schedule page's list of this week's independent work, kept for the home page (syllabus-tasks.js).
         keepWork: function (lang, part) {
             if (['ru', 'kz', 'en'].indexOf(lang) < 0 || !part || !Array.isArray(part.list)) return;

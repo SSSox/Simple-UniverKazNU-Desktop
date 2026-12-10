@@ -15,7 +15,7 @@
     // When this page began loading, compared with the background's Date.now(): the renderer's timeOrigin can drift from the
     // wall clock in a long-lived process, so the earlier of the two is taken (earlier only ever frees less and sends less).
     var started = Math.min(performance.timeOrigin || Infinity, Date.now());
-    var enabled = false, timer = 0, busy = false, handedOver = false, seen = Date.now(), absentSince = 0, absentSent = false;
+    var enabled = false, timer = 0, busy = false, handedOver = false, seen = Date.now(), absentSince = 0, absentSent = false, absentTries = 0;
     var notice = { episode: '', since: 0, failed: '' };
     var agreement = { episode: '', since: 0, failed: false, pending: '', at: 0 };
     var calls = new Map(), prefix = Math.random().toString(36).slice(2) + ':', next = 0;
@@ -123,10 +123,17 @@
             if (agreement.pending && now - agreement.at > OUTCOME) { agreement.pending = ''; agreement.failed = true; }
             if (p.notice === true && typeof p.noticeKey === 'string' && typeof p.noticeEpisode === 'string') active = await readNotice(p, now) || active;
             else if (p.agreement === true && typeof p.agreementKey === 'string' && typeof p.agreementEpisode === 'string') active = await readAgreement(p, now) || active;
-            if (p.notice || p.agreement) { absentSince = 0; } else if (p.hasContent) {
+            if (p.notice || p.agreement) { absentSince = 0; absentTries = 0; } else if (p.hasContent) {
                 // A page without either form, steady for 2 s, frees the reservations made before it began loading.
                 if (!absentSince) absentSince = now;
-                if (!absentSent && now - absentSince >= ABSENT) { absentSent = true; budget('absent', 'notice'); budget('absent', 'agreement'); }
+                if (!absentSent && now - absentSince >= ABSENT) {
+                    // Both reports are in flight; if the background does not answer one, a later tick sends them again, three
+                    // times at most: an extension that was reloaded under this page never answers, and the poll must still end.
+                    absentSent = true; absentTries++;
+                    Promise.all([budget('absent', 'notice'), budget('absent', 'agreement')]).then(function (answers) {
+                        if (absentTries < 3 && answers.some(function (answer) { return !answer.ok; })) absentSent = false;
+                    });
+                }
             }
             // The poll ends 30 s after the last form it could act on, once a page without forms has been reported.
             if (active || agreement.pending || (!p.notice && !p.agreement && p.hasContent && !absentSent)) seen = now;

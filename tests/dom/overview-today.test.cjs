@@ -81,6 +81,64 @@ test('the date over the classes is written in the chosen language', () => {
   }
 });
 
+// The home page with the site's own text and a place for the summary: the today panel is built by apply() and refreshes
+// on its own timer, which a hidden window skips.
+const schedulePageHtml = '<body><select id="weekSelect"><option value="/student/myschedule/2026/1/09.11.2026/15.11.2026/" selected>09.11.2026 - 15.11.2026</option></select>' +
+  '<table class="schedule"><tr><th>Время</th><th>Пн</th><th>Вт</th></tr>' +
+  '<tr><td>09:00 - 09:50</td><td><p>Политология(Лекция)</p><p>Синтетический П. П.</p><p>ФФ / Ауд.: 305</p></td><td></td></tr>' +
+  '<tr><td>10:00 - 10:50</td><td></td><td><p>Культурология(Семинар)</p></td></tr></table></body>';
+function livePanel(hour, minute) {
+  const dom = new JSDOM('<body><div id="l4"><table class="mt"><tr><td>Панель</td></tr></table></div></body>',
+    {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
+  const w = dom.window, Real = w.Date;
+  let at = new Real(2026, 10, 9, hour, minute).getTime();
+  w.Date = class extends Real {
+    constructor(...args) { super(...(args.length ? args : [at])); }
+    static now() { return at; }
+  };
+  w.fetch = async () => ({ok: true, status: 200, url: 'https://univer.kaznu.kz/student/myschedule/', text: async () => schedulePageHtml});
+  const added = [], removed = [], add = w.document.addEventListener.bind(w.document), remove = w.document.removeEventListener.bind(w.document);
+  w.document.addEventListener = (type, fn, options) => { if (type === 'visibilitychange') added.push(fn); return add(type, fn, options); };
+  w.document.removeEventListener = (type, fn, options) => { if (type === 'visibilitychange') removed.push(fn); return remove(type, fn, options); };
+  w.eval(read('page-common.js')); w.eval(read('overview.js'));
+  w.__univerOverviewV1.apply('ru');
+  return {w, added, removed, move: (h, m) => { at = new Real(2026, 10, 9, h, m).getTime(); }, close: () => w.close()};
+}
+
+test('a returning window redraws the today panel at once, and a released panel stops listening', async () => {
+  const p = livePanel(8, 0);
+  try {
+    const settle = async (body, state) => {
+      for (let i = 0; i < 200; i++) {
+        if (body.querySelector('.univer-app-overview-upnext')?.dataset.state === state) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(body.querySelector('.univer-app-overview-upnext')?.dataset.state, state, 'the panel did not reach ' + state);
+    };
+    let body = null;
+    for (let i = 0; i < 400 && !body; i++) { body = p.w.document.querySelector('.univer-app-overview-today .univer-app-overview-body'); if (!body) await new Promise(resolve => setTimeout(resolve, 10)); }
+    assert.ok(body, 'the today panel is built');
+    await settle(body, 'next');
+    for (let i = 0; i < 100 && !p.added.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(p.added.length, 1, 'the panel listens for the window coming back');
+    let hidden = true;
+    Object.defineProperty(p.w.document, 'hidden', {configurable: true, get: () => hidden});
+    p.move(9, 25);
+    p.w.document.dispatchEvent(new p.w.Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(body.querySelector('.univer-app-overview-upnext')?.dataset.state, 'next', 'a hidden document skips the update');
+    hidden = false;
+    p.w.document.dispatchEvent(new p.w.Event('visibilitychange'));
+    await settle(body, 'now');
+    p.w.__univerOverviewV1.release();
+    assert.ok(p.removed.includes(p.added[0]), 'release removes the wake-up listener');
+    p.move(12, 30);
+    p.w.document.dispatchEvent(new p.w.Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(body.querySelector('.univer-app-overview-upnext')?.dataset.state, 'now', 'a released panel does nothing');
+  } finally { p.close(); }
+});
+
 // The Windows app's own copy of the week (MainForm.Schedule.cs) is read from the schedule page while it shows this week.
 function schedulePage(selected) {
   const html = '<body><select id="weekSelect">' +
