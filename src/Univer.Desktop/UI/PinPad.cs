@@ -131,6 +131,30 @@ namespace Univer.Desktop.UI
             return -1;
         }
         internal void TypeForQa(string text) { foreach (var c in text) Add(c); }
+        // The strongest contrast the last (empty) dot's ring reaches against the pad, as painted.
+        internal double EmptyDotContrastForQa()
+        {
+            using (var bitmap = new Bitmap(Math.Max(1, dots.Width), Math.Max(1, dots.Height)))
+            {
+                using (var g = Graphics.FromImage(bitmap)) { g.Clear(dots.BackColor); PaintDots(g); }
+                var size = sz(14); var gap = sz(14); var total = size * PinPolicy.Length + gap * (PinPolicy.Length - 1);
+                var x0 = (int)((dots.Width - total) / 2f + (size + gap) * (PinPolicy.Length - 1)); var y0 = (int)((dots.Height - size) / 2f);
+                var best = 1.0;
+                for (var y = Math.Max(0, y0); y <= Math.Min(bitmap.Height - 1, y0 + size); y++)
+                    for (var x = Math.Max(0, x0); x <= Math.Min(bitmap.Width - 1, x0 + size); x++) best = Math.Max(best, Contrast(bitmap.GetPixel(x, y), dots.BackColor));
+                return best;
+            }
+        }
+        private static double Contrast(Color a, Color b)
+        {
+            Func<Color, double> lum = c =>
+            {
+                Func<int, double> f = v => { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); };
+                return 0.2126 * f(c.R) + 0.7152 * f(c.G) + 0.0722 * f(c.B);
+            };
+            double la = lum(a), lb = lum(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
         private void Arrange()
         {
             var width = ClientSize.Width; var y = 0;

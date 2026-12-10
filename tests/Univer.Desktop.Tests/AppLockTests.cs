@@ -244,6 +244,18 @@ namespace Univer.Desktop.Tests
             Assert.Throws<ArgumentException>(() => new PinGuard(storage.LockStore, () => now, 5).Enable(Pin, new Credentials { Login = "QA student", Sealed = true }));
         }
 
+        // The right PIN over a damaged sealed account is Unavailable, never a counted wrong guess.
+        [Fact]
+        public void TheRightPinOverADamagedAccountIsNotCountedAsAWrongGuess()
+        {
+            var store = new MemoryStore();
+            Guard(store).Enable(Pin, Account);
+            var sealedAccount = Convert.FromBase64String(store.Record.Account);
+            sealedAccount[sealedAccount.Length - 1] ^= 0xFF; store.Record.Account = Convert.ToBase64String(sealedAccount);
+            for (var i = 0; i < 12; i++) Assert.Equal(PinOutcome.Unavailable, Guard(store).Guess(Pin).Outcome);
+            Assert.Equal(0, store.Record.Failures);
+        }
+
         [Fact]
         public void ANewPinAndANewPasswordKeepWhatIsSealed()
         {

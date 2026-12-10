@@ -33,6 +33,14 @@ namespace Univer.Desktop.UI
                 downloadsView.SetItems(records);
                 ShowDownloads(); await Task.Delay(150);
                 Check(DownloadsVisible && downloadsButton.Selected && pageTitle.Text == Strings.Get("downloads", prefs.Language), "downloads tab replaces the site view", results);
+                // Closing Downloads with the keyboard inside it gives the keyboard back to the page.
+                downloadsView.SearchForQa.Focus(); await Task.Delay(50);
+                var inside = downloadsView.ContainsFocus;
+                HideDownloads(); await Task.Delay(50);
+                var back = Active != null && (Active.Focused || Active.ContainsFocus);
+                QaTrace("downloads-focus inside=" + inside + " back=" + back);
+                Check(inside && back, "closing Downloads gives the keyboard back to the page", results);
+                ShowDownloads(); await Task.Delay(100);
                 downloadsView.SetLanguage("en");
                 typeof(System.Windows.Forms.Control).GetMethod("RecreateHandle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(downloadsView.SearchForQa, null);
                 var cueText = new System.Text.StringBuilder(256); CueMessage(downloadsView.SearchForQa.Handle, 0x1502, cueText, (IntPtr)cueText.Capacity);

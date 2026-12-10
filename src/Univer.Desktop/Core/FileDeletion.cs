@@ -60,17 +60,25 @@ namespace Univer.Desktop.Core
                 if (string.IsNullOrEmpty(path) || DownloadHistory.Remote(path) || !Path.IsPathRooted(path)) return RecycleSupport.NoBin;
                 string volume, dos;
                 // GENERIC_READ first; a file this user may not read is opened for its attributes only, which still names its volume.
-                var handle = CreateFileW(path, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                // The file itself is opened, not what a link there points to (FILE_FLAG_OPEN_REPARSE_POINT): one swapped
+                // for a link since Check is refused, so the shell never gets the link's target. Folders on the way still
+                // follow junctions and SUBST, as before.
+                var handle = CreateFileW(path, 0x80000000, 7, IntPtr.Zero, 3, OpenReparsePoint, IntPtr.Zero);
                 if (handle.IsInvalid)
                 {
                     var error = Marshal.GetLastWin32Error();
                     handle.Dispose();
                     if (error == 32 || error == 33) return RecycleSupport.Busy;
                     if (error != 5) return RecycleSupport.NoBin;
-                    handle = CreateFileW(path, 0x80, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                    handle = CreateFileW(path, 0x80, 7, IntPtr.Zero, 3, OpenReparsePoint, IntPtr.Zero);
                     if (handle.IsInvalid) { handle.Dispose(); return RecycleSupport.Denied; }
                 }
-                using (handle) { volume = FinalPath(handle, 1); dos = FinalPath(handle, 0); }
+                using (handle)
+                {
+                    FileInformation info;
+                    if (!GetFileInformationByHandle(handle, out info) || (info.Attributes & (uint)(FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) return RecycleSupport.NoBin;
+                    volume = FinalPath(handle, 1); dos = FinalPath(handle, 0);
+                }
                 var root = FileDeletion.VolumeRoot(volume);
                 if (root == null || GetDriveTypeW(root) != DriveFixed) return RecycleSupport.NoBin;
                 var shell = FileDeletion.ShellPath(dos) ?? path;
@@ -160,6 +168,16 @@ namespace Univer.Desktop.Core
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] private static extern int SHFileOperation64(ref Op64 op);
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] private static extern int SHFileOperation32(ref Op32 op);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetDriveTypeW(string root);
+        private const uint OpenReparsePoint = 0x00200000;
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileInformation
+        {
+            public uint Attributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+            public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation information);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

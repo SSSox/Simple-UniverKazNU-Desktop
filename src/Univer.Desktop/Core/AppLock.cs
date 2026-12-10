@@ -291,8 +291,11 @@ namespace Univer.Desktop.Core
                     Credentials saved = null;
                     if (account != null && (saved = OpenAccount(opened, account)) == null)
                     {
-                        // The PIN opened the data key, but the account under it is damaged: nothing usable is left.
+                        // The PIN opened the data key, but the account under it is damaged: nothing usable is left. The
+                        // guess was right, so it is taken back from the count: a later tenth must not end the PIN for it.
                         Array.Clear(opened, 0, opened.Length);
+                        record.Failures--;
+                        try { store.Save(record); } catch (Exception) { }
                         return new PinResult(PinOutcome.Unavailable);
                     }
                     record.Failures = 0; record.WaitStart = 0; record.WaitMs = 0;

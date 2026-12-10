@@ -187,18 +187,25 @@
         }
         return { section: message.section.slice(0, 300), urls: urls, stop: message.stop === true };
     }
-    // %XX and %uXXXX decoded until nothing changes (16 rounds at most), backslashes as slashes, repeated slashes as one, dot segments resolved, a
-    // trailing slash kept: SitePolicy.ReadPath in the app.
+    // The path as a decoding server reads it, like SitePolicy.ReadPath in the app: %XX and %uXXXX decoded until nothing
+    // changes (null when still encoded after 16 rounds), full-width ASCII as ASCII, backslashes as slashes, a segment's
+    // ;parameter dropped and trailing dots and spaces trimmed, cookieless segments such as (S(x)) skipped, repeated
+    // slashes joined, dot segments resolved, a trailing slash kept.
     function readPath(pathname) {
         var path = pathname;
-        for (var i = 0; i < 16; i++) {
+        for (var i = 0; ; i++) {
             var next = path.replace(/%(?:u([0-9a-f]{4})|([0-9a-f]{2}))/gi, function (all, wide, hex) { return String.fromCharCode(parseInt(wide || hex, 16)); });
             if (next === path) break;
+            if (i === 16) return null;
             path = next;
         }
-        path = path.replace(/\\/g, '/');
+        path = path.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\\/g, '/');
         var parts = [];
-        path.split('/').forEach(function (part) { if (part === '..') parts.pop(); else if (part && part !== '.') parts.push(part); });
+        path.split('/').forEach(function (raw) {
+            if (raw === '..') { parts.pop(); return; }
+            var part = raw.split(';')[0].replace(/[. ]+$/, '');
+            if (part && !/^\([A-Za-z]\(.*\)\)$/.test(part)) parts.push(part);
+        });
         return '/' + parts.join('/') + (parts.length && /\/$/.test(path) ? '/' : '');
     }
     async function read(url, signal) {
@@ -208,7 +215,8 @@
             // Sign-in, logout, agreement, language and read-notice steps change the session: refused before the request,
             // as the app's SitePolicy.AccountPage does.
             // Read as a server that decodes the address would: //user/logout and /%75ser/logout are logout too.
-            if (/^\/(?:(?:user|lang)(?![a-z0-9_-])|student\/attention)/i.test(readPath(current.pathname))) throw new Error('answer');
+            var path = readPath(current.pathname);
+            if (path === null || /^\/(?:(?:user|lang)(?![a-z0-9_-])|student\/attention)/i.test(path)) throw new Error('answer');
             response = await fetch(current.href, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: signal });
             // Browsers may hide a manual redirect's destination; never follow one we cannot check.
             if (response.type === 'opaqueredirect') throw new Error('answer');

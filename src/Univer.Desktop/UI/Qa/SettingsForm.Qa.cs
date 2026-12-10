@@ -9,6 +9,7 @@ namespace Univer.Desktop.UI
     {
         internal ModernButton SaveButton { get { return save; } }
         internal ModernButton LogoutForQa { get { return logout; } }
+        internal bool EscapeIsCancelForQa { get { return CancelButton == cancel && cancel.DialogResult == DialogResult.None; } }
         internal ModernButton CancelForQa { get { return cancel; } }
         internal Control TabsForQa { get { return accountTab.Parent; } }
         internal Control ViewSheetForQa { get { return viewSheet; } }

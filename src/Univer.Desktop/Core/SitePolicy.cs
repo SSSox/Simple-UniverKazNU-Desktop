@@ -112,34 +112,47 @@ namespace Univer.Desktop.Core
         public static bool Resumable(string url)
         {
             return Trusted(url) && NewsShortcut(url) == null && !DocumentDownload(url) && !ProtectedDownload(url) && !PrintDocument(url) &&
-                new Uri(url).AbsolutePath.Length > 1 && !AccountPath.IsMatch(Collapsed(url));
+                new Uri(url).AbsolutePath.Length > 1 && Collapsed(url) != null && !AccountPath.IsMatch(Collapsed(url));
         }
         // Account, language, logout and read-notice addresses: GET requests there change the session or the site's settings.
         // Read as a server that decodes the address would read it (ReadPath): //user/logout, /%75ser/logout and
-        // /student/%2e%2e/user/logout are all logout.
-        public static bool AccountPage(string url) { return Trusted(url) && AccountPath.IsMatch(Collapsed(url)); }
+        // /student/%2e%2e/user/logout are all logout; a path too deeply encoded to read counts as one too.
+        public static bool AccountPage(string url)
+        {
+            if (!Trusted(url)) return false;
+            var path = Collapsed(url);
+            return path == null || AccountPath.IsMatch(path);
+        }
         private static string Collapsed(string url) { return ReadPath(new Uri(url).AbsolutePath); }
-        // %XX and IIS-style %uXXXX decoded until nothing changes (16 rounds at most, for nested encoding), backslashes as
-        // slashes, repeated slashes as one and dot segments resolved; a trailing slash stays. Only the ASCII a path check
-        // reads matters, so bytes are decoded singly.
+        // %XX and IIS-style %uXXXX decoded until nothing changes (null when still encoded after 16 rounds), full-width
+        // ASCII as ASCII, backslashes as slashes; in each segment a ;parameter is dropped and trailing dots and spaces are
+        // trimmed (as Windows servers read names), ASP.NET cookieless segments such as (S(x)) are skipped, repeated slashes
+        // join and dot segments resolve; a trailing slash stays. Only the ASCII a path check reads matters, so bytes are
+        // decoded singly. readPath in the extension's downloads.js does the same.
         internal static string ReadPath(string absolutePath)
         {
             var path = absolutePath;
-            for (var i = 0; i < 16; i++)
+            for (var i = 0; ; i++)
             {
                 var next = Escaped.Replace(path, m => ((char)Convert.ToInt32(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, 16)).ToString());
                 if (next == path) break;
+                if (i == 16) return null;
                 path = next;
             }
-            path = path.Replace('\\', '/');
+            var wide = path.ToCharArray();
+            for (var i = 0; i < wide.Length; i++) if (wide[i] >= '\uFF01' && wide[i] <= '\uFF5E') wide[i] = (char)(wide[i] - 0xFEE0);
+            path = new string(wide).Replace('\\', '/');
             var parts = new List<string>();
-            foreach (var part in path.Split('/'))
+            foreach (var raw in path.Split('/'))
             {
-                if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); }
-                else if (part.Length > 0 && part != ".") parts.Add(part);
+                if (raw == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
+                var semicolon = raw.IndexOf(';');
+                var part = (semicolon < 0 ? raw : raw.Substring(0, semicolon)).TrimEnd('.', ' ');
+                if (part.Length > 0 && !Cookieless.IsMatch(part)) parts.Add(part);
             }
             return "/" + string.Join("/", parts) + (parts.Count > 0 && path.EndsWith("/", StringComparison.Ordinal) ? "/" : "");
         }
+        private static readonly Regex Cookieless = new Regex(@"^\([A-Za-z]\(.*\)\)$", RegexOptions.CultureInvariant);
         private static readonly Regex Escaped = new Regex("%(?:[uU]([0-9A-Fa-f]{4})|([0-9A-Fa-f]{2}))", RegexOptions.CultureInvariant);
         public static bool UserLogout(string url, bool userGesture, bool isRedirect) { return userGesture && !isRedirect && Logout(url); }
         public static bool Logout(string url) { return TrustedPath(url, LogoutPath); }

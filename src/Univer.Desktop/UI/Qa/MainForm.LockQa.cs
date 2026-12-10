@@ -30,6 +30,8 @@ namespace Univer.Desktop.UI
                     dialog.Opacity = 0; dialog.ShowInTaskbar = false; dialog.Show(this); await Task.Delay(60);
                     SaveBitmap(dialog, Path.Combine(qa, "pin-create.png"));
                     var pad = dialog.PadForQa;
+                    var ring = pad.EmptyDotContrastForQa();
+                    Check(ring >= 3, "an empty PIN dot's ring stands out from the pad at 3:1 or more (" + ring.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ")", results);
                     pad.TypeForQa("111111");
                     Check(pad.MessageForQa == Strings.Get("lockWeakRepeated", "ru") && pad.CountForQa == 0, "an easy PIN is refused with its reason", results);
                     pad.TypeForQa("135792"); pad.TypeForQa("135790");
@@ -129,6 +131,7 @@ namespace Univer.Desktop.UI
                 var saved = File.ReadAllBytes(Path.Combine(storage.Root, "lock.dpapi"));
                 File.WriteAllBytes(Path.Combine(storage.Root, "lock.dpapi"), new byte[] { 1, 2, 3 });
                 Lock();
+                Check(lockReader != null, "an unreadable record is read again on a timer after the lock shows, never while it shows", results);
                 Check(lockView.Unavailable && lockView.SignInAgainForQa.Visible, "an unreadable PIN record offers only signing in again", results);
                 SaveBitmap(lockView, Path.Combine(qa, "lock-unavailable.png"));
                 File.WriteAllBytes(Path.Combine(storage.Root, "lock.dpapi"), saved); Lock();

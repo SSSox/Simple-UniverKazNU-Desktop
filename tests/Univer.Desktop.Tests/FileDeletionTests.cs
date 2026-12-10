@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Univer.Desktop.Core;
 using Univer.Desktop.UI;
@@ -167,6 +168,20 @@ namespace Univer.Desktop.Tests
             Assert.Equal("deleteDenied", FileDeletion.StatusKey(DeleteVerdict.Denied));
         }
 
+        // A download swapped for a link to another file after Check: the Recycle Bin is never asked for the link's target.
+        [Fact]
+        public void AFileSwappedForALinkIsNotResolvedToItsTarget()
+        {
+            var record = Saved("a.pdf");
+            var other = Path.Combine(folder, "other.pdf"); File.WriteAllText(other, "Isolated regression fixture");
+            File.Delete(record.Path);
+            Assert.True(CreateSymbolicLinkW(record.Path, other, 2), "symbolic link: " + Marshal.GetLastWin32Error());
+            string target;
+            Assert.NotEqual(RecycleSupport.Yes, RecycleBinRecycler.Resolve(record.Path, out target));
+            Assert.Null(target); Assert.True(File.Exists(other));
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
         [Fact]
         public void ThroughASubstDriveOrAJunctionTheShellGetsTheFilesRealPath()
         {

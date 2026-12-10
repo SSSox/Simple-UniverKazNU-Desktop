@@ -36,6 +36,7 @@ namespace Univer.Desktop.UI
                     QaStep("navigation", () => NavigationQaAsync(qa, results)),
                     QaStep("document", () => DocumentQaAsync(qa, results)),
                     QaStep("presentation", () => PresentationQaAsync(qa, results)),
+                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)),
                     QaStep("form-download", () => FormDownloadQaAsync(results)),
                     QaStep("layout-load", () => LayoutLoadQaAsync(results)),
                     QaStep("downloads", () => DownloadsQaAsync(qa, results)),
@@ -106,6 +107,8 @@ namespace Univer.Desktop.UI
         // Settings save, persistence and the sign-in and settings dialogs in every language.
         private async Task SettingsQaAsync(string qa, List<string> results)
         {
+            using (var first = new SettingsForm(null, prefs.Clone(), true))
+                Check(first.EscapeIsCancelForQa, "at first launch Escape does what the window's X does, after the button's own work", results);
             var initialBrowser = main; var initialProfile = prefs.Profile;
             await CookieSyncQaAsync(results);
             Check(await ApplySettingsAsync(SettingsAction.Save, null, "en", false), "appearance save succeeds", results);

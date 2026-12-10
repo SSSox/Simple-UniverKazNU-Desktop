@@ -264,7 +264,7 @@ test('bulk downloads check every redirect target before contacting anything outs
 test('bulk downloads never ask a session-changing step a redirect points to (logout, agreement, language, notice)',async()=>{
  const d=downloads();
  try{
-  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x',SITE+'//user/logout',SITE+'/student//attentionStudents/12/',SITE+'/%75ser/logout',SITE+'/%2575ser/logout',SITE+'/%5cuser/logout',SITE+'/%u0075ser/logout',SITE+'/user%00/logout',SITE+'/%25252575ser/logout'];
+  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x',SITE+'//user/logout',SITE+'/student//attentionStudents/12/',SITE+'/%75ser/logout',SITE+'/%2575ser/logout',SITE+'/%5cuser/logout',SITE+'/%u0075ser/logout',SITE+'/user%00/logout',SITE+'/%25252575ser/logout',SITE+'/user%20',SITE+'/user./logout',SITE+'/lang;x/change/en/',SITE+'/(S(abc))/user/logout',SITE+'/student./attentionStudents/1',SITE+'/student;x/attentionStudents/1',SITE+'/%uff55ser/logout',SITE+'/%'+'25'.repeat(17)+'75ser/logout'];
   const answers={},expected=[];
   targets.forEach((target,i)=>{answers[file(i+1)]=()=>new Response(null,{status:302,headers:{Location:target}});expected.push(file(i+1));});
   d.set(answers);await d.job(targets.map((_,i)=>file(i+1)));
