@@ -80,8 +80,7 @@ namespace Univer.Desktop.Web
                         // Naming may read the file (a ZIP's entries, an Office file's directory): off the UI thread.
                         var mediaType = type == null ? null : type.MediaType; var temp = transfer.Temp;
                         // Every byte has arrived: reading the file back to name it is not a stall (StallClock).
-                        transfer.Deadline.Stop();
-                        var name = await Task.Run(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp, transfer.Token));
+                        var name = await transfer.Deadline.AfterLastByteAsync(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp, transfer.Token));
                         transfer.Token.ThrowIfCancellationRequested();
                         var folder = Place(downloads, subfolder);
                         item.Path = SavedFile.Keep(transfer.Temp, folder, StudyFolders.Fit(folder, name), SitePolicy.Home); transfer.Temp = null;

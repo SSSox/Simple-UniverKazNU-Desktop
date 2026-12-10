@@ -28,6 +28,18 @@ namespace Univer.Desktop.Tests
                 Assert.True(clock.Token.IsCancellationRequested);
             }
         }
+        // The download's naming step: work far longer than the limit, after the last byte, ends with the token intact.
+        [Fact]
+        public void Work_after_the_last_byte_is_never_a_stall()
+        {
+            using (var user = new CancellationTokenSource())
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(300)))
+            {
+                var name = clock.AfterLastByteAsync(() => { Thread.Sleep(1200); return "Лекция.xls"; }).Result;
+                Assert.Equal("Лекция.xls", name);
+                Assert.False(clock.Token.IsCancellationRequested);
+            }
+        }
         [Fact]
         public void Each_received_chunk_moves_the_deadline()
         {

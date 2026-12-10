@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Univer.Desktop.Core
 {
@@ -20,6 +21,9 @@ namespace Univer.Desktop.Core
         public CancellationToken Token { get { return source.Token; } }
         public void Renew() { if (!stopped) source.CancelAfter(limit); }
         public void Stop() { stopped = true; source.CancelAfter(Timeout.InfiniteTimeSpan); }
+        // Work on the finished file (naming it reads it back) runs off the UI thread with the clock stopped first, so
+        // however long it takes it is not a stall.
+        public Task<T> AfterLastByteAsync<T>(Func<T> work) { Stop(); return Task.Run(work); }
         public void Dispose() { source.Dispose(); }
     }
 }
