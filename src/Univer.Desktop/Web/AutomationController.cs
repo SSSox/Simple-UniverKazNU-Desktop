@@ -399,12 +399,20 @@ namespace Univer.Desktop.Web
         private string Quote(string value) { return json.Serialize(value).Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029"); }
         // Completes once the page has produced two more frames (two requestAnimationFrame turns): the frame of the revealed
         // page has then reached the compositor. A hidden window gives no frames, so callers race it with a short delay.
+        // A frame's address, or null when it is gone: a frame can be detached between IsValid and Url, and CefSharp then
+        // throws a plain Exception (seen in x86 smoke, 10 Dec 2026).
+        internal static string FrameUrl(IFrame frame)
+        {
+            if (frame == null) return null;
+            try { return frame.IsValid ? frame.Url : null; }
+            catch (Exception) when (!frame.IsValid) { return null; }
+        }
         internal static async Task PaintedAsync(ChromiumWebBrowser browser)
         {
             if (browser == null || browser.IsDisposed || !browser.IsBrowserInitialized || !SitePolicy.Trusted(browser.Address)) return;
             using (var frame = browser.GetMainFrame())
             {
-                if (!frame.IsValid || !SitePolicy.Trusted(frame.Url)) return;
+                if (!SitePolicy.Trusted(FrameUrl(frame))) return;
                 try { await frame.EvaluateScriptAsPromiseAsync("return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){r(1);});});});", TimeSpan.FromSeconds(1)); }
                 catch (Exception) { /* A page replaced meanwhile: the caller's delay decides. */ }
             }
@@ -414,7 +422,7 @@ namespace Univer.Desktop.Web
             if (browser == null || browser.IsDisposed || !browser.IsBrowserInitialized || !SitePolicy.Trusted(browser.Address)) return null;
             using (var frame = browser.GetMainFrame())
             {
-                if (!frame.IsValid || !SitePolicy.Trusted(frame.Url)) return null;
+                if (!SitePolicy.Trusted(FrameUrl(frame))) return null;
                 try
                 {
                     var result = await frame.EvaluateScriptAsync(script, timeout: TimeSpan.FromSeconds(3));
@@ -430,6 +438,7 @@ namespace Univer.Desktop.Web
                 // without awaiting it (`_ = EvaluateAsync(…)`) would otherwise leave the exception unobserved.
                 catch (ObjectDisposedException) { return null; }
                 catch (InvalidOperationException) { return null; }
+                catch (Exception) when (!frame.IsValid) { return null; }
             }
         }
         // The page's probe answer: missing keys read as empty, false or zero.

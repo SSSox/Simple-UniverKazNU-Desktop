@@ -201,7 +201,7 @@ namespace Univer.Desktop.UI
             if (!Showing || viewer == null || viewer.IsDisposed || !viewer.IsBrowserInitialized || !viewer.Visible || message.Visible) return;
             if (!reader) { viewer.Reload(); return; }
             using (var frame = viewer.GetMainFrame())
-                if (frame != null && frame.IsValid && LocalFiles.Owns(frame.Url)) frame.ExecuteJavaScriptAsync("document.documentElement.classList.toggle('dark'," + (Theme.Dark ? "true" : "false") + ")");
+                if (LocalFiles.Owns(Web.AutomationController.FrameUrl(frame))) frame.ExecuteJavaScriptAsync("document.documentElement.classList.toggle('dark'," + (Theme.Dark ? "true" : "false") + ")");
         }
         private bool Current(int expected, CancellationToken cancellation)
         { return !IsDisposed && !Disposing && !cancellation.IsCancellationRequested && expected == generation; }
@@ -304,7 +304,7 @@ namespace Univer.Desktop.UI
         {
             using (var frame = browser.GetMainFrame())
             {
-                if (frame == null || !frame.IsValid || !LocalFiles.Owns(frame.Url)) return;
+                if (!LocalFiles.Owns(Web.AutomationController.FrameUrl(frame))) return;
                 bool reading;
                 // A reader busy with a long file may miss the deadline; it then prints once it is free.
                 try
