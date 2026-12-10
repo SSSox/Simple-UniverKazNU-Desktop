@@ -187,6 +187,9 @@ namespace Univer.Desktop.UI
                     CefSharp.WinForms.ChromiumWebBrowser browser;
                     if (chromium) browser = await ChromiumPdfQaAsync(pdf);
                     else { await OpenReaderQaAsync(pdf.Path, 1); browser = downloadsView.ViewerForQa; }
+                    // Seen once under load (10 Dec 2026, not reproduced in 3 runs): record what the viewer was doing.
+                    if (browser.IsLoading || !Web.LocalFiles.Owns(browser.Address))
+                        QaTrace("qa-preview-state " + view + " loading=" + browser.IsLoading + " local=" + Web.LocalFiles.Owns(browser.Address) + " scheme=" + (Uri.TryCreate(browser.Address ?? "", UriKind.Absolute, out var shown) ? shown.Scheme : "none"));
                     Check(!browser.IsLoading && Web.LocalFiles.Owns(browser.Address), "PDF reloads in " + view + " before testing " + key, results);
                     browser.GetBrowser().GetHost().SetFocus(true);
                     var modifiers = (key & Keys.Control) != 0 ? CefEventFlags.ControlDown : CefEventFlags.AltDown;
