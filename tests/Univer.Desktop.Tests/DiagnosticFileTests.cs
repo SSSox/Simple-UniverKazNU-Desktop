@@ -105,12 +105,35 @@ namespace Univer.Desktop.Tests
             var stopped = new System.Threading.Tasks.TaskCompletionSource<int>(); stopped.SetCanceled();
             foreach (var cleanup in new[] { failed.Task, stopped.Task })
             {
-                // The note is skipped, so the returned continuation ends cancelled; nothing else is raised.
+                // The note is skipped and nothing is raised.
                 var skipped = DiagnosticFile.NoteCleanup(cleanup, noted.Add, scheduler);
-                try { skipped.Wait(); } catch (AggregateException) { }
-                Assert.True(skipped.IsCanceled);
+                skipped.Wait(); Assert.Equal(System.Threading.Tasks.TaskStatus.RanToCompletion, skipped.Status);
             }
             Assert.Empty(noted);
+        }
+        // A failed cleanup's exception is observed, so the finalizer never reports it as unobserved.
+        [Fact]
+        public void AFailedCleanupLeavesNoUnobservedException()
+        {
+            var unobserved = 0;
+            EventHandler<System.Threading.Tasks.UnobservedTaskExceptionEventArgs> seen = (s, e) =>
+            {
+                if (e.Exception.InnerExceptions.Any(x => x.Message == "cleanup-observer-probe")) System.Threading.Interlocked.Increment(ref unobserved);
+            };
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += seen;
+            try
+            {
+                FailCleanup();
+                for (var i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+                Assert.Equal(0, unobserved);
+            }
+            finally { System.Threading.Tasks.TaskScheduler.UnobservedTaskException -= seen; }
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void FailCleanup()
+        {
+            var failed = new System.Threading.Tasks.TaskCompletionSource<int>(); failed.SetException(new System.IO.IOException("cleanup-observer-probe"));
+            DiagnosticFile.NoteCleanup(failed.Task, _ => { }, System.Threading.Tasks.TaskScheduler.Default).Wait();
         }
 
         [Theory]

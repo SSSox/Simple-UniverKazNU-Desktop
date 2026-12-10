@@ -55,12 +55,16 @@ namespace Univer.Desktop.Core
         // Message, StackTrace or Data, which may hold personal data, file paths, URLs with values or page text.
         // The start-up cleanup's old profiles it had to leave (Storage.CleanAtStartAsync); none is no event.
         internal static string CleanupLeft(int left) { return left > 0 ? "profile cleanup left " + left.ToString(CultureInfo.InvariantCulture) : null; }
-        // Notes the cleanup's count once it ends (on the given scheduler: the UI thread); a fault or a stop notes nothing and
-        // stays observed.
+        // Notes the cleanup's count once it ends (on the given scheduler: the UI thread); a fault or a stop notes nothing, and a fault
+        // is observed (read here, so the finalizer never reports it). The returned task ends once that is done.
         internal static Task NoteCleanup(Task<int> cleanup, Action<string> note, TaskScheduler scheduler)
         {
-            cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-            return cleanup.ContinueWith(t => { var left = CleanupLeft(t.Result); if (left != null) note(left); }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, scheduler);
+            return cleanup.ContinueWith(t =>
+            {
+                if (t.IsFaulted) { var ignored = t.Exception; return; }
+                if (t.IsCanceled) return;
+                var left = CleanupLeft(t.Result); if (left != null) note(left);
+            }, CancellationToken.None, TaskContinuationOptions.None, scheduler);
         }
         internal static string Failure(string source, Exception error)
         {
