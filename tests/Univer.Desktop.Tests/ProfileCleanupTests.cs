@@ -121,8 +121,23 @@ namespace Univer.Desktop.Tests
             Assert.True(File.Exists(active)); Assert.True(File.Exists(activeWeb));
         }
         // One large profile is deleted in steps a stop can end; what is left is still an old profile, taken next time.
+        // A stop that comes while a profile's files are going ends the run after that file: the rest stays for next time.
         [Fact]
-        public void DeleteTree_StopsInsideAProfile_AndTheNextRunEndsIt()
+        public void DeleteTree_StopsBetweenFiles_WhenTheWindowClosesMeanwhile()
+        {
+            var storage = new Storage(root); var old = storage.ProfilePath(Old); var cache = Path.Combine(old, "Default", "Cache");
+            Directory.CreateDirectory(cache);
+            for (var i = 0; i < 5; i++) File.WriteAllText(Path.Combine(cache, "f" + i), "Isolated regression fixture");
+            using (var closed = new System.Threading.CancellationTokenSource())
+            {
+                var gone = 0;
+                ProfileCleanup.DeleteTree(old, closed.Token, null, () => { gone++; closed.Cancel(); });
+                Assert.Equal(1, gone);
+            }
+            Assert.Equal(4, Directory.GetFiles(cache).Length);
+        }
+        [Fact]
+        public void DeleteTree_StopsBeforeAProfile_AndTheNextRunEndsIt()
         {
             var storage = new Storage(root); var old = storage.ProfilePath(Old);
             var deep = MakeSentinel(Path.Combine(old, "Default", "Cache", "Cache_Data"));

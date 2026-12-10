@@ -39,9 +39,10 @@ namespace Univer.Desktop.Core
         // Deletes a plain tree deepest first and stops between directories when asked, so a closing window does not wait
         // for a large profile; the stale rest goes at the next start. Nothing is deleted if a reparse point turns up while
         // the tree is listed, and none is ever followed. IO errors reach the caller, as from Directory.Delete.
-        public static void DeleteTree(string root, CancellationToken stop) { DeleteTree(root, stop, null); }
-        // listed runs between the listing and the deletion: the tests swap a directory for a junction there.
-        internal static void DeleteTree(string root, CancellationToken stop, Action listed)
+        public static void DeleteTree(string root, CancellationToken stop) { DeleteTree(root, stop, null, null); }
+        // listed runs between the listing and the deletion (the tests swap a directory for a junction there), deleted
+        // after each file goes (the tests stop the run there).
+        internal static void DeleteTree(string root, CancellationToken stop, Action listed, Action deleted = null)
         {
             if (!IsPlainPath(root)) return;
             var order = new List<string>(); var pending = new Stack<string>(); pending.Push(root);
@@ -66,6 +67,7 @@ namespace Univer.Desktop.Core
                 {
                     if (stop.IsCancellationRequested) return;
                     File.Delete(file);
+                    if (deleted != null) deleted();
                 }
                 Directory.Delete(order[i], false);
             }
