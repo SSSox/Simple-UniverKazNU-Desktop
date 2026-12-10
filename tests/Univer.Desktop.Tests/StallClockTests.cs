@@ -14,23 +14,28 @@ namespace Univer.Desktop.Tests
             using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(100)))
                 Assert.True(clock.Token.WaitHandle.WaitOne(5000));
         }
+        // A Stop on another thread that comes between Renew's check and its re-arm waits for the Renew, so the deadline
+        // stays stopped: without the lock it would finish first and the Renew would start the clock again.
+        [Fact]
+        public void A_stop_that_races_a_renewal_still_holds()
+        {
+            using (var user = new CancellationTokenSource())
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(1000)))
+            {
+                Thread stopper = null; var stopFinishedFirst = false;
+                clock.BeforeArm = () =>
+                {
+                    clock.BeforeArm = null;
+                    stopper = new Thread(clock.Stop); stopper.Start();
+                    stopFinishedFirst = stopper.Join(150);
+                };
+                clock.Renew(); stopper.Join();
+                Assert.False(stopFinishedFirst);
+                Assert.False(clock.Token.WaitHandle.WaitOne(2500));
+            }
+        }
         // Once every byte has arrived the file is read back to be named; however long that takes, it is not a stall,
         // and a chunk-style renewal after it does not start the clock again. A cancel still ends it.
-        // Renewals on another thread racing the stop never re-arm the deadline once Stop has returned.
-        [Fact]
-        public void A_stop_holds_against_renewals_on_another_thread()
-        {
-            for (var round = 0; round < 3; round++)
-                using (var user = new CancellationTokenSource())
-                using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(200)))
-                {
-                    var stopped = false;
-                    var renewer = new Thread(() => { while (!Volatile.Read(ref stopped)) clock.Renew(); for (var i = 0; i < 1000; i++) clock.Renew(); });
-                    renewer.Start(); Thread.Sleep(50);
-                    clock.Stop(); Volatile.Write(ref stopped, true); renewer.Join();
-                    Assert.False(clock.Token.WaitHandle.WaitOne(600));
-                }
-        }
         [Fact]
         public void A_stopped_clock_never_runs_out_but_a_cancel_still_ends_it()
         {

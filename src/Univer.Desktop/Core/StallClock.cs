@@ -21,7 +21,17 @@ namespace Univer.Desktop.Core
         }
         public CancellationToken Token { get { return source.Token; } }
         // One lock: a Renew on another thread can never re-arm the deadline after Stop.
-        public void Renew() { lock (gate) if (!stopped) source.CancelAfter(limit); }
+        public void Renew()
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                if (BeforeArm != null) BeforeArm();
+                source.CancelAfter(limit);
+            }
+        }
+        // Tests stop the clock from another thread here, between Renew's check and its re-arm.
+        internal Action BeforeArm;
         public void Stop() { lock (gate) { stopped = true; source.CancelAfter(Timeout.InfiniteTimeSpan); } }
         // Work on the finished file (naming it reads it back) runs off the UI thread with the clock stopped first, so
         // however long it takes it is not a stall.

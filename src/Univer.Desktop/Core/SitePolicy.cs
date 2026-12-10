@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace Univer.Desktop.Core
@@ -112,10 +113,31 @@ namespace Univer.Desktop.Core
                 new Uri(url).AbsolutePath.Length > 1 && !AccountPath.IsMatch(Collapsed(url));
         }
         // Account, language, logout and read-notice addresses: GET requests there change the session or the site's settings.
-        // Repeated slashes are read as one (//user/logout, /student//attentionStudents/1): a server may join them.
+        // Read as a server that decodes the address would read it (ReadPath): //user/logout, /%75ser/logout and
+        // /student/%2e%2e/user/logout are all logout.
         public static bool AccountPage(string url) { return Trusted(url) && AccountPath.IsMatch(Collapsed(url)); }
-        private static string Collapsed(string url) { return RepeatedSlash.Replace(new Uri(url).AbsolutePath, "/"); }
-        private static readonly Regex RepeatedSlash = new Regex("/{2,}", RegexOptions.CultureInvariant);
+        private static string Collapsed(string url) { return ReadPath(new Uri(url).AbsolutePath); }
+        // %XX decoded (three times at most, for double encoding), backslashes as slashes, repeated slashes as one and dot
+        // segments resolved; a trailing slash stays. Only the ASCII a path check reads matters, so bytes are decoded singly.
+        internal static string ReadPath(string absolutePath)
+        {
+            var path = absolutePath;
+            for (var i = 0; i < 3; i++)
+            {
+                var next = Escaped.Replace(path, m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
+                if (next == path) break;
+                path = next;
+            }
+            path = path.Replace('\\', '/');
+            var parts = new List<string>();
+            foreach (var part in path.Split('/'))
+            {
+                if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); }
+                else if (part.Length > 0 && part != ".") parts.Add(part);
+            }
+            return "/" + string.Join("/", parts) + (parts.Count > 0 && path.EndsWith("/", StringComparison.Ordinal) ? "/" : "");
+        }
+        private static readonly Regex Escaped = new Regex("%([0-9A-Fa-f]{2})", RegexOptions.CultureInvariant);
         public static bool UserLogout(string url, bool userGesture, bool isRedirect) { return userGesture && !isRedirect && Logout(url); }
         public static bool Logout(string url) { return TrustedPath(url, LogoutPath); }
         public static bool External(string url)

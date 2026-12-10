@@ -187,14 +187,28 @@
         }
         return { section: message.section.slice(0, 300), urls: urls, stop: message.stop === true };
     }
+    // %XX decoded (three times at most), backslashes as slashes, repeated slashes as one, dot segments resolved, a
+    // trailing slash kept: SitePolicy.ReadPath in the app.
+    function readPath(pathname) {
+        var path = pathname;
+        for (var i = 0; i < 3; i++) {
+            var next = path.replace(/%([0-9a-f]{2})/gi, function (all, hex) { return String.fromCharCode(parseInt(hex, 16)); });
+            if (next === path) break;
+            path = next;
+        }
+        path = path.replace(/\\/g, '/');
+        var parts = [];
+        path.split('/').forEach(function (part) { if (part === '..') parts.pop(); else if (part && part !== '.') parts.push(part); });
+        return '/' + parts.join('/') + (parts.length && /\/$/.test(path) ? '/' : '');
+    }
     async function read(url, signal) {
         var response, current = new URL(url);
         for (var redirects = 0; ; redirects++) {
             if (current.origin !== ext.origin || current.username || current.password) throw new Error('answer');
             // Sign-in, logout, agreement, language and read-notice steps change the session: refused before the request,
             // as the app's SitePolicy.AccountPage does.
-            // Repeated slashes count as one (//user/logout): a server may join them.
-            if (/^\/(?:(?:user|lang)(?:\/|$|;|%2f)|student\/attention)/i.test(current.pathname.replace(/\/{2,}/g, '/'))) throw new Error('answer');
+            // Read as a server that decodes the address would: //user/logout and /%75ser/logout are logout too.
+            if (/^\/(?:(?:user|lang)(?:\/|$|;|%2f)|student\/attention)/i.test(readPath(current.pathname))) throw new Error('answer');
             response = await fetch(current.href, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: signal });
             // Browsers may hide a manual redirect's destination; never follow one we cannot check.
             if (response.type === 'opaqueredirect') throw new Error('answer');
