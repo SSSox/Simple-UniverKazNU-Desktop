@@ -80,7 +80,10 @@ namespace Univer.Desktop.Web
                         var type = response.Content.Headers.ContentType;
                         // Naming may read the file (a ZIP's entries, an Office file's directory): off the UI thread.
                         var mediaType = type == null ? null : type.MediaType; var temp = transfer.Temp;
-                        var name = await Task.Run(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp));
+                        // Every byte has arrived: reading a large file back (a damaged Office directory is looked for in all
+                        // of it) must not count as a stalled download. Cancel and logout still stop it.
+                        transfer.Deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                        var name = await Task.Run(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp, transfer.Token));
                         transfer.Token.ThrowIfCancellationRequested();
                         var folder = Place(downloads, subfolder);
                         item.Path = SavedFile.Keep(transfer.Temp, folder, StudyFolders.Fit(folder, name), SitePolicy.Home); transfer.Temp = null;

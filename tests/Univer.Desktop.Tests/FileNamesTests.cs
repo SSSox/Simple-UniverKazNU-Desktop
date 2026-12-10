@@ -143,6 +143,28 @@ namespace Univer.Desktop.Tests
             }
             finally { File.Delete(path); }
         }
+        // A broken chain with the directory in the middle of a large file (past its first and last megabyte): the whole
+        // file is read, so it is still a workbook; a cancelled download stops the reading and the server's type decides.
+        [Fact]
+        public void Resolve_UnreadableCompoundDirectoryInTheMiddleIsFound_UntilTheDownloadIsCancelled()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                WriteCompound(path, 9, "Workbook", 5000);
+                var bytes = File.ReadAllBytes(path);
+                BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
+                var grown = new byte[bytes.Length + 2 * 1024 * 1024 + 512]; bytes.CopyTo(grown, 0);
+                File.WriteAllBytes(path, grown);
+                Assert.Equal("Лекция.xls", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", grown, 512, path));
+                using (var cancelled = new System.Threading.CancellationTokenSource())
+                {
+                    cancelled.Cancel();
+                    Assert.Equal("Лекция.ppt", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", grown, 512, path, cancelled.Token));
+                }
+            }
+            finally { File.Delete(path); }
+        }
         // A minimal compound file: FAT sectors first, then `pad` unused sectors, then one directory sector holding the
         // root entry and one stream entry named `stream`.
         private static void WriteCompound(string path, int shift, string stream, int pad)

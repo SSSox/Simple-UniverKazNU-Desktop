@@ -40,6 +40,20 @@ namespace Univer.Desktop.Tests
             ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None);
             Assert.True(File.Exists(foreign));
         }
+        // A directory listed as plain and swapped for a junction before its files go: nothing behind the junction goes.
+        [Fact]
+        public void DeleteTree_NeverFollowsAJunctionSwappedInAfterTheListing()
+        {
+            var storage = new Storage(Path.Combine(root, "app")); var profile = storage.ProfilePath(Old);
+            var swapped = Path.Combine(profile, "Default", "Cache"); MakeSentinel(swapped);
+            var target = Path.Combine(root, "target"); var foreign = MakeSentinel(target);
+            var swappedIn = false;
+            ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None, () =>
+            {
+                Directory.Delete(swapped, true); junction = swapped; CreateJunction(junction, target); swappedIn = true;
+            });
+            Assert.True(swappedIn); Assert.True(File.Exists(foreign));
+        }
         [Fact]
         public void JunctionInsideProfilePreservesBothProfileAndTarget()
         {

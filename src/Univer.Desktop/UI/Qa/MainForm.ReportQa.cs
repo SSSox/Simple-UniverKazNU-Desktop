@@ -157,8 +157,24 @@ namespace Univer.Desktop.UI
 
                 // The summary opens from its button and reads every course.
                 // Brought to the middle at once: smooth scrolling (Chromium 109) can leave it under the sticky header.
-                await FixesEvalAsync("(function(){var b=document.querySelector('.univer-app-attendance-report'),h=document.documentElement,s=h.style.scrollBehavior;if(!b)return '';h.style.scrollBehavior='auto';b.scrollIntoView({block:'center'});h.style.scrollBehavior=s;return 'ok'})()"); await Task.Delay(300);
-                var open = await FixesEvalAsync("(function(){var b=document.querySelector('.univer-app-attendance-report');if(!b||!b.offsetWidth)return '';var r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+','+Math.round(r.top+r.height/2)})()");
+                // «Наверх» narrows the column (data-univer-top-room) once the page needs it, at its next check after the
+                // scroll, at most once a second: in one run that came after the button's place was read, the button moved
+                // from 986,309 to 858,407 and the press hit a table cell. Its check is made now, and the room it gives is
+                // kept for the document, so the button is brought back to the middle and read in its final place.
+                const string centre = "(function(){var b=document.querySelector('.univer-app-attendance-report'),h=document.documentElement,s=h.style.scrollBehavior;if(!b)return '';h.style.scrollBehavior='auto';b.scrollIntoView({block:'center'});h.style.scrollBehavior=s;return 'ok'})()";
+                await FixesEvalAsync(centre); await Task.Delay(300);
+                QaTrace("report-room " + await FixesEvalAsync("window.__univerTopV1?(window.__univerTopV1.refresh(),'room '+(document.documentElement.getAttribute('data-univer-top-room')||'none')):'no module'"));
+                await FixesEvalAsync(centre); await Task.Delay(300);
+                // And pressed only where it has stayed for two reads 100 ms apart.
+                const string buttonAt = "(function(){var b=document.querySelector('.univer-app-attendance-report');if(!b||!b.offsetWidth)return '';var r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+','+Math.round(r.top+r.height/2)})()";
+                var open = await FixesEvalAsync(buttonAt);
+                for (var settle = 0; settle < 20; settle++)
+                {
+                    await Task.Delay(100);
+                    var still = await FixesEvalAsync(buttonAt);
+                    if (still == open && open.Length > 0) break;
+                    open = still;
+                }
                 QaTrace("report-open " + open);
                 using (var client = main.GetDevToolsClient())
                 {
@@ -166,7 +182,9 @@ namespace Univer.Desktop.UI
                 }
                 var sheet = await FixesEvalAsync("(function(){var h=" + ReportQaHost + ";if(!h)return '';var r=h.shadowRoot;return r.querySelectorAll('.course').length+'|'+r.querySelectorAll('.row[data-band]').length+'|'+r.querySelector('.sheet').getBoundingClientRect().width+'|'+(r.activeElement?r.activeElement.textContent:'')+'|'+r.querySelectorAll('.sheet').length+'|'+r.querySelectorAll('.page-bar button').length+'|'+getComputedStyle(r.querySelectorAll('.actions button')[3]).display})()");
                 QaTrace("report-sheet " + sheet);
-                Check(sheet == "14|28|760|Печать|2|2|none", "the summary opens from its button with every course, banded, on pages of its own width with their own Copy instead of the top one, focus on Print (" + sheet + "; button at " + open + ")", results);
+                var after = sheet.Length > 0 ? "" : "; now at " + await FixesEvalAsync(buttonAt) + ", module " + await FixesEvalAsync("typeof window.__univerReportV1") + ", hit " +
+                    await FixesEvalAsync("(function(){var a='" + open + "'.split(',');if(a.length<2)return '';var e=document.elementFromPoint(+a[0],+a[1]);return e?e.tagName+'.'+e.className:'none'})()");
+                Check(sheet == "14|28|760|Печать|2|2|none", "the summary opens from its button with every course, banded, on pages of its own width with their own Copy instead of the top one, focus on Print (" + sheet + "; button at " + open + after + ")", results);
                 await Task.Delay(400);
                 using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "report-sheet.png"), (await client.Page.CaptureScreenshotAsync()).Data);
                 // The owner's picture at 110% was cut at the right and the bottom (DevTools takes the clip in zoomed pixels): at

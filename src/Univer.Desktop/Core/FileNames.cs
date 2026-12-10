@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace Univer.Desktop.Core
 {
@@ -30,7 +31,7 @@ namespace Univer.Desktop.Core
         // observed link/CEF suggestion, and recover missing extensions from the payload.
         // A program or a script is never kept under a name that one double click in Downloads would run: it gets
         // ".bin" after its own name, which still says what the file is.
-        public static string Resolve(string disposition, string hint, string url, string mediaType, byte[] prefix, int count, string savedPath = null)
+        public static string Resolve(string disposition, string hint, string url, string mediaType, byte[] prefix, int count, string savedPath = null, CancellationToken stop = default(CancellationToken))
         {
             var name = HeaderName(disposition);
             if (string.IsNullOrWhiteSpace(name)) name = hint;
@@ -50,7 +51,7 @@ namespace Univer.Desktop.Core
             if (extension == ".ole")
             {
                 // Legacy Office: keep a matching name, otherwise read the compound file's stream names.
-                extension = Regex.IsMatch(current, @"^\.(doc|dot|xls|xlt|ppt|pps|pot|msg|vsd)$") ? "" : OleExtension(savedPath) ?? LegacyMime(mediaType) ?? ".doc";
+                extension = Regex.IsMatch(current, @"^\.(doc|dot|xls|xlt|ppt|pps|pot|msg|vsd)$") ? "" : OleExtension(savedPath, stop) ?? LegacyMime(mediaType) ?? ".doc";
             }
             // A dotted title ("Лекция 1. Введение") has no extension: keep it whole and append one.
             var stem = current.Length > 0 ? Path.GetFileNameWithoutExtension(name) : name;
@@ -81,7 +82,7 @@ namespace Univer.Desktop.Core
             var extension = MimeExtension(mediaType);
             return extension == ".doc" || extension == ".xls" || extension == ".ppt" ? extension : null;
         }
-        private static string OleExtension(string savedPath)
+        private static string OleExtension(string savedPath, CancellationToken stop)
         {
             if (savedPath == null) return null;
             try
@@ -91,8 +92,8 @@ namespace Univer.Desktop.Core
                     List<string> names;
                     try { names = CompoundFile.StreamNames(file); }
                     // A directory chain Office still opens but this reader refuses: the names are looked for in the
-                    // file's first and last megabyte, where writers put the directory, instead of the whole file.
-                    catch (InvalidDataException) { names = ScanNames(file, 1024 * 1024); }
+                    // directory entries anywhere in the file, a megabyte at a time.
+                    catch (InvalidDataException) { names = ScanNames(file, 1024 * 1024, stop); }
                     if (names.Contains("WordDocument")) return ".doc";
                     if (names.Contains("Workbook") || names.Contains("Book")) return ".xls";
                     if (names.Contains("PowerPoint Document")) return ".ppt";
@@ -109,17 +110,17 @@ namespace Univer.Desktop.Core
         // Directory entries are 128 bytes and start on 128-byte boundaries of the file (sectors are 512 or 4096 bytes after
         // a header of the same size): a name counts only there, as a stream entry (type 2) whose stored length fits it. Text
         // sectors share those boundaries, so this makes a word in a document's text unlikely, not impossible, to pass for a
-        // stream (at worst the extension is wrong); no entry can straddle the two windows. Only the first and last window
-        // are read, so a directory in the middle of a large file with a broken chain is missed and the MIME type decides.
-        private static List<string> ScanNames(Stream file, int window)
+        // stream (at worst the extension is wrong). The whole file is read in windows that are whole entries, so no entry
+        // straddles two and a directory anywhere is found; a stop ends the reading and the server's type decides.
+        private static List<string> ScanNames(Stream file, int window, CancellationToken stop)
         {
             const int Entry = 128;
             var found = new List<string>();
-            var last = Math.Max(0, file.Length - window) / Entry * Entry;
-            foreach (var start in last > 0 ? new[] { 0L, last } : new[] { 0L })
+            var bytes = new byte[Math.Max(Entry, window / Entry * Entry)];
+            file.Position = 0;
+            while (!stop.IsCancellationRequested)
             {
-                var bytes = new byte[(int)Math.Min(window, file.Length - start)];
-                file.Position = start; var read = 0;
+                var read = 0;
                 while (read < bytes.Length) { var n = file.Read(bytes, read, bytes.Length - read); if (n == 0) break; read += n; }
                 for (var at = 0; at + Entry <= read; at += Entry)
                 {
@@ -128,8 +129,9 @@ namespace Univer.Desktop.Core
                     var name = Encoding.Unicode.GetString(bytes, at, length - 2);
                     if (OleNames.Contains(name) && !found.Contains(name)) found.Add(name);
                 }
+                if (read < bytes.Length) return found;
             }
-            return found;
+            return new List<string>();
         }
         public static string HeaderName(string disposition)
         {
