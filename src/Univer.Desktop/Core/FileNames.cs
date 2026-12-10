@@ -86,16 +86,46 @@ namespace Univer.Desktop.Core
             if (savedPath == null) return null;
             try
             {
-                List<string> names;
-                using (var file = File.OpenRead(savedPath)) names = CompoundFile.StreamNames(file);
-                if (names.Contains("WordDocument")) return ".doc";
-                if (names.Contains("Workbook") || names.Contains("Book")) return ".xls";
-                if (names.Contains("PowerPoint Document")) return ".ppt";
+                using (var file = File.OpenRead(savedPath))
+                {
+                    List<string> names;
+                    try { names = CompoundFile.StreamNames(file); }
+                    // A directory chain Office still opens but this reader refuses: the names are looked for in the
+                    // file's first and last megabyte, where writers put the directory, instead of the whole file.
+                    catch (InvalidDataException) { names = ScanNames(file, 1024 * 1024); }
+                    if (names.Contains("WordDocument")) return ".doc";
+                    if (names.Contains("Workbook") || names.Contains("Book")) return ".xls";
+                    if (names.Contains("PowerPoint Document")) return ".ppt";
+                }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            catch (InvalidDataException) { }
             return null;
+        }
+        private static readonly string[] OleNames = { "WordDocument", "Workbook", "Book\0", "PowerPoint Document" };
+        private static List<string> ScanNames(Stream file, int window)
+        {
+            var found = new List<string>();
+            foreach (var start in new[] { 0L, Math.Max(0, file.Length - window) })
+            {
+                var bytes = new byte[(int)Math.Min(window, file.Length - start)];
+                file.Position = start; var read = 0;
+                while (read < bytes.Length) { var n = file.Read(bytes, read, bytes.Length - read); if (n == 0) break; read += n; }
+                foreach (var name in OleNames)
+                    if (IndexOf(bytes, read, Encoding.Unicode.GetBytes(name)) >= 0) found.Add(name.TrimEnd('\0'));
+                if (start == 0 && file.Length <= window) break;
+            }
+            return found;
+        }
+        private static int IndexOf(byte[] data, int length, byte[] pattern)
+        {
+            for (var i = 0; i <= length - pattern.Length; i++)
+            {
+                if (data[i] != pattern[0]) continue;
+                var j = 1; while (j < pattern.Length && data[i + j] == pattern[j]) j++;
+                if (j == pattern.Length) return i;
+            }
+            return -1;
         }
         public static string HeaderName(string disposition)
         {

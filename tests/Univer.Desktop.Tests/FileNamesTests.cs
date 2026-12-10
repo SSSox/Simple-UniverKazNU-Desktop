@@ -115,14 +115,20 @@ namespace Univer.Desktop.Tests
             finally { File.Delete(path); }
         }
         [Fact]
-        public void Resolve_DamagedCompoundDirectoryFallsBackToTheServerType()
+        public void Resolve_UnreadableCompoundDirectoryIsStillNamedFromItsBytesThenTheServerType()
         {
             var path = Path.GetTempFileName();
             try
             {
+                // The directory sector number points past the end of the file: the name is still found in the bytes.
                 WriteCompound(path, 9, "Workbook", 0);
                 var bytes = File.ReadAllBytes(path);
-                // The directory sector number points past the end of the file.
+                BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
+                File.WriteAllBytes(path, bytes);
+                Assert.Equal("Лекция.xls", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", bytes, bytes.Length, path));
+                // With no known stream name anywhere, the server's type decides.
+                WriteCompound(path, 9, "Other", 0);
+                bytes = File.ReadAllBytes(path);
                 BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
                 File.WriteAllBytes(path, bytes);
                 Assert.Equal("Лекция.ppt", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", bytes, bytes.Length, path));
