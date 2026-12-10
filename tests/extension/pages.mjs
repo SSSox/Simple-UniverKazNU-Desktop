@@ -49,6 +49,20 @@ function umkd() {
             '</table></div></td>'));
 }
 
+// /my/calculatorgpa/ as seen live on 10 Dec 2026, with the site's own calculateGPA.
+function calculator() {
+    const options = "<option value='' data-gpa='0' selected>--</option>" + ['4|A', '3,67|A-', '3,33|B+', '3|B', '2,67|B-', '2,33|C+', '2|C', '1,67|C-', '1,33|D+', '1|D', '0|F']
+        .map(pair => { const [v, l] = pair.split('|'); return "<option value='" + v + "' data-gpa='" + v + "'>" + v + ' (' + l + ')</option>'; }).join('');
+    const row = "<tr><td colspan='2'><input style='width:100%;' type='text'></td><td colspan='2'><input class='credit-input' style='width:100%;' type='number'></td><td colspan='2'><select class='mark-select' style='width:100%;'>" + options + '</select></td></tr>';
+    const scale = ['A|4,0|95-100', 'A-|3,67|90-94', 'B+|3,33|85-89', 'B|3,0|80-84', 'B-|2,67|75-79', 'C+|2,33|70-74', 'C|2,0|65-69', 'C-|1,67|60-64', 'D+|1,33|55-59', 'D|1,0|50-54', 'FX|0,5|25-49', 'F|0|0-24']
+        .map(line => '<tr><td>' + line.split('|').join('</td><td>') + '</td><td></td></tr>').join('');
+    return "<table class='mt'><tr><td class='ct'>Калькулятор GPA</td></tr><tr><td><table><tr><td style='width:50%; vertical-align:top;'><table id='gpa-table' class='inner' style='width:100%;'><tr><th colspan='2'>Дисциплина</th><th colspan='2'>Количество кредитов</th><th colspan='2'>Оценка</th></tr>" +
+        row.repeat(6) + "</table><div style='margin-top:10px; background-color:#99BBE8; padding:6px 12px;'><b>Общий GPA:</b> <span id='resultCell'>0.00</span></div></td><td style='width:50%; vertical-align:top;'><table class='inner'><tr><th>Оценка по буквенной системе</th><th>Цифровой эквивалент баллов</th><th>%-ное содержание</th><th>Оценка по традиционной системе</th></tr>" + scale + '</table></td></tr></table></td></tr></table>' +
+        "<script>document.addEventListener('DOMContentLoaded',function(){var t=document.getElementById('gpa-table'),r=document.getElementById('resultCell');var n=function(v){var s=String(v==null?'':v).trim();if(!s)return NaN;s=s.replace(',','.').replace(/[^0-9.\\-]/g,'');return s===''?NaN:Number(s)};" +
+        "function c(){var w=0,k=0;t.querySelectorAll('tr').forEach(function(row){var a=row.querySelector('.credit-input'),b=row.querySelector('.mark-select');if(!a||!b)return;var x=n(a.value);if(!(x>0))return;var o=b.options[b.selectedIndex],g=n(o?(o.getAttribute('data-gpa')||o.value):'');if(!(g>0))return;w+=g*x;k+=x});r.textContent=(k>0?w/k:0).toFixed(2)}" +
+        "t.querySelectorAll('.credit-input,.mark-select').forEach(function(e){e.addEventListener('input',c);e.addEventListener('change',c)});c()});</script>";
+}
+
 const names = ['Социология', 'Психология', 'Культурология', 'Политология', 'История Казахстана'];
 const marks = ['87', '90', '63', '49.95', '0'];
 
@@ -60,6 +74,10 @@ export const pages = {
     '/student/myschedule/': () => shell(schedule()),
     '/student/attendance/full/2026/1/': () => shell("<table class='mt'><tr><td class='ct'>Журнал посещений и успеваемости</td></tr>" + names.map((name, i) => course(i, name, marks[i], i % 2 ? '15' : '0')).join('') + '</table>'),
     '/student/umkd/321/2026/1/': () => shell(umkd()),
+    '/my/calculatorgpa/': () => shell(calculator()),
+    '/student/attestation/': () => shell("<table class='mt'><tr><td class='ct'>Аттестация студента</td></tr><tr><td><table class='inner'><tr><th>Дисциплина</th><th>Кред.</th><th>РК1</th><th>РК2</th><th>ПА*</th><th>Сумма</th><th>GPA</th><th>Букв.</th><th>Значение</th></tr>" +
+        "<tr><td>Социология</td><td>5</td><td>98</td><td>96</td><td>92</td><td>94</td><td>4</td><td>A</td><td>отл.</td></tr><tr><td>Психология</td><td>3</td><td>88</td><td>84</td><td>86</td><td>86</td><td>3.33</td><td>B+</td><td>хор.</td></tr>" +
+        "<tr><td>Политология</td><td>2</td><td>60</td><td>0</td><td>0</td><td>18</td><td>0</td><td>F</td><td>неуд.</td></tr></table></td></tr></table>"),
     '/student/transcript/': () => "<table class='wrappertable'><tr id='l4'><td class='center'><h3>Транскрипт</h3><table class='inner'><tr><th>Дисциплина</th><th>Оценка</th></tr><tr><td>Социология</td><td>A</td></tr></table></td></tr></table>",
 };
 

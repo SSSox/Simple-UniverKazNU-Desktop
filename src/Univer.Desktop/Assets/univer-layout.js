@@ -1492,6 +1492,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         window.__univerPagesV1?.apply(selectedLanguage);
         window.__univerTasksV1?.apply(selectedLanguage);
         window.__univerPolishV1?.apply(selectedLanguage);
+        window.__univerGpaV1?.apply(selectedLanguage);
         // Whether a toolbar shows is read in measure(), with the other boxes, once the pass has written everything.
         document.querySelectorAll('.univer-app-modal-toolbar').forEach(function (bar) {
             if (!bar.__univerContainer?.isConnected) bar.remove();
@@ -1750,6 +1751,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             window.__univerPagesV1?.release();
             window.__univerTasksV1?.release();
             window.__univerPolishV1?.release();
+            window.__univerGpaV1?.release();
             window.__univerAttendanceV1?.release();
             document.querySelectorAll('.univer-app-menu-close,.univer-app-quick,.univer-app-menu-return,.univer-app-catalog,.univer-app-catalog-search,.univer-app-catalog-empty,.univer-app-catalog-download,.univer-app-faq,.univer-app-sort-toggle,.univer-app-semester-nav,.univer-app-academic-meta,.univer-app-video-link').forEach(function(node){node.remove();});
             document.querySelectorAll('#tools li').forEach(function (li) { if (menuHidden.has(li)) li.hidden = menuHidden.get(li); });

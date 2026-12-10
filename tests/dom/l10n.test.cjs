@@ -12,7 +12,7 @@ const CYRILLIC = /[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]/;
 // Russian words a Kazakh line must not borrow: the site's Kazakh names are ОӘК, Moodle ҚОЖ, құпиясөз and Дәрісхана.
 const RUSSIAN_IN_KAZAKH = /УМКД|СДО|[Пп]арол|Ауд\.|[Чч]ерез |[Сс]егодня|құпия сөз/;
 // Words Kazakh writes the same way as Russian («Ср» is Kazakh short for Сәрсенбі too).
-const SAME_IN_KAZAKH = /^(Логин|Кабинет|Аккаунт|Файл|Семинар|Транскрипт|Силлабус|Масштаб|Факультет|мин|семестр|Ср)$/;
+const SAME_IN_KAZAKH = /^(Логин|Кабинет|Аккаунт|Файл|Семинар|Транскрипт|Силлабус|Масштаб|Факультет|Балл|мин|семестр|Ср)$/;
 
 function skipString(s, i) {
     const q = s[i++];

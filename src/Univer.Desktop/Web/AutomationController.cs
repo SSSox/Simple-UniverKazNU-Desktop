@@ -20,7 +20,7 @@ namespace Univer.Desktop.Web
         private const int LanguageAttempts = 3;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         // Page scripts in load order, read once per process and reused by every session and registration.
-        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
+        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "gpa-calc.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
         private readonly string bundle = Bundle.Value;
         // Program reads the scripts on a worker while Chromium starts; the first session then finds them ready.
         public static void LoadScriptsEarly() { var unused = Bundle.Value; }

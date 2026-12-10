@@ -206,6 +206,24 @@ namespace Univer.Desktop.UI
                         result = "tapped; window " + (WebShown ? SitePolicy.Host(webPanel.Browser?.Address) : "closed");
                     }
                 }
+                else if (verb == "press")
+                {
+                    // A trusted mouse press on the first visible element the selector names, for buttons that need isTrusted.
+                    var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+                    var point = await AutomationController.EvaluateAsync(main, "(function(s){var e=Array.from(document.querySelectorAll(s)).find(function(e){return e.getClientRects().length;});" +
+                        "if(!e||e.closest('form'))return '';document.documentElement.style.scrollBehavior='auto';e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return Math.round(r.left+r.width/2)+','+Math.round(r.top+r.height/2);})(" + serializer.Serialize(argument) + ")");
+                    var xy = (point ?? "").Split(','); int x, y;
+                    if (xy.Length != 2 || !int.TryParse(xy[0], out x) || !int.TryParse(xy[1], out y)) result = "missing";
+                    else
+                    {
+                        var host = main.GetBrowser().GetHost();
+                        host.SendMouseMoveEvent(x, y, false, CefEventFlags.None);
+                        host.SendMouseClickEvent(x, y, MouseButtonType.Left, false, 1, CefEventFlags.None);
+                        host.SendMouseClickEvent(x, y, MouseButtonType.Left, true, 1, CefEventFlags.None);
+                        await Task.Delay(3000);
+                        result = "pressed";
+                    }
+                }
                 else if (verb == "probe") { var probe = Path.Combine(root, Path.GetFileName(argument)); var measured = File.Exists(probe) ? await AutomationController.EvaluateAsync(main, File.ReadAllText(probe)) : null; File.WriteAllText(Path.Combine(output, step.ToString("D3") + "-probe.txt"), measured ?? ""); result = measured == null ? "empty" : "saved " + measured.Length; }
                 else if (verb == "dblclick" || verb == "select" || verb == "click")
                 {
