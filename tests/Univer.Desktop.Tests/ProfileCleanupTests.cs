@@ -121,6 +121,25 @@ namespace Univer.Desktop.Tests
             Assert.True(File.Exists(active)); Assert.True(File.Exists(activeWeb));
         }
         // One large profile is deleted in steps a stop can end; what is left is still an old profile, taken next time.
+        // While a directory's files go, neither it nor any directory above it can be moved away, so none can be swapped
+        // for a junction between the check and the deletion: the swap's first step, a rename, is refused.
+        [Fact]
+        public void DeleteTree_HoldsTheDirectoriesAboveWhileTheirFilesGo()
+        {
+            var storage = new Storage(root); var old = storage.ProfilePath(Old); var parent = Path.Combine(old, "Default"); var cache = Path.Combine(parent, "Cache");
+            Directory.CreateDirectory(cache);
+            for (var i = 0; i < 3; i++) File.WriteAllText(Path.Combine(cache, "f" + i), "Isolated regression fixture");
+            var tried = 0; var refused = 0; var moved = "";
+            ProfileCleanup.DeleteTree(old, System.Threading.CancellationToken.None, null, () =>
+            {
+                if (tried++ > 0) return;
+                foreach (var held in new[] { cache, parent, old })
+                    try { Directory.Move(held, held + "-moved"); moved += Path.GetFileName(held) + " "; Directory.Move(held + "-moved", held); }
+                    catch (IOException) { refused++; }
+                    catch (UnauthorizedAccessException) { refused++; }
+            });
+            Assert.True(refused == 3, "moved: " + moved); Assert.False(Directory.Exists(old));
+        }
         // A stop that comes while a profile's files are going ends the run after that file: the rest stays for next time.
         [Fact]
         public void DeleteTree_StopsBetweenFiles_WhenTheWindowClosesMeanwhile()
