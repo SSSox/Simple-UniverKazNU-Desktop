@@ -100,6 +100,9 @@ namespace Univer.Desktop.Core
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            // A path File.OpenRead refuses: no name from the file, the server's type decides.
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
             return null;
         }
         private static readonly string[] OleNames = { "WordDocument", "Workbook", "Book\0", "PowerPoint Document" };

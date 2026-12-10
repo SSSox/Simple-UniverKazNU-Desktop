@@ -184,7 +184,7 @@ namespace Univer.Desktop.UI
             if (browser == null || !browser.IsBrowserInitialized || !Web.LocalFiles.Owns(browser.Address)) return null;
             using (var frame = browser.GetMainFrame())
             {
-                if (!frame.IsValid || !Web.LocalFiles.Owns(frame.Url)) return null;
+                if (!Web.LocalFiles.Owns(Web.AutomationController.FrameUrl(frame))) return null;
                 // A busy renderer (a large file being opened) misses the deadline; polling callers simply ask again.
                 try
                 {
@@ -204,7 +204,8 @@ namespace Univer.Desktop.UI
                 using (var frame = browser.GetBrowser().GetFrameByIdentifier(id))
 #endif
                 {
-                    if (frame == null || !frame.IsValid || !(Web.LocalFiles.Owns(frame.Url) || frame.Url.StartsWith("chrome-extension://", StringComparison.Ordinal))) continue;
+                    var url = Web.AutomationController.FrameUrl(frame);
+                    if (url == null || !(Web.LocalFiles.Owns(url) || url.StartsWith("chrome-extension://", StringComparison.Ordinal))) continue;
                     var result = await frame.EvaluateScriptAsync("document.querySelector('pdf-viewer,embed[type=\"application/pdf\"]') ? 'pdf' : ''");
                     if (result.Success && result.Result as string == "pdf") return true;
                 }

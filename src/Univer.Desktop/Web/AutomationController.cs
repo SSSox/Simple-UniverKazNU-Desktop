@@ -404,8 +404,10 @@ namespace Univer.Desktop.Web
         internal static string FrameUrl(IFrame frame)
         {
             if (frame == null) return null;
-            try { return frame.IsValid ? frame.Url : null; }
-            catch (Exception) when (!frame.IsValid) { return null; }
+            // Total: IsValid itself throws ObjectDisposedException on a disposed wrapper, and a throwing exception filter
+            // would let the original exception escape, so every failure here means "no address".
+            try { return !frame.IsDisposed && frame.IsValid ? frame.Url : null; }
+            catch (Exception) { return null; }
         }
         internal static async Task PaintedAsync(ChromiumWebBrowser browser)
         {
@@ -438,7 +440,7 @@ namespace Univer.Desktop.Web
                 // without awaiting it (`_ = EvaluateAsync(…)`) would otherwise leave the exception unobserved.
                 catch (ObjectDisposedException) { return null; }
                 catch (InvalidOperationException) { return null; }
-                catch (Exception) when (!frame.IsValid) { return null; }
+                catch (Exception) when (frame.IsDisposed || !frame.IsValid) { return null; }
             }
         }
         // The page's probe answer: missing keys read as empty, false or zero.

@@ -172,7 +172,8 @@ namespace Univer.Desktop.UI
                 closing = true; lifetime.Cancel(); timer.Stop(); automation?.Navigating();
                 RememberWindow();
                 // Windows may end the process as soon as WM_ENDSESSION returns, before Program's wait after the loop.
-                if (e.CloseReason == CloseReason.WindowsShutDown) { try { ClosingSave?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { } }
+                // Program then waits no further: Windows allows a few seconds in all before it calls the app hung.
+                if (e.CloseReason == CloseReason.WindowsShutDown) { try { ClosingSave?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { } ClosingSave = null; }
             };
             // The network coming back or Windows waking up runs a pending automatic recovery at once.
             System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
