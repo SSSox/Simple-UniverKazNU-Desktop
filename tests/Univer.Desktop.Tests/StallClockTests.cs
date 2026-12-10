@@ -1,0 +1,42 @@
+using System;
+using System.Threading;
+using Univer.Desktop.Core;
+using Xunit;
+
+namespace Univer.Desktop.Tests
+{
+    public sealed class StallClockTests
+    {
+        [Fact]
+        public void A_download_that_receives_nothing_for_the_limit_is_stopped()
+        {
+            using (var user = new CancellationTokenSource())
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(100)))
+                Assert.True(clock.Token.WaitHandle.WaitOne(5000));
+        }
+        // Once every byte has arrived the file is read back to be named; however long that takes, it is not a stall,
+        // and a chunk-style renewal after it does not start the clock again. A cancel still ends it.
+        [Fact]
+        public void A_stopped_clock_never_runs_out_but_a_cancel_still_ends_it()
+        {
+            using (var user = new CancellationTokenSource())
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(150)))
+            {
+                clock.Stop(); clock.Renew();
+                Assert.False(clock.Token.WaitHandle.WaitOne(600));
+                user.Cancel();
+                Assert.True(clock.Token.IsCancellationRequested);
+            }
+        }
+        [Fact]
+        public void Each_received_chunk_moves_the_deadline()
+        {
+            using (var user = new CancellationTokenSource())
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(1000)))
+            {
+                for (var i = 0; i < 8; i++) { Thread.Sleep(300); clock.Renew(); }
+                Assert.False(clock.Token.IsCancellationRequested);
+            }
+        }
+    }
+}

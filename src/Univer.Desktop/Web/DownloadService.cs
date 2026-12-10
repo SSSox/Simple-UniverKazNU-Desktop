@@ -44,8 +44,7 @@ namespace Univer.Desktop.Web
             var item = new DownloadRecord { FileName = string.IsNullOrWhiteSpace(suggestedName) ? "" : FileNames.Safe(suggestedName), Source = source ?? "", Key = addressKey ?? "", State = DownloadState.Running };
             var user = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             // A stall deadline, renewed by every received chunk: large files on slow connections still finish.
-            var deadline = CancellationTokenSource.CreateLinkedTokenSource(user.Token);
-            deadline.CancelAfter(StallTimeout);
+            var deadline = new StallClock(user.Token, StallTimeout);
             active[item.Id] = user;
             Action publish = () => changed?.Invoke(item.Clone());
             var transfer = new Transfer { Item = item, Token = deadline.Token, Deadline = deadline, Publish = publish };
@@ -80,9 +79,8 @@ namespace Univer.Desktop.Web
                         var type = response.Content.Headers.ContentType;
                         // Naming may read the file (a ZIP's entries, an Office file's directory): off the UI thread.
                         var mediaType = type == null ? null : type.MediaType; var temp = transfer.Temp;
-                        // Every byte has arrived: reading a large file back (a damaged Office directory is looked for in all
-                        // of it) must not count as a stalled download. Cancel and logout still stop it.
-                        transfer.Deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                        // Every byte has arrived: reading the file back to name it is not a stall (StallClock).
+                        transfer.Deadline.Stop();
                         var name = await Task.Run(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp, transfer.Token));
                         transfer.Token.ThrowIfCancellationRequested();
                         var folder = Place(downloads, subfolder);
@@ -115,7 +113,7 @@ namespace Univer.Desktop.Web
         // One download in progress: where it landed after redirects, its temporary file and what has arrived so far.
         private sealed class Transfer
         {
-            public DownloadRecord Item; public CancellationToken Token; public CancellationTokenSource Deadline; public Action Publish;
+            public DownloadRecord Item; public CancellationToken Token; public StallClock Deadline; public Action Publish;
             public string Url, Temp, Link; public long Total;
             // The first bytes, kept for recognising sign-in pages and the file type.
             public byte[] Prefix = new byte[4096]; public int PrefixLength;
@@ -177,7 +175,7 @@ namespace Univer.Desktop.Web
                     total += chunk;
                     if (total > SizeLimit) throw new IOException("downloadTooLarge");
                     await file.WriteAsync(buffer, 0, chunk, transfer.Token).ConfigureAwait(false);
-                    transfer.Item.Received = total; transfer.Deadline.CancelAfter(StallTimeout);
+                    transfer.Item.Received = total; transfer.Deadline.Renew();
                     if (clock.ElapsedMilliseconds >= 150) { clock.Restart(); transfer.Publish(); }
                 }
             }

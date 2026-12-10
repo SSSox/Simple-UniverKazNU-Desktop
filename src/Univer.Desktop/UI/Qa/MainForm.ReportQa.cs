@@ -167,15 +167,17 @@ namespace Univer.Desktop.UI
                 await FixesEvalAsync(centre); await Task.Delay(300);
                 // And pressed only where it has stayed for two reads 100 ms apart.
                 const string buttonAt = "(function(){var b=document.querySelector('.univer-app-attendance-report');if(!b||!b.offsetWidth)return '';var r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+','+Math.round(r.top+r.height/2)})()";
-                var open = await FixesEvalAsync(buttonAt);
-                for (var settle = 0; settle < 20; settle++)
+                var open = await FixesEvalAsync(buttonAt); var settled = false;
+                for (var settle = 0; settle < 20 && !settled; settle++)
                 {
                     await Task.Delay(100);
                     var still = await FixesEvalAsync(buttonAt);
-                    if (still == open && open.Length > 0) break;
+                    settled = still == open && open.Length > 0;
                     open = still;
                 }
-                QaTrace("report-open " + open);
+                // A button still moving after two seconds is not pressed: the check below then fails and says so.
+                QaTrace("report-open " + open + (settled ? "" : " unsettled"));
+                if (!settled) open = "unsettled";
                 using (var client = main.GetDevToolsClient())
                 {
                     var at = open.Split(','); if (at.Length == 2) await PressQaPointAsync(client, int.Parse(at[0]), int.Parse(at[1]), ReportQaHost + "?'open':''");

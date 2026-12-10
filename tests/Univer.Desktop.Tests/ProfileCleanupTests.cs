@@ -38,7 +38,11 @@ namespace Univer.Desktop.Tests
             var target = Path.Combine(root, "target"); var foreign = MakeSentinel(target);
             junction = Path.Combine(profile, "Default", "nested"); Directory.CreateDirectory(Path.GetDirectoryName(junction)); CreateJunction(junction, target);
             ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None);
-            Assert.True(File.Exists(foreign));
+            Assert.True(File.Exists(foreign)); Assert.True(Directory.Exists(junction));
+            // Not a call that deletes nothing at all: with the junction gone the same profile is removed.
+            Directory.Delete(junction, false); junction = null;
+            ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None);
+            Assert.False(Directory.Exists(profile)); Assert.True(File.Exists(foreign));
         }
         // A directory listed as plain and swapped for a junction before its files go: nothing behind the junction goes.
         [Fact]
@@ -130,6 +134,20 @@ namespace Univer.Desktop.Tests
             Assert.True(File.Exists(deep));
             ProfileCleanup.DeleteTree(old, System.Threading.CancellationToken.None);
             Assert.False(Directory.Exists(old));
+        }
+        // A stop that comes once the tree is listed, before its files go, leaves the whole profile for the next start.
+        [Fact]
+        public void DeleteTree_StopsAfterTheListing_WhenTheWindowClosesMeanwhile()
+        {
+            var storage = new Storage(root); var old = storage.ProfilePath(Old);
+            var deep = MakeSentinel(Path.Combine(old, "Default", "Cache")); var top = MakeSentinel(old);
+            using (var closed = new System.Threading.CancellationTokenSource())
+            {
+                var listed = false;
+                ProfileCleanup.DeleteTree(old, closed.Token, () => { listed = true; closed.Cancel(); });
+                Assert.True(listed);
+            }
+            Assert.True(File.Exists(deep)); Assert.True(File.Exists(top));
         }
         // Closing the window stops the start's cleanup, so the window position written on close is not queued behind
         // deleting whole profile trees; the profiles left go at the next start.

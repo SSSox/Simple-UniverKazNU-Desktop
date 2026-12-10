@@ -165,6 +165,31 @@ namespace Univer.Desktop.Tests
             }
             finally { File.Delete(path); }
         }
+        // A cancel that comes while the file is being read (after the first window) ends the reading there: the name in a
+        // later window is not looked for and nothing found so far is used. Without the cancel the same file is a workbook.
+        [Fact]
+        public void ScanNames_StopsBetweenWindows_WhenCancelledWhileReading()
+        {
+            const int Window = 1024;
+            var bytes = new byte[Window * 3];
+            var entry = Encoding.Unicode.GetBytes("Workbook\0");
+            entry.CopyTo(bytes, Window * 2); BitConverter.GetBytes((ushort)entry.Length).CopyTo(bytes, Window * 2 + 64); bytes[Window * 2 + 66] = 2;
+            using (var stop = new System.Threading.CancellationTokenSource())
+            {
+                var stream = new CancelOnRead(bytes, stop);
+                Assert.Empty(FileNames.ScanNames(stream, Window, stop.Token));
+                Assert.Equal(1, stream.Reads);
+            }
+            using (var file = new MemoryStream(bytes))
+                Assert.Equal(new[] { "Workbook" }, FileNames.ScanNames(file, Window, System.Threading.CancellationToken.None));
+        }
+        private sealed class CancelOnRead : MemoryStream
+        {
+            private readonly System.Threading.CancellationTokenSource stop;
+            public int Reads;
+            public CancelOnRead(byte[] bytes, System.Threading.CancellationTokenSource stop) : base(bytes) { this.stop = stop; }
+            public override int Read(byte[] buffer, int offset, int count) { Reads++; stop.Cancel(); return base.Read(buffer, offset, count); }
+        }
         // A minimal compound file: FAT sectors first, then `pad` unused sectors, then one directory sector holding the
         // root entry and one stream entry named `stream`.
         private static void WriteCompound(string path, int shift, string stream, int pad)

@@ -112,7 +112,7 @@ namespace Univer.Desktop.Core
         // sectors share those boundaries, so this makes a word in a document's text unlikely, not impossible, to pass for a
         // stream (at worst the extension is wrong). The whole file is read in windows that are whole entries, so no entry
         // straddles two and a directory anywhere is found; a stop ends the reading and the server's type decides.
-        private static List<string> ScanNames(Stream file, int window, CancellationToken stop)
+        internal static List<string> ScanNames(Stream file, int window, CancellationToken stop)
         {
             const int Entry = 128;
             var found = new List<string>();

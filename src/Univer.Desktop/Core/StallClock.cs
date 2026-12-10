@@ -1,0 +1,25 @@
+using System;
+using System.Threading;
+
+namespace Univer.Desktop.Core
+{
+    // A download's stall deadline: its token is cancelled when the user cancels or when no data came for the limit.
+    // Every received chunk renews it; once every byte has arrived it is stopped, so reading the file back (naming a
+    // large Office file looks through all of it) is never taken for a stalled download, while a cancel still stops it.
+    internal sealed class StallClock : IDisposable
+    {
+        private readonly CancellationTokenSource source;
+        private readonly TimeSpan limit;
+        private bool stopped;
+        public StallClock(CancellationToken user, TimeSpan limit)
+        {
+            this.limit = limit;
+            source = CancellationTokenSource.CreateLinkedTokenSource(user);
+            source.CancelAfter(limit);
+        }
+        public CancellationToken Token { get { return source.Token; } }
+        public void Renew() { if (!stopped) source.CancelAfter(limit); }
+        public void Stop() { stopped = true; source.CancelAfter(Timeout.InfiniteTimeSpan); }
+        public void Dispose() { source.Dispose(); }
+    }
+}
