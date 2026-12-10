@@ -78,8 +78,11 @@ namespace Univer.Desktop.UI
             var names = new[] { "Политология", "Культурология", "Иностранный язык", "История Казахстана" };
             var rows = "";
             for (var i = 0; i < names.Length; i++) rows += "<tr class='link' id='" + (7001 + i) + "'><td><img src='/img/folder.png'></td><td>" + names[i] + "</td><td>Обязательная</td></tr>";
-            page("/student/umkd/", StudyPage(Panel(Row("<td class='tt'><div class='inner'><table class='inner'><tr><th></th><th>Дисциплина</th><th>Тип</th></tr>" + rows + "</table></div></td>"))) +
-                "<script>document.querySelectorAll('tr.link').forEach(function(r){r.addEventListener('dblclick',function(){window.location = \"/student/umkd/\" + this.id + \"/2026/1\";});});</script>");
+            var list = StudyPage(Panel(Row("<td class='tt'><div class='inner'><table class='inner'><tr><th></th><th>Дисциплина</th><th>Тип</th></tr>" + rows + "</table></div></td>"))) +
+                "<script>document.querySelectorAll('tr.link').forEach(function(r){r.addEventListener('dblclick',function(){window.location = \"/student/umkd/\" + this.id + \"/2026/1\";});});</script>";
+            page("/student/umkd/", list);
+            // The journal of term 2026/1 reads the same list at that term's address.
+            page("/student/umkd/0/2026/1", list);
             page("/student/umkd/7001/2026/1", SyllabusCoursePage("9001", "Политология (другой факультет)", "9002", "Политология 25-26", "9004", "Политология (Осень 2026)", "9003", "Политология каз. отделение"));
             page("/student/umkd/7002/2026/1", SyllabusCoursePage("9010", "Культурология"));
             page("/student/umkd/7003/2026/1", SyllabusCoursePage("9020", "ИС_Ин.яз_Юриспруденция"));

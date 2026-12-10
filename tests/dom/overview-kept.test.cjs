@@ -195,7 +195,8 @@ test('the week\'s independent work kept by the schedule page is listed on Бак
     assert.equal(p.node('.univer-app-overview-work a.univer-app-overview-course-link').getAttribute('href'), '/student/umkd/7001/2026/1');
     assert.equal(p.node('.univer-app-overview-work .univer-app-overview-caption').textContent, '9–15 ноября');
     assert.equal(p.node('.univer-app-overview-work .univer-app-overview-stale').textContent, 'Прочитано в расписании 8 ноября, 20:00');
-    assert.equal(p.node('.univer-app-overview-grid').nextElementSibling, p.node('.univer-app-overview-work'), 'under the two panels');
+    assert.equal(p.node('.univer-app-overview-grid').nextElementSibling, p.node('.univer-app-overview-recent'), 'the latest grades under the two panels');
+    assert.equal(p.node('.univer-app-overview-recent').nextElementSibling, p.node('.univer-app-overview-work'), 'then the week\'s work');
     await p.open();
     assert.equal(work(p).length, 2, 'the site\'s pages do not replace it');
     assert.equal(JSON.parse(p.stored()).work.list.length, 2, 'reading the schedule and grades keeps it');

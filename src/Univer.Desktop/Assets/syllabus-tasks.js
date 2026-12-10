@@ -599,6 +599,59 @@
         }
         return path ? location.origin + path : null;
     }
+    /* What a journal grade was given for. The journal labels each graded cell only with the teacher's words, "семинар 2"
+       or "СРО1." (no topic); the same words name that class in the student's printed syllabus, and "СРО/СРОП 8" is the
+       independent work of week 8 (seen live 10 Dec 2026). Only the exact name, spaces and dots aside, or that week counts. */
+    function workKey(value) { return cyrillic(fold(value || '')).replace(/[\s.:№#]+/g, ''); }
+    function matchWork(entries, label) {
+        if (!Array.isArray(entries) || !label) return null;
+        var key = workKey(label), combined = key.match(/^(?:сро|срс|бөж|сөж|iws)\/(?:сроп|срсп|обөж|оөж|iwst)(\d{1,2})$/);
+        if (combined) return entries.find(function (entry) { return entry.kind === 'sro' && entry.week === +combined[1]; }) || null;
+        return entries.find(function (entry) { return entry.name && entry.kind !== 'srop' && workKey(entry.name) === key; }) || null;
+    }
+    // The rows of the syllabus already found to be the student's own for a UMKD course, without a request: null when
+    // none was found yet, it belongs to another programme, or its rows are no longer kept.
+    function workPlan(course) {
+        course = String(course || '').replace(/\/$/, '');
+        if (!/^\/student\/umkd\/\d+\/20\d\d\/[12]$/.test(course)) return null;
+        var who = account(), saved = ownStored(who), program = stored(STORE).program, best = null;
+        var consider = function (key, answer) {
+            if (key.split('|')[0] !== course || !answer || !answer.path || !fresh(answer.at, LIMITS.fresh)) return;
+            if (program && answer.program !== programmeKey(program)) return;
+            if (!best || answer.at > best.at) best = answer;
+        };
+        if (answerOwner === who) answers.forEach(function (answer, key) { consider(key, answer); });
+        Object.keys(saved.answers).forEach(function (key) { consider(key, saved.answers[key]); });
+        var path = best && best.path;
+        if (!path) {
+            var plan = stored(STORE).courses?.[course];
+            if (plan && plan.certain !== false && program && plan.code === program.code && plan.division === (program.division || '') && fresh(plan.at, LIMITS.fresh)) path = printPath(plan.plan?.href);
+        }
+        var record = path && (prints.get(path) || saved.entries[path]);
+        return record && Array.isArray(record.parsed?.entries) ? record.parsed.entries : null;
+    }
+    // The rows of one printed syllabus, read once if this document has not read them.
+    async function readPlan(href) {
+        var path = printPath(href);
+        if (!path) return null;
+        return (await printRead(path, path, Date.now() + LIMITS.ownWait)).entries;
+    }
+    // A UMKD course address by its name, from the course list the journal last read in this language (the home page has
+    // no course list of its own). The newest list wins: a name can come back in another semester.
+    function courseByName(name, lang) {
+        var who = account(), want = fold(clean({textContent:name || ''}));
+        if (!who || !want) return '';
+        var lists = ownStored(who).journal, prefix = (lang || language) + '|/student/umkd/0/';
+        var keys = Object.keys(lists).filter(function (key) { return key.indexOf(prefix) === 0 && fresh(lists[key].at, LIMITS.fresh); })
+            .sort(function (a, b) { return lists[b].at - lists[a].at; });
+        for (var i = 0; i < keys.length; i++) {
+            var found = (lists[keys[i]].items || []).find(function (course) {
+                return course && typeof course.name === 'string' && typeof course.href === 'string' && (want === fold(course.name) || want.indexOf(fold(course.name) + ' (') === 0);
+            });
+            if (found && /^\/student\/umkd\/\d+\/20\d\d\/[12]$/.test(found.href)) return found.href;
+        }
+        return '';
+    }
 
     // The semester's courses are remembered too, so a page that finds every plan stored makes no request at all.
     async function courseList(force) {
@@ -1336,5 +1389,6 @@
     function summary() { return {model:model ? model.state : 'off', reason:model?.reason || '', weeks:model ? model.pattern.state : 'off', jobs:(model?.jobs || []).map(function (job) { return {name:job.name, status:job.status, reason:job.reason || ''}; })}; }
     window.__univerSyllabusV1 = {apply:apply, release:release, state:summary, own:ownSyllabus, peekOwn:peekOwn, journal:journal,
         limits:LIMITS, parseSyllabus:parseSyllabus, parseProgram:parseProgram, sroKind:sroKind, kindOf:kindOf, rate:rate,
-        leadOf:leadOf, tasksFor:tasksFor, parseWeek:parseWeek, align:align};
+        leadOf:leadOf, tasksFor:tasksFor, parseWeek:parseWeek, align:align,
+        matchWork:matchWork, workPlan:workPlan, readPlan:readPlan, courseByName:courseByName};
 })();

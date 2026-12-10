@@ -151,6 +151,22 @@
             }
         } catch (_) { }
     }
+    // The UMKD course of a journal heading's name, from the list read for this page.
+    function findCourse(list,name) { var want=fold(name||''); return want&&list?.find(c=>want===fold(c.name)||want.startsWith(fold(c.name)+' ('))||null; }
+    function courseHref(name) { return findCourse(courses,name)?.href||''; }
+    // The rows of the student's own syllabus for one journal course, looked up as the syllabus list does: the course's
+    // printed syllabi, the one written for the student's programme, its rows. null when there is none or it cannot be read.
+    async function ownPlan(name) {
+        var syllabus=window.__univerSyllabusV1, epoch=generation;
+        if (!enabled||typeof syllabus?.own!=='function'||typeof syllabus.readPlan!=='function') return null;
+        var course=findCourse(await loadCourses(),name);
+        if (!course||!enabled||generation!==epoch) return null;
+        var hrefs=(await loadItems(course,false,true)).filter(item=>item.print).map(item=>item.href);
+        if (!hrefs.length||!enabled||generation!==epoch) return null;
+        var href=syllabus.peekOwn(hrefs,course.href);
+        if (href===undefined) href=await syllabus.own(hrefs,course.href);
+        return href&&enabled&&generation===epoch?syllabus.readPlan(href):null;
+    }
     function markOwn(record,epoch) {
         var syllabus=window.__univerSyllabusV1;
         if (!record) {
@@ -365,5 +381,5 @@
         headings.forEach(record=>{record.header.remove();record.original.replaceWith(...record.original.childNodes);});headings.clear();
         changed.forEach((attrs,link)=>attrs.forEach(a=>{ if (a[1]===null) link.removeAttribute(a[0]); else link.setAttribute(a[0],a[1]); })); changed.clear();
     }
-    window.__univerStudyV1={apply,release};
+    window.__univerStudyV1={apply,release,courseHref,ownPlan};
 })();

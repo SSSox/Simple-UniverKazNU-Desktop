@@ -10,15 +10,15 @@
     function text() {
         return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today',
                 allSchedule:'Full schedule', allGrades:'All grades', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
-                work:'Independent work this week', workRead:'Read from the schedule on {0}', points:'max score: ',
+                work:'Independent work this week', workRead:'Read from the schedule on {0}', points:'max score: ', recent:'Latest grades', recentNote:'Topics come from your syllabus by class number.', outOf:'of',
                 days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']} :
             language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ',
                 allSchedule:'Толық кесте', allGrades:'Барлық бағалар', allRequests:'Барлық өтінімдер', noRequests:'Өтінімдер әлі жоқ', now:'Қазір', next:'Келесі', done:'Аяқталды', noGrades:'Бағалар әлі жоқ', showAll:'Барлығын көрсету', collapse:'Жасыру', nextClasses:'Келесі сабақтар', open:'Өтінімді ашу', upNow:'Сабақ жүріп жатыр', upNext:'Келесі сабақ', then:'Содан кейін', last:'Бүгінгі соңғы сабақ',
-                work:'Осы аптадағы БӨЖ', workRead:'Кестеден оқылды: {0}', points:'ең жоғары балл: ',
+                work:'Осы аптадағы БӨЖ', workRead:'Кестеден оқылды: {0}', points:'ең жоғары балл: ', recent:'Соңғы бағалар', recentNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды.', outOf:'/',
                 days:['Жексенбі','Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі']} :
             {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет',
                 allSchedule:'Всё расписание', allGrades:'Вся успеваемость', allRequests:'Все заявки', noRequests:'Заявок пока нет', now:'Идёт', next:'Следующая', done:'Прошла', noGrades:'Оценок пока нет', showAll:'Показать все', collapse:'Свернуть', nextClasses:'Ближайшие пары', open:'Открыть заявку', upNow:'Идёт пара', upNext:'Следующая пара', then:'Затем', last:'Это последняя пара сегодня',
-                work:'СРО на этой неделе', workRead:'Прочитано в расписании {0}', points:'макс. балл: ',
+                work:'СРО на этой неделе', workRead:'Прочитано в расписании {0}', points:'макс. балл: ', recent:'Последние оценки', recentNote:'Темы взяты из вашего силлабуса по номеру занятия.', outOf:'из',
                 days:['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота']};
     }
     // The same countdown words as the schedule page's summary card: "через 2 ч 15 мин", "ещё 25 мин".
@@ -67,7 +67,7 @@
     // The last visit's panels. They belong to the account that signed in here (the mark the sign-in form leaves) and to one
     // language; without the mark nothing is read or written, and another account's or a damaged record is removed. Only
     // parsed text is kept, never the site's markup. The browser extension keeps none (__univerOverviewKeep === false).
-    var KEY = 'univer.desktop.overview.v1', LIMIT = 200000, WEEK = 7 * 86400000, AGE = 14 * 86400000;
+    var KEY = 'univer.desktop.overview.v1', LIMIT = 200000, WEEK = 7 * 86400000, AGE = 14 * 86400000, RECENT = 10;
     var keeps = window.__univerOverviewKeep !== false;
     function owner() { try { return localStorage.getItem('univer.app.account.v1') || ''; } catch (_) { return ''; } }
     function forget() { try { localStorage.removeItem(KEY); } catch (_) { } }
@@ -123,6 +123,13 @@
                 return w && words(w.course) && typeof w.href === 'string' && COURSE.test(w.href) && words(w.name, 80) && words(w.topic, 1200) &&
                     Number.isFinite(w.score) && w.score >= 0 && w.score <= 1000;
             });
+    }
+    // The newest graded classes of the journal: course, date, the teacher's label and the score, never the topic (it is
+    // looked up in the syllabus when drawn).
+    function isRecent(part) {
+        return Date.now() - part.at < AGE && Array.isArray(part.list) && part.list.length <= RECENT && part.list.every(function (w) {
+            return w && words(w.course) && words(w.token, 2000) && /^\d{1,2}\.\d{1,2}$/.test(w.date) && /^\d{8}$/.test(w.sort) && words(w.label, 80) && /^\d{1,4}(?:[.,]\d{1,2})?$/.test(w.value);
+        });
     }
     function isRequests(part) {
         return Date.now() - part.at < AGE && Array.isArray(part.list) && part.list.length <= 60 && part.list.every(function (r) {
@@ -253,6 +260,43 @@
         });
         return courses.filter(function (c) { return c.name; });
     }
+    // Every graded cell of the journal (its title is the teacher's label, "семинар 2"; the journal names no topic), dated
+    // by the header above it and the year of the course's teaching dates; the newest classes first.
+    function recentWorks(doc) {
+        var found = [], course = null, order = 0;
+        doc.querySelectorAll('#l4 .ct, #l4 table.inner').forEach(function (node) {
+            if (node.tagName !== 'TABLE') {
+                var value = clean(node), range = value.match(/\d{2}\.(\d{2})\.(\d{4})\s*[-–]\s*\d{2}\.\d{2}\.(\d{4})/);
+                if (range) course = {name:(value.match(/^(.*?)\s*(?:\(\[|\d{2}\.\d{2}\.\d{4})/)?.[1] || value).trim(), token:value.normalize('NFC').toLocaleLowerCase(), month:+range[1], from:range[2], to:range[3]};
+                return;
+            }
+            if (!course || !course.name) return;
+            var rows = common.ownRows(node), grid = [];
+            rows.forEach(function (row, r) {
+                if (!grid[r]) grid[r] = [];
+                var column = 0;
+                Array.from(row.cells).forEach(function (cell) {
+                    while (grid[r][column]) column++;
+                    for (var y = r; y < r + cell.rowSpan; y++) { if (!grid[y]) grid[y] = []; for (var x = column; x < column + cell.colSpan; x++) grid[y][x] = cell; }
+                    column += cell.colSpan;
+                });
+            });
+            rows.forEach(function (row, r) {
+                (grid[r] || []).forEach(function (cell, c) {
+                    var label = (cell.getAttribute('title') || '').replace(/\s+/g, ' ').trim(), score = clean(cell);
+                    if (cell.tagName !== 'TD' || cell.parentElement !== row || grid[r][c - 1] === cell || !label || label.length > 80 || !/^\d{1,4}(?:[.,]\d{1,2})?$/.test(score)) return;
+                    var head = null;
+                    for (var y = r - 1; y >= 0 && !head; y--) if (grid[y] && grid[y][c] && grid[y][c].tagName === 'TH') head = grid[y][c];
+                    var date = head ? clean(head).match(/(\d{1,2})\.(\d{1,2})/) : null;
+                    if (!date) return;
+                    var year = +date[2] >= course.month ? course.from : course.to;
+                    found.push({course:course.name, token:course.token, date:date[1].padStart(2, '0') + '.' + date[2].padStart(2, '0'), sort:year + date[2].padStart(2, '0') + date[1].padStart(2, '0'), label:label, value:score, order:order++});
+                });
+            });
+        });
+        return found.sort(function (a, b) { return a.sort === b.sort ? b.order - a.order : a.sort < b.sort ? 1 : -1; }).slice(0, RECENT)
+            .map(function (w) { return {course:w.course, token:w.token, date:w.date, sort:w.sort, label:w.label, value:w.value}; });
+    }
     function requests(doc) {
         var table = Array.from(doc.querySelectorAll('#l4 table')).filter(function (t) { return !t.closest('#tools') && !t.querySelector('table') && t.rows.length; })
             .sort(function (a, b) { return b.rows.length - a.rows.length; })[0];
@@ -300,13 +344,13 @@
         body.appendChild(element('p', 'univer-app-overview-stale', text().stale.replace('{0}', dayMonth(date) + ', ' + clock(date.getHours() * 60 + date.getMinutes()))));
     }
     // A panel with one list: drawn at once from the last visit, then read from the site and redrawn only if it differs.
-    function listed(box, name, url, valid, parse, render) {
+    function listed(box, name, url, valid, parse, render, load) {
         var epoch = generation, lang = language, old = saved(name, valid), shown = '';
         if (old) {
             try { render(box.body, old.list); shown = JSON.stringify(old.list); }
             catch (_) { shown = ''; box.body.replaceChildren(pending()); }
         }
-        once(name, url).then(function (doc) {
+        once(load || name, url).then(function (doc) {
             // The record keeps the language this panel was asked in, and a released page keeps nothing.
             if (epoch !== generation) return;
             var list = parse(doc);
@@ -368,20 +412,43 @@
         });
         body.appendChild(list); var more = limit(list, 4); if (more) body.appendChild(more);
     }
+    // A journal link that opens the one course a row names (attendance.js reads the request once).
+    function courseLink(name, token) {
+        var link = element('a', 'univer-app-overview-course-link', name);
+        link.href = '/student/attendance/full/';
+        link.addEventListener('click', function () {
+            try {
+                sessionStorage.setItem('univer.desktop.attendance-course.v1:/student/attendance/full/', token);
+                sessionStorage.setItem('univer.desktop.attendance-course.v1:/student/attendance/full', token);
+            } catch (_) { }
+        });
+        return link;
+    }
+    // The newest grades, each with the topic and maximum of its class in the student's own syllabus when the journal page
+    // has already found that syllabus (syllabus-tasks.js keeps it); the panel then says where the topics come from.
+    function renderRecent(body, items) {
+        body.replaceChildren();
+        if (!items.length) { body.appendChild(element('p', 'univer-app-overview-empty', text().noGrades)); return; }
+        var t = text(), syllabus = window.__univerSyllabusV1, list = element('ul', 'univer-app-overview-recent-list'), topics = false;
+        items.forEach(function (item) {
+            var li = element('li', ''), main = element('div', 'univer-app-overview-lesson-main'), entry = null;
+            try { var href = syllabus && syllabus.courseByName(item.course, language), plan = href ? syllabus.workPlan(href) : null; entry = plan ? syllabus.matchWork(plan, item.label) : null; } catch (_) { entry = null; }
+            main.append(courseLink(item.course, item.token), element('span', 'univer-app-overview-work-meta', item.label));
+            if (entry) { var topic = element('p', 'univer-app-overview-work-topic', entry.topic); topic.title = entry.topic; main.appendChild(topic); topics = true; }
+            var score = element('span', 'univer-app-work-score'); score.appendChild(element('b', '', item.value));
+            if (entry && entry.score > 0) score.appendChild(element('small', '', t.outOf + ' ' + String(entry.score).replace('.', language === 'en' ? '.' : ',')));
+            li.append(element('span', 'univer-app-work-date', item.date), main, score); list.appendChild(li);
+        });
+        body.appendChild(list); var more = limit(list, 5); if (more) body.appendChild(more);
+        if (topics) body.appendChild(element('p', 'univer-app-overview-stale', t.recentNote));
+    }
     function renderGrades(body, courses) {
         body.replaceChildren();
         var graded = courses.filter(function (c) { return c.scores.length; });
         if (!graded.length) { body.appendChild(element('p', 'univer-app-overview-empty', text().noGrades)); return; }
         var list = element('ul', 'univer-app-overview-courses');
         graded.forEach(function (course) {
-            var li = element('li', ''), name = element('a', 'univer-app-overview-course-link', course.name), chips = element('span', 'univer-app-overview-scores');
-            name.href = '/student/attendance/full/';
-            name.addEventListener('click', function () {
-                try {
-                    sessionStorage.setItem('univer.desktop.attendance-course.v1:/student/attendance/full/', course.token);
-                    sessionStorage.setItem('univer.desktop.attendance-course.v1:/student/attendance/full', course.token);
-                } catch (_) { }
-            });
+            var li = element('li', ''), name = courseLink(course.name, course.token), chips = element('span', 'univer-app-overview-scores');
             course.scores.forEach(function (score) { chips.appendChild(common.scoreChip(score, language, true)); });
             li.append(name, chips); list.appendChild(li);
         });
@@ -439,7 +506,9 @@
         var grades = panel('univer-app-overview-grades', text().grades, '/student/attendance/full/', text().allGrades);
         grid.append(today.box, grades.box);
         if (anchor.classList.contains('univer-app-gpa')) anchor.after(grid); else anchor.before(grid);
-        var weekWork = work(grid);
+        var recent = panel('univer-app-overview-recent', text().recent, '/student/attendance/full/', text().allGrades); owned.push(recent.box);
+        grid.after(recent.box);
+        var weekWork = work(recent.box);
         var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
         function show(lessons, upcoming, now, instant) {
             var at = now.getHours() * 60 + now.getMinutes();
@@ -507,6 +576,7 @@
             }
         }, function () { if (epoch === generation) fail(today.body); });
         listed(grades, 'grades', '/student/attendance/full/', isCourses, courseScores, renderGrades);
+        listed(recent, 'recent', '/student/attendance/full/', isRecent, recentWorks, renderRecent, 'grades');
     }
     function desk() {
         if (document.querySelector('.univer-app-overview-requests-panel')) return;
