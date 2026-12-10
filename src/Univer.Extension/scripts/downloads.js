@@ -187,12 +187,12 @@
         }
         return { section: message.section.slice(0, 300), urls: urls, stop: message.stop === true };
     }
-    // %XX decoded (three times at most), backslashes as slashes, repeated slashes as one, dot segments resolved, a
+    // %XX and %uXXXX decoded until nothing changes (16 rounds at most), backslashes as slashes, repeated slashes as one, dot segments resolved, a
     // trailing slash kept: SitePolicy.ReadPath in the app.
     function readPath(pathname) {
         var path = pathname;
-        for (var i = 0; i < 3; i++) {
-            var next = path.replace(/%([0-9a-f]{2})/gi, function (all, hex) { return String.fromCharCode(parseInt(hex, 16)); });
+        for (var i = 0; i < 16; i++) {
+            var next = path.replace(/%(?:u([0-9a-f]{4})|([0-9a-f]{2}))/gi, function (all, wide, hex) { return String.fromCharCode(parseInt(wide || hex, 16)); });
             if (next === path) break;
             path = next;
         }
@@ -208,7 +208,7 @@
             // Sign-in, logout, agreement, language and read-notice steps change the session: refused before the request,
             // as the app's SitePolicy.AccountPage does.
             // Read as a server that decodes the address would: //user/logout and /%75ser/logout are logout too.
-            if (/^\/(?:(?:user|lang)(?:\/|$|;|%2f)|student\/attention)/i.test(readPath(current.pathname))) throw new Error('answer');
+            if (/^\/(?:(?:user|lang)(?![a-z0-9_-])|student\/attention)/i.test(readPath(current.pathname))) throw new Error('answer');
             response = await fetch(current.href, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: signal });
             // Browsers may hide a manual redirect's destination; never follow one we cannot check.
             if (response.type === 'opaqueredirect') throw new Error('answer');

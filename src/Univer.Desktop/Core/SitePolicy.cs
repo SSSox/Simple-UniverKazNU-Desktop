@@ -25,7 +25,9 @@ namespace Univer.Desktop.Core
         private static readonly Regex LanguagePath = new Regex(@"^/lang/change/(ru|kz|en)/?$", RegexOptions.CultureInvariant);
         private static readonly Regex LogoutPath = new Regex(@"^/user/logout/?$", RegexOptions.CultureInvariant);
         private static readonly Regex LoginPath = Path(@"^/user/login/?$");
-        private static readonly Regex AccountPath = Path(@"^/(?:(?:user|lang)(?:/|$|;|%2f)|student/attention)");
+        // user or lang as a whole segment name: anything but a letter, digit, _ or - after it ends the name (/user;x, /user%00,
+        // /user. all reach the same page on a lenient server), while /userfiles and /language stay ordinary paths.
+        private static readonly Regex AccountPath = Path(@"^/(?:(?:user|lang)(?![a-z0-9_-])|student/attention)");
         private static readonly Regex NewsPath = new Regex(@"^/(?:|my/news/?|my/news/(\d{1,4})/?)$", RegexOptions.CultureInvariant);
         private static readonly Regex ControlCharacter = new Regex(@"[\p{Cc}]", RegexOptions.CultureInvariant);
         private static Regex Path(string pattern) { return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
@@ -117,14 +119,15 @@ namespace Univer.Desktop.Core
         // /student/%2e%2e/user/logout are all logout.
         public static bool AccountPage(string url) { return Trusted(url) && AccountPath.IsMatch(Collapsed(url)); }
         private static string Collapsed(string url) { return ReadPath(new Uri(url).AbsolutePath); }
-        // %XX decoded (three times at most, for double encoding), backslashes as slashes, repeated slashes as one and dot
-        // segments resolved; a trailing slash stays. Only the ASCII a path check reads matters, so bytes are decoded singly.
+        // %XX and IIS-style %uXXXX decoded until nothing changes (16 rounds at most, for nested encoding), backslashes as
+        // slashes, repeated slashes as one and dot segments resolved; a trailing slash stays. Only the ASCII a path check
+        // reads matters, so bytes are decoded singly.
         internal static string ReadPath(string absolutePath)
         {
             var path = absolutePath;
-            for (var i = 0; i < 3; i++)
+            for (var i = 0; i < 16; i++)
             {
-                var next = Escaped.Replace(path, m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
+                var next = Escaped.Replace(path, m => ((char)Convert.ToInt32(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, 16)).ToString());
                 if (next == path) break;
                 path = next;
             }
@@ -137,7 +140,7 @@ namespace Univer.Desktop.Core
             }
             return "/" + string.Join("/", parts) + (parts.Count > 0 && path.EndsWith("/", StringComparison.Ordinal) ? "/" : "");
         }
-        private static readonly Regex Escaped = new Regex("%([0-9A-Fa-f]{2})", RegexOptions.CultureInvariant);
+        private static readonly Regex Escaped = new Regex("%(?:[uU]([0-9A-Fa-f]{4})|([0-9A-Fa-f]{2}))", RegexOptions.CultureInvariant);
         public static bool UserLogout(string url, bool userGesture, bool isRedirect) { return userGesture && !isRedirect && Logout(url); }
         public static bool Logout(string url) { return TrustedPath(url, LogoutPath); }
         public static bool External(string url)
