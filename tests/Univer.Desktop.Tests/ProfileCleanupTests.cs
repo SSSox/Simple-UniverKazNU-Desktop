@@ -54,6 +54,20 @@ namespace Univer.Desktop.Tests
             });
             Assert.True(swappedIn); Assert.True(File.Exists(foreign));
         }
+        // The same with a directory above the one being emptied: Default becomes a junction to a tree with its own Cache.
+        [Fact]
+        public void DeleteTree_NeverFollowsAJunctionSwappedInAboveADirectory()
+        {
+            var storage = new Storage(Path.Combine(root, "app")); var profile = storage.ProfilePath(Old);
+            var parent = Path.Combine(profile, "Default"); MakeSentinel(Path.Combine(parent, "Cache"));
+            var target = Path.Combine(root, "target"); var foreign = MakeSentinel(Path.Combine(target, "Cache"));
+            var swappedIn = false;
+            ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None, () =>
+            {
+                Directory.Delete(parent, true); junction = parent; CreateJunction(junction, target); swappedIn = true;
+            });
+            Assert.True(swappedIn); Assert.True(File.Exists(foreign));
+        }
         [Fact]
         public void JunctionInsideProfilePreservesBothProfileAndTarget()
         {

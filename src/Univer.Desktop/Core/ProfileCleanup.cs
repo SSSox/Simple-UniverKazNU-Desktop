@@ -57,11 +57,11 @@ namespace Univer.Desktop.Core
             }
             if (listed != null) listed();
             // A directory is listed before everything under it, so walking the list backwards empties children first.
-            // Each is checked again just before its files go: one swapped for a junction since the listing stops it all.
+            // Each is checked again, with every directory above it, just before its files go: one of them swapped for a junction since the listing stops it all.
             for (var i = order.Count - 1; i >= 0; i--)
             {
                 if (stop.IsCancellationRequested) return;
-                if ((File.GetAttributes(order[i]) & FileAttributes.ReparsePoint) != 0) return;
+                if (!IsPlainPath(order[i])) return;
                 foreach (var file in Directory.GetFiles(order[i]))
                 {
                     if (stop.IsCancellationRequested) return;
