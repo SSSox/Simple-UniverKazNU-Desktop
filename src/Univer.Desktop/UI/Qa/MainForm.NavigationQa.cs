@@ -92,15 +92,17 @@ namespace Univer.Desktop.UI
             finally { credentials = credentialsWere; prefs.StartPage = pageWas; prefs.AutoLoginPaused = pausedWas; }
             foreach (var lang in new[] { "ru", "kz", "en" })
             {
-                var shown = prefs.Clone(); shown.Language = lang;
+                // The QA profile is kept between runs, so the form is shown with the start page of fresh preferences.
+                var shown = prefs.Clone(); shown.Language = lang; shown.StartPage = new Preferences().StartPage;
                 using (var form = new SettingsForm(null, shown))
                 {
                     form.Show(this); form.SelectAppearanceForQa(); await Task.Delay(150);
                     var button = form.StartPageForQa;
-                    var named = button.Text == Strings.Get("home", lang) && button.AccessibleName.StartsWith(Strings.Get("startPageTitle", lang), StringComparison.Ordinal);
-                    form.ChooseStartPageForQa("bachelor"); await Task.Delay(50);
-                    Check(form.StartPage == "bachelor" && button.Text == Strings.Get("bachelor", lang) && form.StartPageFitsForQa, "Settings offers the Bachelor page as the start page (" + lang + ")", results);
+                    var named = button.AccessibleName.StartsWith(Strings.Get("startPageTitle", lang), StringComparison.Ordinal);
+                    Check(form.StartPage == StartPages.Default && button.Text == Strings.Get("bachelor", lang) && form.StartPageFitsForQa, "Settings opens the Bachelor page by default (" + lang + ")", results);
                     if (lang == "ru") SaveBitmap(form, Path.Combine(qa, "settings-start-bachelor.png"));
+                    form.ChooseStartPageForQa(StartPages.Home); await Task.Delay(50);
+                    Check(form.StartPage == StartPages.Home && button.Text == Strings.Get("home", lang) && form.SaveButton.Enabled && form.StartPageFitsForQa, "Settings still offers the home page as the start page (" + lang + ")", results);
                     form.ChooseStartPageForQa("attestation"); await Task.Delay(50);
                     Check(named && form.StartPage == "attestation" && button.Text == Strings.Get("attestation", lang) && form.SaveButton.Enabled && form.StartPageFitsForQa,
                         "Settings offers the start page with its name, fits it on the View tab and offers the choice to Save (" + lang + ")", results);
@@ -110,7 +112,7 @@ namespace Univer.Desktop.UI
             }
             Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, startPage: "journal") && prefs.StartPage == "journal" && storage.LoadPreferences().StartPage == "journal",
                 "Save keeps the chosen start page", results);
-            Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, startPage: StartPages.Home) && prefs.StartPage == StartPages.Home, "Save puts the home page back", results);
+            Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, startPage: StartPages.Default) && prefs.StartPage == StartPages.Default, "Save puts the Bachelor page back", results);
             messages.Withdraw("settingsSaved"); RenderFeedback();
 
             // The tray tooltip: the next class, its name hidden behind the PIN (ClassReminders.TrayText has the words).

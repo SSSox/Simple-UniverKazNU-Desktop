@@ -71,7 +71,7 @@ namespace Univer.Desktop.Core
         public int GradeInterval { get; set; } = GradeNotice.DefaultInterval;
         // The order of «Загрузки» (DownloadOrder.Name) and the section the app opens with (StartPages); older files have none.
         public string DownloadsOrder { get; set; } = "newest";
-        public string StartPage { get; set; } = StartPages.Home;
+        public string StartPage { get; set; } = StartPages.Default;
         public Preferences Clone()
         {
             return new Preferences { Language = Language, AutoLoginPaused = AutoLoginPaused, SessionClearPending = SessionClearPending, KeptCopiesClearPending = KeptCopiesClearPending, NoticesClearPending = NoticesClearPending, Readable = Readable, Sidebar = Sidebar,

@@ -17,7 +17,7 @@ namespace Univer.Desktop.Tests
         {
             var storage = new Storage(root);
             var prefs = storage.LoadPreferences();
-            Assert.Equal("newest", prefs.DownloadsOrder); Assert.Equal("home", prefs.StartPage);
+            Assert.Equal("newest", prefs.DownloadsOrder); Assert.Equal("bachelor", prefs.StartPage);
             prefs.DownloadsOrder = "size"; prefs.StartPage = "schedule";
             var copy = prefs.Clone();
             Assert.Equal("size", copy.DownloadsOrder); Assert.Equal("schedule", copy.StartPage);
@@ -32,10 +32,27 @@ namespace Univer.Desktop.Tests
             var storage = new Storage(root);
             var prefs = storage.LoadPreferences(); storage.SavePreferences(prefs);
             var path = Path.Combine(root, "preferences.json");
-            var text = File.ReadAllText(path).Replace("\"DownloadsOrder\":\"newest\"", "\"DownloadsOrder\":\"random\"").Replace("\"StartPage\":\"home\"", "\"StartPage\":\"https://evil.example/\"");
+            var text = File.ReadAllText(path).Replace("\"DownloadsOrder\":\"newest\"", "\"DownloadsOrder\":\"random\"").Replace("\"StartPage\":\"bachelor\"", "\"StartPage\":\"https://evil.example/\"");
             File.WriteAllText(path, text);
             var loaded = new Storage(root).LoadPreferences();
-            Assert.Equal("newest", loaded.DownloadsOrder); Assert.Equal("home", loaded.StartPage);
+            Assert.Equal("newest", loaded.DownloadsOrder); Assert.Equal("bachelor", loaded.StartPage);
+        }
+
+        // The default became «Бакалавр» on 10 Dec 2026 (owner's answer). A file from before has the home page written in
+        // it, as a choice or as the old default: the two cannot be told apart, so it is kept; a file without the field
+        // (older still) gets the new default.
+        [Fact]
+        public void StartPage_DefaultsToBachelor_AndKeepsAPageAlreadySaved()
+        {
+            var storage = new Storage(root);
+            var prefs = storage.LoadPreferences(); storage.SavePreferences(prefs);
+            var path = Path.Combine(root, "preferences.json");
+            var saved = File.ReadAllText(path);
+            File.WriteAllText(path, saved.Replace("\"StartPage\":\"bachelor\"", "\"StartPage\":\"home\""));
+            Assert.Equal("home", new Storage(root).LoadPreferences().StartPage);
+            File.WriteAllText(path, saved.Replace(",\"StartPage\":\"bachelor\"", ""));
+            Assert.DoesNotContain("StartPage", File.ReadAllText(path));
+            Assert.Equal("bachelor", new Storage(root).LoadPreferences().StartPage);
         }
 
         [Theory]
@@ -48,8 +65,8 @@ namespace Univer.Desktop.Tests
             Assert.Equal(SitePolicy.Home, StartPages.Address("home"));
             Assert.Equal(SitePolicy.Origin + "/student/myschedule/", StartPages.Address("schedule"));
             Assert.Equal(SitePolicy.Origin + "/student/bachelor/", StartPages.Address("bachelor"));
-            Assert.Equal(SitePolicy.Home, StartPages.Address("../user/logout"));
-            Assert.Equal(SitePolicy.Home, StartPages.Address(null));
+            Assert.Equal(SitePolicy.Origin + "/student/bachelor/", StartPages.Address("../user/logout"));
+            Assert.Equal(SitePolicy.Origin + "/student/bachelor/", StartPages.Address(null));
             foreach (var key in StartPages.Keys.Where(k => k != "home"))
             {
                 Assert.True(SitePolicy.Trusted(StartPages.Address(key)), key);
