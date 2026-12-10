@@ -24,6 +24,8 @@ A desktop app for the [Univer KazNU](https://univer.kaznu.kz/) student portal wi
 
 ![The "All sections" panel: search, groups of sections and pinning to the home page](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/all-sections.png)
 
+![Settings: language, theme, reading layout and start page](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/settings.png)
+
 ### Schedule and studies
 
 - **Schedule** with the current and next class, a day filter and a week grid.
@@ -37,7 +39,11 @@ A desktop app for the [Univer KazNU](https://univer.kaznu.kz/) student portal wi
 - **Grades** by subject, clear assessment pages, all distance-course tasks on one page. The colour of a score shows where it stands against 50, 70 and 90, and the points left to the next mark are written beside it. You can pick a goal (Satisfactory, Good or Excellent), and then each midterm shows the points still missing for that goal. Absences are counted for every subject and for the term: without a valid reason («н») and with one («нб», «ну»). More than 25 hours missed without a valid reason in a term puts a warning over the subjects.
 - **Grade summary** (the «Print and PDF» button on the grades page): every subject on one sheet with a key to the colours, clear enough for parents. The sheet names the chosen goal and the points left to it. Print it, save it to Downloads as PDF or PNG, or copy it as a picture for a messenger. With many subjects the PNG is split into several pictures, each with its own Copy button.
 
-![The schedule: time until the first class, the week's independent work and syllabus topics under the classes](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/schedule.png)
+![The schedule: the calendar and picture export buttons, the week's independent work and syllabus topics under the classes](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/schedule.png)
+
+![The Bachelor page: pinned sections, GPA, today's classes and grades](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/cabinet.png)
+
+![Grades: absences this term, a summary by course with score colours and a goal picker](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/grades.png)
 
 ### Files
 
