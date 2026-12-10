@@ -80,6 +80,18 @@ namespace Univer.Desktop.Tests
             Assert.Contains("load failed https://univer.kaznu.kz/", text);
         }
 
+        // Old profiles the start-up cleanup had to leave reach the file as a count; a clean start adds no line.
+        [Fact]
+        public void TheProfilesACleanupLeftReachTheFile()
+        {
+            var start = new DateTime(2026, 12, 10, 9, 0, 0);
+            var log = new DiagnosticLog(() => Secrets);
+            Assert.Null(DiagnosticFile.CleanupLeft(0));
+            log.Add(start, DiagnosticFile.CleanupLeft(2));
+            var text = DiagnosticFile.Build(null, log.Items, Secrets, start);
+            Assert.Contains("profile cleanup left 2", text);
+        }
+
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/attentionStudents/12345/?token=abc#top", "https://univer.kaznu.kz/student/attentionStudents/{n}/")]
         [InlineData("https://user:secret@univer.kaznu.kz/student/myschedule/", "https://univer.kaznu.kz/student/myschedule/")]

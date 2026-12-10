@@ -51,6 +51,8 @@ namespace Univer.Desktop.Core
 
         // Safe diagnostic line for an unexpected exception: only the type name (and distinct inner type name), never
         // Message, StackTrace or Data, which may hold personal data, file paths, URLs with values or page text.
+        // The start-up cleanup's old profiles it had to leave (Storage.CleanAtStartAsync); none is no event.
+        internal static string CleanupLeft(int left) { return left > 0 ? "profile cleanup left " + left.ToString(CultureInfo.InvariantCulture) : null; }
         internal static string Failure(string source, Exception error)
         {
             var name = ExceptionName(error);

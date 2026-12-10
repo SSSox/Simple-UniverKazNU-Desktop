@@ -197,7 +197,7 @@ namespace Univer.Desktop.UI
                 {
                     var cleanup = storage.CleanAtStartAsync(prefs.Profile, prefs.WebProfile, lifetime.Token);
                     cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-                    cleanup.ContinueWith(t => { if (t.Result > 0) NoteEvent("profile cleanup left " + t.Result); }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.FromCurrentSynchronizationContext());
+                    cleanup.ContinueWith(t => { var left = DiagnosticFile.CleanupLeft(t.Result); if (left != null) NoteEvent(left); }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.FromCurrentSynchronizationContext());
                 }
                 if (!restored)
                 {
