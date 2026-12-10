@@ -20,6 +20,14 @@ namespace Univer.Desktop.UI
             const string mail = "qa.student@example.kz", iin = "870112345678", phone = "+7 (701) 123-45-67";
             NoteEvent("status qa " + mail + " " + iin + " " + phone + " https://univer.kaznu.kz/student/attentionStudents/12345/?token=qa-secret-token#x " +
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") + " " + Environment.MachineName);
+            // The start-up cleanup's real road into the file: an isolated data root whose old profile has a file held open, so
+            // the cleanup leaves it and the same wiring as Shown notes the count on this thread.
+            var cleanupRoot = Path.Combine(folder, "cleanup-root"); var cleanupStorage = new Storage(cleanupRoot);
+            var oldProfile = cleanupStorage.ProfilePath(Guid.NewGuid().ToString("N")); Directory.CreateDirectory(oldProfile);
+            var heldFile = Path.Combine(oldProfile, "held.txt"); File.WriteAllText(heldFile, "QA fixture");
+            using (new FileStream(heldFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                await DiagnosticFile.NoteCleanup(cleanupStorage.CleanAtStartAsync(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N")), NoteEvent, TaskScheduler.FromCurrentSynchronizationContext());
+            try { Directory.Delete(cleanupRoot, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             try
             {
                 foreach (var lang in new[] { "ru", "kz", "en" })
@@ -49,6 +57,7 @@ namespace Univer.Desktop.UI
                 QaTrace("diagnostics-file " + file.Length);
                 Check(file.Contains("App: " + AppInfo.Version + " " + AppInfo.Flavor) && file.Contains("Chromium: ") && file.Contains("New grades: on, every 30 min") && file.Contains("status qa") &&
                     file.Contains("/student/attentionStudents/{n}/"), "the file names the version, the engine, the settings and the recent events", results);
+                Check(file.Contains("profile cleanup left 1"), "an old profile the start-up cleanup had to leave is counted in the file", results);
                 var leaks = new List<string>();
                 foreach (var planted in new[] { mail, iin, "123-45-67", "12345", "token=", "qa-secret", Environment.MachineName })
                     if (file.IndexOf(planted, StringComparison.OrdinalIgnoreCase) >= 0) leaks.Add(planted);
