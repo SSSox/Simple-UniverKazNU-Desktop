@@ -107,8 +107,10 @@ namespace Univer.Desktop.Core
         }
         private static readonly HashSet<string> OleNames = new HashSet<string>(StringComparer.Ordinal) { "WordDocument", "Workbook", "Book", "PowerPoint Document" };
         // Directory entries are 128 bytes and start on 128-byte boundaries of the file (sectors are 512 or 4096 bytes after
-        // a header of the same size): a name counts only there, as a stream entry (type 2) whose stored length fits it. So a
-        // word in a document's text is never taken for a stream, and no entry can straddle the two windows.
+        // a header of the same size): a name counts only there, as a stream entry (type 2) whose stored length fits it. Text
+        // sectors share those boundaries, so this makes a word in a document's text unlikely, not impossible, to pass for a
+        // stream (at worst the extension is wrong); no entry can straddle the two windows. Only the first and last window
+        // are read, so a directory in the middle of a large file with a broken chain is missed and the MIME type decides.
         private static List<string> ScanNames(Stream file, int window)
         {
             const int Entry = 128;

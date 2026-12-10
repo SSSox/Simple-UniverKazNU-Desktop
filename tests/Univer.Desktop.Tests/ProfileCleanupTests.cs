@@ -30,6 +30,16 @@ namespace Univer.Desktop.Tests
             junction = Path.Combine(root, "ancestor"); CreateJunction(junction, target);
             new Storage(Path.Combine(junction, "app")).CleanOldProfiles(Active); Assert.True(File.Exists(sentinel));
         }
+        // DeleteTree guards itself, not only behind IsPlainTree: a junction in the tree leaves its target alone.
+        [Fact]
+        public void DeleteTree_NeverFollowsAJunction()
+        {
+            var storage = new Storage(Path.Combine(root, "app")); var profile = storage.ProfilePath(Old);
+            var target = Path.Combine(root, "target"); var foreign = MakeSentinel(target);
+            junction = Path.Combine(profile, "Default", "nested"); Directory.CreateDirectory(Path.GetDirectoryName(junction)); CreateJunction(junction, target);
+            ProfileCleanup.DeleteTree(profile, System.Threading.CancellationToken.None);
+            Assert.True(File.Exists(foreign));
+        }
         [Fact]
         public void JunctionInsideProfilePreservesBothProfileAndTarget()
         {
@@ -57,13 +67,41 @@ namespace Univer.Desktop.Tests
         {
             var storage = new Storage(root);
             var old = MakeSentinel(storage.ProfilePath(Old)); var active = MakeSentinel(storage.ProfilePath(Active));
+            var oldWeb = MakeSentinel(storage.WebProfilePath(Old));
             // A logout saved new names after this cleanup was queued: nothing it was given may go.
             storage.SavePreferences(new Preferences { Profile = Old, WebProfile = Old });
             await storage.CleanAtStartAsync(Active, Active);
-            Assert.True(File.Exists(old)); Assert.True(File.Exists(active));
+            Assert.True(File.Exists(old)); Assert.True(File.Exists(active)); Assert.True(File.Exists(oldWeb));
             storage.SavePreferences(new Preferences { Profile = Active, WebProfile = Active });
             await storage.CleanAtStartAsync(Active, Active);
             Assert.False(File.Exists(old)); Assert.True(File.Exists(active));
+        }
+        // Without preferences.json (deleted outside the app) no rotation has saved other names, so the profiles this run
+        // was given are the ones in use: the old browser profile with its cookies goes like the old Univer one.
+        [Fact]
+        public async Task StartCleanup_WithoutSavedSettings_RemovesOldWebProfilesToo()
+        {
+            var storage = new Storage(root);
+            var old = MakeSentinel(storage.ProfilePath(Old)); var oldWeb = MakeSentinel(storage.WebProfilePath(Old));
+            var active = MakeSentinel(storage.ProfilePath(Active)); var activeWeb = MakeSentinel(storage.WebProfilePath(Active));
+            await storage.CleanAtStartAsync(Active, Active);
+            Assert.False(File.Exists(old)); Assert.False(File.Exists(oldWeb));
+            Assert.True(File.Exists(active)); Assert.True(File.Exists(activeWeb));
+        }
+        // One large profile is deleted in steps a stop can end; what is left is still an old profile, taken next time.
+        [Fact]
+        public void DeleteTree_StopsInsideAProfile_AndTheNextRunEndsIt()
+        {
+            var storage = new Storage(root); var old = storage.ProfilePath(Old);
+            var deep = MakeSentinel(Path.Combine(old, "Default", "Cache", "Cache_Data"));
+            using (var closed = new System.Threading.CancellationTokenSource())
+            {
+                closed.Cancel();
+                ProfileCleanup.DeleteTree(old, closed.Token);
+            }
+            Assert.True(File.Exists(deep));
+            ProfileCleanup.DeleteTree(old, System.Threading.CancellationToken.None);
+            Assert.False(Directory.Exists(old));
         }
         // Closing the window stops the start's cleanup, so the window position written on close is not queued behind
         // deleting whole profile trees; the profiles left go at the next start.

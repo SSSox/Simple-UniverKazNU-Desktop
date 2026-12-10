@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace Univer.Desktop.Core
 {
@@ -34,6 +35,37 @@ namespace Univer.Desktop.Core
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+        }
+        // Deletes a plain tree deepest first and stops between directories when asked, so a closing window does not wait
+        // for a large profile; the stale rest goes at the next start. Nothing is deleted if a reparse point turns up while
+        // the tree is listed, and none is ever followed. IO errors reach the caller, as from Directory.Delete.
+        public static void DeleteTree(string root, CancellationToken stop)
+        {
+            if (!IsPlainPath(root)) return;
+            var order = new List<string>(); var pending = new Stack<string>(); pending.Push(root);
+            while (pending.Count > 0)
+            {
+                if (stop.IsCancellationRequested) return;
+                var current = pending.Pop(); order.Add(current);
+                foreach (var directory in Directory.GetDirectories(current))
+                {
+                    if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
+                    pending.Push(directory);
+                }
+            }
+            // A directory is listed before everything under it, so walking the list backwards empties children first.
+            // Each is checked again just before its files go: one swapped for a junction since the listing stops it all.
+            for (var i = order.Count - 1; i >= 0; i--)
+            {
+                if (stop.IsCancellationRequested) return;
+                if ((File.GetAttributes(order[i]) & FileAttributes.ReparsePoint) != 0) return;
+                foreach (var file in Directory.GetFiles(order[i]))
+                {
+                    if (stop.IsCancellationRequested) return;
+                    File.Delete(file);
+                }
+                Directory.Delete(order[i], false);
+            }
         }
     }
 }

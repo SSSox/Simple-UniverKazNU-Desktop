@@ -166,7 +166,7 @@ namespace Univer.Desktop.UI
                 }
                 var sheet = await FixesEvalAsync("(function(){var h=" + ReportQaHost + ";if(!h)return '';var r=h.shadowRoot;return r.querySelectorAll('.course').length+'|'+r.querySelectorAll('.row[data-band]').length+'|'+r.querySelector('.sheet').getBoundingClientRect().width+'|'+(r.activeElement?r.activeElement.textContent:'')+'|'+r.querySelectorAll('.sheet').length+'|'+r.querySelectorAll('.page-bar button').length+'|'+getComputedStyle(r.querySelectorAll('.actions button')[3]).display})()");
                 QaTrace("report-sheet " + sheet);
-                Check(sheet == "14|28|760|Печать|2|2|none", "the summary opens from its button with every course, banded, on pages of its own width with their own Copy instead of the top one, focus on Print (" + sheet + ")", results);
+                Check(sheet == "14|28|760|Печать|2|2|none", "the summary opens from its button with every course, banded, on pages of its own width with their own Copy instead of the top one, focus on Print (" + sheet + "; button at " + open + ")", results);
                 await Task.Delay(400);
                 using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "report-sheet.png"), (await client.Page.CaptureScreenshotAsync()).Data);
                 // The owner's picture at 110% was cut at the right and the bottom (DevTools takes the clip in zoomed pixels): at

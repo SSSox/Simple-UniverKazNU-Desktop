@@ -468,7 +468,7 @@ namespace Univer.Desktop.Core
                 var path = Path.Combine(root, "preferences.json");
                 var saved = File.Exists(path) ? LoadPreferences() : null;
                 if (saved == null || saved.Profile == profile) CleanOldProfiles(profile, stop);
-                if (saved != null && saved.WebProfile == webProfile) CleanOldWebProfiles(webProfile, stop);
+                if (saved == null || saved.WebProfile == webProfile) CleanOldWebProfiles(webProfile, stop);
             }));
         }
         public string BrowserRoot { get { return Path.Combine(root, browserFlavor == BrowserProfileFlavor.Modern ? "Browser-Modern" : "Browser"); } }
@@ -504,7 +504,7 @@ namespace Univer.Desktop.Core
                 if (!name.StartsWith(WebPrefix, StringComparison.Ordinal) || name == WebPrefix + active || !IsProfileName(name.Substring(WebPrefix.Length))) continue;
                 if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!ProfileCleanup.IsPlainTree(path)) continue;
-                try { Directory.Delete(path, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { ProfileCleanup.DeleteTree(path, stop); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
         // Only obsolete session profiles within this application's own Browser directory.
@@ -519,7 +519,7 @@ namespace Univer.Desktop.Core
                 if (name == active || !IsProfileName(name)) continue;
                 if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!ProfileCleanup.IsPlainTree(path)) continue;
-                try { Directory.Delete(path, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { ProfileCleanup.DeleteTree(path, stop); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
     }
