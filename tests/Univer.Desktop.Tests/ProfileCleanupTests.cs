@@ -65,6 +65,23 @@ namespace Univer.Desktop.Tests
             await storage.CleanAtStartAsync(Active, Active);
             Assert.False(File.Exists(old)); Assert.True(File.Exists(active));
         }
+        // Closing the window stops the start's cleanup, so the window position written on close is not queued behind
+        // deleting whole profile trees; the profiles left go at the next start.
+        [Fact]
+        public async Task StartCleanup_StopsWhenTheWindowCloses_AndFinishesNextTime()
+        {
+            var storage = new Storage(root);
+            var old = MakeSentinel(storage.ProfilePath(Old)); var oldWeb = MakeSentinel(storage.WebProfilePath(Old));
+            storage.SavePreferences(new Preferences { Profile = Active, WebProfile = Active });
+            using (var closed = new System.Threading.CancellationTokenSource())
+            {
+                closed.Cancel();
+                await storage.CleanAtStartAsync(Active, Active, closed.Token);
+            }
+            Assert.True(File.Exists(old)); Assert.True(File.Exists(oldWeb));
+            await storage.CleanAtStartAsync(Active, Active);
+            Assert.False(File.Exists(old)); Assert.False(File.Exists(oldWeb));
+        }
         [Fact]
         public void WebCleanupTakesOnlyOldWebProfiles()
         {

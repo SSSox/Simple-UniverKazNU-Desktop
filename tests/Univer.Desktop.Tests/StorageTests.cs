@@ -161,6 +161,21 @@ namespace Univer.Desktop.Tests
             var storage = new Storage(root); var prefs = new Preferences { AutoLoginPaused = true, Language = "kz" };
             storage.SavePreferences(prefs); Assert.True(new Storage(root).LoadPreferences().AutoLoginPaused); Assert.Equal("kz", storage.LoadPreferences().Language);
         }
+        // Closing the window where it already was costs no durable write; a moved window is written.
+        [Fact]
+        public async Task ClosingSave_WritesOnlyWhenTheFileWouldChange()
+        {
+            var storage = new Storage(root); var prefs = new Preferences { Window = "10,20,1200,800,0", Zoom = 110 };
+            storage.SavePreferences(prefs);
+            var path = Path.Combine(root, "preferences.json"); var old = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(path, old);
+            await storage.SavePreferencesIfChangedAsync(prefs.Clone());
+            Assert.Equal(old, File.GetLastWriteTimeUtc(path));
+            var moved = prefs.Clone(); moved.Window = "40,20,1200,800,1";
+            await storage.SavePreferencesIfChangedAsync(moved);
+            Assert.NotEqual(old, File.GetLastWriteTimeUtc(path));
+            Assert.Equal("40,20,1200,800,1", storage.LoadPreferences().Window);
+        }
         [Fact]
         public void LegacyWarning_NewAndOldPreferences_DoNotSuppressNotice()
         {

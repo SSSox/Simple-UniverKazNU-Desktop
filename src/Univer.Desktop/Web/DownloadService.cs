@@ -78,7 +78,10 @@ namespace Univer.Desktop.Web
                         if (transfer.Total == 0 || (length.HasValue && transfer.Total != length.Value)) throw new IOException("downloadFailed");
                         transfer.Token.ThrowIfCancellationRequested();
                         var type = response.Content.Headers.ContentType;
-                        var name = FileNames.Resolve(disposition, suggestedName, transfer.Url, type == null ? null : type.MediaType, transfer.Prefix, transfer.PrefixLength, transfer.Temp);
+                        // Naming may read the file (a ZIP's entries, an Office file's directory): off the UI thread.
+                        var mediaType = type == null ? null : type.MediaType; var temp = transfer.Temp;
+                        var name = await Task.Run(() => FileNames.Resolve(disposition, suggestedName, transfer.Url, mediaType, transfer.Prefix, transfer.PrefixLength, temp));
+                        transfer.Token.ThrowIfCancellationRequested();
                         var folder = Place(downloads, subfolder);
                         item.Path = SavedFile.Keep(transfer.Temp, folder, StudyFolders.Fit(folder, name), SitePolicy.Home); transfer.Temp = null;
                         item.FileName = Path.GetFileName(item.Path);

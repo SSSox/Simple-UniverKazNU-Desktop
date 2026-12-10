@@ -105,30 +105,29 @@ namespace Univer.Desktop.Core
             catch (NotSupportedException) { }
             return null;
         }
-        private static readonly string[] OleNames = { "WordDocument", "Workbook", "Book\0", "PowerPoint Document" };
+        private static readonly HashSet<string> OleNames = new HashSet<string>(StringComparer.Ordinal) { "WordDocument", "Workbook", "Book", "PowerPoint Document" };
+        // Directory entries are 128 bytes and start on 128-byte boundaries of the file (sectors are 512 or 4096 bytes after
+        // a header of the same size): a name counts only there, as a stream entry (type 2) whose stored length fits it. So a
+        // word in a document's text is never taken for a stream, and no entry can straddle the two windows.
         private static List<string> ScanNames(Stream file, int window)
         {
+            const int Entry = 128;
             var found = new List<string>();
-            foreach (var start in new[] { 0L, Math.Max(0, file.Length - window) })
+            var last = Math.Max(0, file.Length - window) / Entry * Entry;
+            foreach (var start in last > 0 ? new[] { 0L, last } : new[] { 0L })
             {
                 var bytes = new byte[(int)Math.Min(window, file.Length - start)];
                 file.Position = start; var read = 0;
                 while (read < bytes.Length) { var n = file.Read(bytes, read, bytes.Length - read); if (n == 0) break; read += n; }
-                foreach (var name in OleNames)
-                    if (IndexOf(bytes, read, Encoding.Unicode.GetBytes(name)) >= 0) found.Add(name.TrimEnd('\0'));
-                if (start == 0 && file.Length <= window) break;
+                for (var at = 0; at + Entry <= read; at += Entry)
+                {
+                    int length = BitConverter.ToUInt16(bytes, at + 64), type = bytes[at + 66];
+                    if (type != 2 || length < 4 || length > 64 || length % 2 != 0) continue;
+                    var name = Encoding.Unicode.GetString(bytes, at, length - 2);
+                    if (OleNames.Contains(name) && !found.Contains(name)) found.Add(name);
+                }
             }
             return found;
-        }
-        private static int IndexOf(byte[] data, int length, byte[] pattern)
-        {
-            for (var i = 0; i <= length - pattern.Length; i++)
-            {
-                if (data[i] != pattern[0]) continue;
-                var j = 1; while (j < pattern.Length && data[i + j] == pattern[j]) j++;
-                if (j == pattern.Length) return i;
-            }
-            return -1;
         }
         public static string HeaderName(string disposition)
         {

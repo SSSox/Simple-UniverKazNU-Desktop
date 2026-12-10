@@ -193,7 +193,7 @@ namespace Univer.Desktop.UI
                 if (Program.WindowShown == 0) Program.WindowShown = Program.Clock.ElapsedMilliseconds;
                 // Old browser profiles (a logout's, an account change's) are removed now, off the UI thread, not before the
                 // first paint; a failure only leaves them for the next start.
-                if (!storageFailed && !accountReview) { var cleanup = storage.CleanAtStartAsync(prefs.Profile, prefs.WebProfile); cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted); }
+                if (!storageFailed && !accountReview) { var cleanup = storage.CleanAtStartAsync(prefs.Profile, prefs.WebProfile, lifetime.Token); cleanup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted); }
                 if (!restored)
                 {
                     var area = Screen.FromControl(this).WorkingArea;
@@ -608,7 +608,7 @@ namespace Univer.Desktop.UI
             if (bounds.Width >= 100 && bounds.Height >= 100)
                 snapshot.Window = string.Join(",", bounds.X, bounds.Y, bounds.Width, bounds.Height, WindowState == FormWindowState.Maximized ? "1" : "0");
             // Serialized behind any pending settings write; a failure only loses the window position.
-            var save = storage.SavePreferencesAsync(snapshot);
+            var save = storage.SavePreferencesIfChangedAsync(snapshot);
             // On close the window goes away at once; Program waits for this write after the message loop ends.
             if (wait) { ClosingSave = save; return; }
             QueueAsync(async () => { try { await save; } catch (Exception) { } });

@@ -126,6 +126,14 @@ namespace Univer.Desktop.Tests
                 BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
                 File.WriteAllBytes(path, bytes);
                 Assert.Equal("Лекция.xls", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", bytes, bytes.Length, path));
+                // The word in a document's text (not a directory entry) is not a stream name.
+                WriteCompound(path, 9, "Other", 0);
+                bytes = File.ReadAllBytes(path);
+                BitConverter.GetBytes(0x7FFFFFF0u).CopyTo(bytes, 0x30);
+                var text = Encoding.Unicode.GetBytes("Workbook PowerPoint Document WordDocument\0");
+                var grown = new byte[bytes.Length + 1024]; bytes.CopyTo(grown, 0); text.CopyTo(grown, bytes.Length + 3);
+                File.WriteAllBytes(path, grown);
+                Assert.Equal("Лекция.ppt", FileNames.Resolve(null, "Лекция", null, "application/vnd.ms-powerpoint", grown, grown.Length, path));
                 // With no known stream name anywhere, the server's type decides.
                 WriteCompound(path, 9, "Other", 0);
                 bytes = File.ReadAllBytes(path);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -168,12 +169,21 @@ namespace Univer.Desktop.Core
             if (state.Credentials != null && !File.Exists(Path.Combine(root, "preferences.json"))) state.Preferences.AutoLoginPaused = true;
             return state;
         }
-        public void SavePreferences(Preferences preferences)
+        public void SavePreferences(Preferences preferences) { SavePreferences(preferences, false); }
+        // The window position written on close: no durable write (and no wait for one) when the file already says the same.
+        public Task SavePreferencesIfChangedAsync(Preferences preferences)
+        {
+            var snapshot = preferences.Clone();
+            return writes.RunAsync(() => Task.Run(() => SavePreferences(snapshot, true)));
+        }
+        private void SavePreferences(Preferences preferences, bool onlyIfChanged)
         {
             // A settings snapshot taken before a notice clear must not erase that clear while notices.json is still there.
             // The clear itself deletes the file first, and only then may a save turn the mark off.
             KeepPendingNoticeClear(preferences);
-            AtomicFile.Write(Path.Combine(root, "preferences.json"), Encoding.UTF8.GetBytes(json.Serialize(preferences)), durable: true);
+            var path = Path.Combine(root, "preferences.json"); var text = json.Serialize(preferences);
+            if (onlyIfChanged) { try { if (File.Exists(path) && ReadShared(path) == text) return; } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            AtomicFile.Write(path, Encoding.UTF8.GetBytes(text), durable: true);
         }
         private void KeepPendingNoticeClear(Preferences preferences)
         {
@@ -449,14 +459,16 @@ namespace Univer.Desktop.Core
         // The start's housekeeping, after the window is shown: in line with the settings writes, and only while the saved
         // settings still name the profiles it was given. A logout or account change saves the new names before it opens
         // their profiles, so a cleanup queued before it can never delete a profile in use.
-        public Task CleanAtStartAsync(string profile, string webProfile)
+        // A stop (the window closing) ends it between profiles, so a closing write queued behind it is not kept waiting;
+        // what is left goes at the next start.
+        public Task CleanAtStartAsync(string profile, string webProfile, CancellationToken stop = default(CancellationToken))
         {
             return writes.RunAsync(() => Task.Run(() =>
             {
                 var path = Path.Combine(root, "preferences.json");
                 var saved = File.Exists(path) ? LoadPreferences() : null;
-                if (saved == null || saved.Profile == profile) CleanOldProfiles(profile);
-                if (saved != null && saved.WebProfile == webProfile) CleanOldWebProfiles(webProfile);
+                if (saved == null || saved.Profile == profile) CleanOldProfiles(profile, stop);
+                if (saved != null && saved.WebProfile == webProfile) CleanOldWebProfiles(webProfile, stop);
             }));
         }
         public string BrowserRoot { get { return Path.Combine(root, browserFlavor == BrowserProfileFlavor.Modern ? "Browser-Modern" : "Browser"); } }
@@ -481,12 +493,13 @@ namespace Univer.Desktop.Core
         }
         public Task CleanOldWebProfilesAsync(string active) { return writes.RunAsync(() => Task.Run(() => CleanOldWebProfiles(active))); }
         // Only obsolete in-app browser profiles, by the same rules as the Univer ones.
-        public void CleanOldWebProfiles(string active)
+        public void CleanOldWebProfiles(string active, CancellationToken stop = default(CancellationToken))
         {
             if (!Directory.Exists(BrowserRoot) || !ProfileCleanup.IsPlainPath(BrowserRoot)) return;
             var prefix = Path.GetFullPath(BrowserRoot) + Path.DirectorySeparatorChar;
             foreach (var path in Directory.GetDirectories(BrowserRoot))
             {
+                if (stop.IsCancellationRequested) return;
                 var name = Path.GetFileName(path);
                 if (!name.StartsWith(WebPrefix, StringComparison.Ordinal) || name == WebPrefix + active || !IsProfileName(name.Substring(WebPrefix.Length))) continue;
                 if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
@@ -495,12 +508,13 @@ namespace Univer.Desktop.Core
             }
         }
         // Only obsolete session profiles within this application's own Browser directory.
-        public void CleanOldProfiles(string active)
+        public void CleanOldProfiles(string active, CancellationToken stop = default(CancellationToken))
         {
             if (!Directory.Exists(BrowserRoot) || !ProfileCleanup.IsPlainPath(BrowserRoot)) return;
             var prefix = Path.GetFullPath(BrowserRoot) + Path.DirectorySeparatorChar;
             foreach (var path in Directory.GetDirectories(BrowserRoot))
             {
+                if (stop.IsCancellationRequested) return;
                 var name = Path.GetFileName(path);
                 if (name == active || !IsProfileName(name)) continue;
                 if (!Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
