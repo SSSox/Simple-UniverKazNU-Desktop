@@ -221,9 +221,10 @@ namespace Univer.Desktop.UI
                 shown = !browser.IsLoading && (browser.Address ?? "").Contains("/file/") && await PdfViewerQaAsync(browser);
             // The viewer can start one more load right after it first reports idle (its PDF frame); a check that reads
             // IsLoading again would then see a load. Wait until it has stayed idle for 300 ms, within the same deadline.
+            var restarts = 0;
             for (var idleSince = DateTime.UtcNow; shown && DateTime.UtcNow < until && DateTime.UtcNow - idleSince < TimeSpan.FromMilliseconds(300); await Task.Delay(50))
-                if (browser.IsLoading) idleSince = DateTime.UtcNow;
-            QaTrace("qa-chromium-pdf " + shown + " loading=" + browser.IsLoading);
+                if (browser.IsLoading) { idleSince = DateTime.UtcNow; restarts++; }
+            QaTrace("qa-chromium-pdf " + shown + " loading=" + browser.IsLoading + " restarts=" + restarts);
             return browser;
         }
         // SaveBitmap hides the canvas to keep WM_PRINT away from CEF; the list page has no browser, so draw it on top.
