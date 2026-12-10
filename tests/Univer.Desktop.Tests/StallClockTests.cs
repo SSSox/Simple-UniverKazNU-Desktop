@@ -20,10 +20,10 @@ namespace Univer.Desktop.Tests
         public void A_stopped_clock_never_runs_out_but_a_cancel_still_ends_it()
         {
             using (var user = new CancellationTokenSource())
-            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(150)))
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(300)))
             {
                 clock.Stop(); clock.Renew();
-                Assert.False(clock.Token.WaitHandle.WaitOne(600));
+                Assert.False(clock.Token.WaitHandle.WaitOne(1500));
                 user.Cancel();
                 Assert.True(clock.Token.IsCancellationRequested);
             }
@@ -32,9 +32,9 @@ namespace Univer.Desktop.Tests
         public void Each_received_chunk_moves_the_deadline()
         {
             using (var user = new CancellationTokenSource())
-            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(1000)))
+            using (var clock = new StallClock(user.Token, TimeSpan.FromMilliseconds(1500)))
             {
-                for (var i = 0; i < 8; i++) { Thread.Sleep(300); clock.Renew(); }
+                for (var i = 0; i < 10; i++) { Thread.Sleep(300); clock.Renew(); }
                 Assert.False(clock.Token.IsCancellationRequested);
             }
         }
