@@ -62,7 +62,7 @@ namespace Univer.Desktop.UI
             Check(parts.Length == 4 && parts[0] == "0" && int.TryParse(parts[1], out gapTop) && gapTop >= 12, "the grades card cannot scroll its head away and keeps room above the title", results);
             Check(parts.Length == 4 && int.TryParse(parts[2], out rowsShown) && rowsShown >= 6 && int.TryParse(parts[3], out rowHeight) && rowHeight <= 48, "grade rows on the home screen are compact", results);
             await AutomationController.EvaluateAsync(main, "window.scrollTo(0,0);'top'"); await Task.Delay(120);
-            var tileAt = (await AutomationController.EvaluateAsync(main, "(function(){var r=document.querySelector('.univer-app-quick .univer-app-tile>a').getBoundingClientRect();return Math.round(r.left+r.width/3)+'|'+Math.round(r.top+r.height/2)})()") ?? "0|0").Split('|');
+            var tileAt = (await AutomationController.EvaluateAsync(main, "(function(){var a=document.querySelector('.univer-app-quick .univer-app-tile>a');document.documentElement.style.scrollBehavior='auto';a.scrollIntoView({block:'center',behavior:'instant'});var r=a.getBoundingClientRect();return Math.round(r.left+r.width/3)+'|'+Math.round(r.top+r.height/2)})()") ?? "0|0").Split('|');
             var tileRest = await AutomationController.EvaluateAsync(main, "(function(){var s=getComputedStyle(document.querySelector('.univer-app-quick .univer-app-tile>a'));return s.backgroundColor+s.borderTopColor+'/'+s.borderTopWidth})()");
             main.GetBrowser().GetHost().SendMouseMoveEvent(new MouseEvent(int.Parse(tileAt[0]), int.Parse(tileAt[1]), CefEventFlags.None), false); await Task.Delay(350);
             var tileHover = await AutomationController.EvaluateAsync(main, "(function(){var a=document.querySelector('.univer-app-quick .univer-app-tile>a'),s=getComputedStyle(a);return a.matches(':hover')+'|'+s.backgroundColor+s.borderTopColor})()");
@@ -197,6 +197,8 @@ namespace Univer.Desktop.UI
                 var tileState = "(function(){" + contrast + "var a=document.querySelector('.univer-app-quick .univer-app-tile>a'),t=a.querySelector('span:not(:empty)')||a,s=getComputedStyle(a),c=getComputedStyle(t).color;return [a.matches(':hover'),s.backgroundColor,s.borderTopColor,c,k(l(c),l(s.backgroundColor)).toFixed(2)].join('|');})()";
                 SetPresentation(main, true); main.LoadHtml(bachelor, SitePolicy.Origin + "/student/bachelor/"); await WaitQaPresentationAsync(); await ApplyPresentationAsync(); await Task.Delay(500);
                 await AutomationController.EvaluateAsync(main, "window.__univerMotion=false;window.scrollTo(0,0);'top'");
+                // The sections bar follows the day, grades and work on Бакалавр: bring a tile into view before aiming at it.
+                tileAt = (await AutomationController.EvaluateAsync(main, "(function(){var a=document.querySelector('.univer-app-quick .univer-app-tile>a');document.documentElement.style.scrollBehavior='auto';a.scrollIntoView({block:'center',behavior:'instant'});var r=a.getBoundingClientRect();return Math.round(r.left+r.width/3)+'|'+Math.round(r.top+r.height/2)})()") ?? "0|0").Split('|');
                 main.GetBrowser().GetHost().SendMouseMoveEvent(new MouseEvent(2, 2, CefEventFlags.None), false); await Task.Delay(300);
                 var darkRest = (await AutomationController.EvaluateAsync(main, tileState) ?? "").Split('|');
                 main.GetBrowser().GetHost().SendMouseMoveEvent(new MouseEvent(int.Parse(tileAt[0]), int.Parse(tileAt[1]), CefEventFlags.None), false); await Task.Delay(350);

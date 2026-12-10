@@ -121,6 +121,10 @@
 :root.univer-mobile .univer-app-overview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:16px; margin:0 0 16px; align-items:start; }
 :root.univer-mobile .univer-app-overview { margin:0 0 16px; border:1px solid var(--u-line,#dfe5ec); border-radius:12px; background:#fff; box-shadow:var(--u-shadow); overflow:hidden; }
 :root.univer-mobile .univer-app-overview-grid>.univer-app-overview { margin:0; }
+:root.univer-mobile .univer-app-overview-card { display:flex; flex-direction:column; gap:2px; margin:0 0 16px; padding:14px 18px; border:1px solid var(--u-line,#dfe5ec); border-radius:12px; background:#fff; box-shadow:var(--u-shadow); }
+:root.univer-mobile .univer-app-overview-card-name { color:var(--u-ink,#16283b); font-size:18px; font-weight:600; overflow-wrap:anywhere; }
+:root.univer-mobile .univer-app-overview-card-programme { color:var(--u-muted,#5b6b7c); font-size:14px; overflow-wrap:anywhere; }
+:root.univer-mobile .univer-app-overview-card-count { margin-top:6px; color:var(--u-ink,#16283b); font-size:14px; font-variant-numeric:tabular-nums; }
 :root.univer-mobile .univer-app-overview-head { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--u-line,#dfe5ec); background:var(--u-surface-2,#f7f9fb); }
 :root.univer-mobile .univer-app-overview-head>h2 { flex:1 1 auto; margin:0!important; color:var(--u-ink,#16283b)!important; font-size:16px!important; font-weight:600; }
 :root.univer-mobile .univer-app-overview-link { color:var(--u-brand,#1b5fa6)!important; font-size:13px!important; font-weight:600; text-decoration:none!important; white-space:nowrap; }
@@ -748,6 +752,15 @@
         var live = links.find(function (a) { return homeKey(a.href) === key && cleanText(a); });
         return live ? cleanText(live) : pin.title;
     }
+    // The element the sections bar follows on Бакалавр: this week's work, else the latest grades (both drawn by overview.js).
+    function quickAfter() {
+        if (!/^\/student\/bachelor\/?$/i.test(location.pathname)) return null;
+        return document.querySelector('.univer-app-overview-work') || document.querySelector('.univer-app-overview-recent');
+    }
+    function quickPlaced(quick, after) {
+        if (after) return quick.previousElementSibling === after;
+        return quick.parentNode && quick.parentNode.firstElementChild === quick;
+    }
     function quickBar(menu) {
         var quick = document.querySelector('.univer-app-quick');
         if (!homePages.test(location.pathname)) { quick?.remove(); return; }
@@ -757,13 +770,15 @@
         var taken = all.map(function (t) { return path(t.href) ?? t.href; }).concat(['/ssc/UserServiceList', '/ssc/StatementList']);
         var extra = pins.filter(function (p) { return taken.indexOf(path(p.url) ?? p.url) < 0; }).map(function (p) { return {title:pinTitle(p), url:p.url}; });
         var key = language + '|' + JSON.stringify(tiles.map(function (t) { return [t.title, t.href]; })) + JSON.stringify(extra) + orderKey;
-        if (quick && quick.__univerKey === key && quick.isConnected) return;
+        // On Бакалавр the sections come after the day, grades and this week's work (the overview draws those), not above them.
+        var after = quickAfter();
+        if (quick && quick.__univerKey === key && quick.isConnected && quickPlaced(quick, after)) return;
         var frame = document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
         var body = frame?.querySelector(':scope>table.inner>tbody>tr>td.center') || frame;
         if (!body) return;
         if (body !== frame) mark(body, 'univer-app-home-body');
         if (!quick) { quick = document.createElement('nav'); quick.className = 'univer-app-quick'; owned.push(quick); }
-        if (body.firstElementChild !== quick) body.prepend(quick);
+        if (!quickPlaced(quick, after)) { if (after) after.after(quick); else body.prepend(quick); }
         var first = !quick.__univerKey;
         quick.__univerKey = key; quick.setAttribute('aria-label', cleanText(menu.querySelector('summary')) || 'Univer');
         var previous = new Map(), oldUrls = new Set(), added = [], wanted = [];

@@ -335,7 +335,9 @@ test('observed separate menu row and nested home content keep tiles with the pag
   let click = 0; values[1].addEventListener('click', () => click++);
   const sourceParent = source.parentElement, recordsParent = records.parentElement;
   p.w.__univerDesktop.apply(true, false, 'ru');
-  assert.equal(body.firstElementChild.className, 'univer-app-quick');
+  // Бакалавр: the sections bar follows the day, grades and this week's work, not the GPA above them.
+  const quick = body.querySelector('.univer-app-quick'), before = quick && quick.previousElementSibling;
+  assert.ok(before && /univer-app-overview-(work|recent)/.test(before.className), 'sections bar comes after the overview blocks');
   assert.equal(carrier.querySelector('.univer-app-quick'), null);
   assert.ok(source.classList.contains('univer-app-gpa-source-table'));
   assert.ok(recordsParent.classList.contains('univer-app-panel-body'));

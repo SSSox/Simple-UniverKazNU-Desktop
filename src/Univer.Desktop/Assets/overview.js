@@ -8,15 +8,15 @@
     var common = window.__univerCommonV1, clean = common.clean;
     var language = 'ru', active = false, owned = [], loads = new Map(), generation = 0, scheduleTimer, scheduleVisibility;
     function text() {
-        return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today',
+        return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today', classesToday:'Classes today',
                 allSchedule:'Full schedule', allGrades:'All grades', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
                 work:'Independent work this week', workRead:'Read from the schedule on {0}', points:'max score: ', recent:'Latest grades', recentNote:'Topics come from your syllabus by class number.', outOf:'of',
                 days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']} :
-            language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ',
+            language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ', classesToday:'Бүгінгі сабақтар',
                 allSchedule:'Толық кесте', allGrades:'Барлық бағалар', allRequests:'Барлық өтінімдер', noRequests:'Өтінімдер әлі жоқ', now:'Қазір', next:'Келесі', done:'Аяқталды', noGrades:'Бағалар әлі жоқ', showAll:'Барлығын көрсету', collapse:'Жасыру', nextClasses:'Келесі сабақтар', open:'Өтінімді ашу', upNow:'Сабақ жүріп жатыр', upNext:'Келесі сабақ', then:'Содан кейін', last:'Бүгінгі соңғы сабақ',
                 work:'Осы аптадағы БӨЖ', workRead:'Кестеден оқылды: {0}', points:'ең жоғары балл: ', recent:'Соңғы бағалар', recentNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды.', outOf:'/',
                 days:['Жексенбі','Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі']} :
-            {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет',
+            {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет', classesToday:'Пар сегодня',
                 allSchedule:'Всё расписание', allGrades:'Вся успеваемость', allRequests:'Все заявки', noRequests:'Заявок пока нет', now:'Идёт', next:'Следующая', done:'Прошла', noGrades:'Оценок пока нет', showAll:'Показать все', collapse:'Свернуть', nextClasses:'Ближайшие пары', open:'Открыть заявку', upNow:'Идёт пара', upNext:'Следующая пара', then:'Затем', last:'Это последняя пара сегодня',
                 work:'СРО на этой неделе', workRead:'Прочитано в расписании {0}', points:'макс. балл: ', recent:'Последние оценки', recentNote:'Темы взяты из вашего силлабуса по номеру занятия.', outOf:'из',
                 days:['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота']};
@@ -496,6 +496,24 @@
         after.after(box.box);
         return {box:box.box, end:part.end};
     }
+    // The student's card: name and programme are the page's own label/value rows (read in this document, no request, nothing kept).
+    // Without either row the card is not drawn.
+    function studentCard() {
+        var fields = {};
+        Array.from(document.querySelectorAll('#l4 tr')).forEach(function (row) {
+            if (row.cells.length !== 2) return;
+            var label = clean(row.cells[0]), value = clean(row.cells[1]);
+            if (!value || value.length > 160) return;
+            if (!fields.name && /^(фио|ф\.и\.о|аты-жөні|full name)/i.test(label)) fields.name = value;
+            if (!fields.programme && /(образовательная программа|білім беру бағдарламасы|educational programme)/i.test(label)) fields.programme = value;
+        });
+        if (!fields.name && !fields.programme) return null;
+        var box = element('section', 'univer-app-overview-card'), count = element('span', 'univer-app-overview-card-count');
+        if (fields.name) box.appendChild(element('b', 'univer-app-overview-card-name', fields.name));
+        if (fields.programme) box.appendChild(element('span', 'univer-app-overview-card-programme', fields.programme));
+        box.appendChild(count);
+        return {box:box, count:count};
+    }
     function bachelor() {
         if (document.querySelector('.univer-app-overview-grid')) return;
         // Every layout pass calls this; build only once the page offers a place for the summary.
@@ -509,9 +527,13 @@
         var recent = panel('univer-app-overview-recent', text().recent, '/student/attendance/full/', text().allGrades); owned.push(recent.box);
         grid.after(recent.box);
         var weekWork = work(recent.box);
+        var card = studentCard(), host = document.querySelector('.univer-app-home-body') || document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
+        if (card && host) { owned.push(card.box); host.prepend(card.box); }
+        function countClasses(lessons) { if (card) card.count.textContent = text().classesToday + ': ' + (lessons || []).length; }
         var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
         function show(lessons, upcoming, now, instant) {
             var at = now.getHours() * 60 + now.getMinutes();
+            countClasses(lessons);
             var key = now.toDateString() + JSON.stringify([lessons, upcoming, (lessons || []).map(function (l) { return at < l.start ? 'next' : at < l.end ? 'now' : 'done'; })]);
             if (key === signature) { tickCounts(today.body); return; }
             signature = key;

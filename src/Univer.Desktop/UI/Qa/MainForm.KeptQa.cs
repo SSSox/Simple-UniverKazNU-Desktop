@@ -24,7 +24,7 @@ namespace Univer.Desktop.UI
             var json = new JavaScriptSerializer();
             var names = new[] { "Социология", "Психология", "Культурология" }; var marks = new[] { "87", "90", "63" };
             var journal = "<table class='wrappertable'><tr id='l4'><td class='center'><table class='mt'><tr><td class='ct'>Журнал посещений и успеваемости</td></tr>" + string.Concat(names.Select((name, i) => PolishCourse(name, marks[i], "15"))) + "</table></td></tr></table>";
-            var page = PolishShell("<table class='mt' style='height:70px'><tr class='top'><td class='ct message'><ul><li>Общий GPA = 3.12</li></ul></td></tr></table>", true);
+            var page = PolishShell("<table class='mt'><tr><td class='ct'>Личные данные</td></tr><tr><td>ФИО</td><td>Синтетический Иван Иванович</td></tr><tr><td>Образовательная программа</td><td>Синтетическая программа 000</td></tr></table>" + "<table class='mt' style='height:70px'><tr class='top'><td class='ct message'><ul><li>Общий GPA = 3.12</li></ul></td></tr></table>", true);
             // answers: the site's pages come at once; silent: they never come; down: they fail.
             Func<string, string> fixture = mode => "<script>localStorage.setItem('univer.app.account.v1','qa-kept');window.fetch=async function(path){" +
                 (mode == "silent" ? "await new Promise(function(){});" : mode == "down" ? "throw new Error('offline');" : "") +
@@ -54,6 +54,10 @@ namespace Univer.Desktop.UI
                 var shown = await AutomationController.EvaluateAsync(main, state);
                 QaTrace("kept silent " + shown);
                 Check(shown == "3|false|", "the next visit shows the kept grades as soon as the page is shown", results);
+                // Бакалавр: the student card leads the page (name and programme from the page's rows), the sections bar follows this week's work.
+                const string layout = "(function(){var c=document.querySelector('.univer-app-overview-card'),q=document.querySelector('.univer-app-quick'),w=document.querySelector('.univer-app-overview-work')||document.querySelector('.univer-app-overview-recent');" +
+                    "return c&&c.querySelector('.univer-app-overview-card-name').textContent==='Синтетический Иван Иванович'&&c.parentElement.firstElementChild===c&&q&&w&&q.previousElementSibling===w?'ok':'no'})()";
+                Check(await AutomationController.EvaluateAsync(main, layout) == "ok", "Бакалавр leads with the student card and puts the sections bar after this week's work", results);
                 // Under the two panels, as wide as both, the long task cut to two lines.
                 const string work = "(function(){var b=document.querySelector('.univer-app-overview-work');if(!b)return 'none';var t=b.querySelector('.univer-app-overview-work-topic'),r=b.getBoundingClientRect(),g=document.querySelector('.univer-app-overview-grid').getBoundingClientRect();" +
                     "return b.querySelectorAll('.univer-app-overview-work-list>li').length+'|'+(t.scrollHeight>t.clientHeight+1)+'|'+(t.clientHeight<=2*parseFloat(getComputedStyle(t).lineHeight)+1)+'|'+(Math.abs(r.left-g.left)<2&&Math.abs(r.right-g.right)<2&&r.top>=g.bottom)+'|'+(b.querySelector('a.univer-app-overview-course-link').getBoundingClientRect().height<=24)})()";
@@ -82,6 +86,16 @@ namespace Univer.Desktop.UI
                         await Task.Delay(150);
                         using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "kept" + part[0] + "-" + name + ".png"), (await client.Page.CaptureScreenshotAsync()).Data);
                     }
+                    // The student card inside the window, its name and programme readable on the card's own background.
+                    var card = (await AutomationController.EvaluateAsync(main, "(function(){var c=document.querySelector('.univer-app-overview-card');if(!c)return 'none';window.scrollTo(0,0);c.scrollIntoView({block:'start'});var a=c.getBoundingClientRect(),n=c.querySelector('.univer-app-overview-card-name'),p=c.querySelector('.univer-app-overview-card-programme');" +
+                        "var lum=function(s){var v=s.match(/[\\d.]+/g).map(Number).slice(0,3).map(function(x){x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)});return .2126*v[0]+.7152*v[1]+.0722*v[2]};" +
+                        "var g=lum(getComputedStyle(c).backgroundColor),r=function(e){var f=lum(getComputedStyle(e).color);return ((Math.max(f,g)+.05)/(Math.min(f,g)+.05)).toFixed(2)};" +
+                        "return (a.left>=0&&a.right<=innerWidth+1&&a.height>30&&n.scrollWidth<=n.clientWidth+1)+'|'+r(n)+'|'+r(p)})()") ?? "").Split('|');
+                    QaTrace("kept card " + name + " " + string.Join("|", card));
+                    double nameRatio = 0, programmeRatio = 0;
+                    Check(card.Length == 3 && card[0] == "true" && double.TryParse(card[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nameRatio) && double.TryParse(card[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out programmeRatio) && nameRatio >= 4.5 && programmeRatio >= 4.5, "the student card fits the window and keeps 4.5:1 contrast (" + name + ")", results);
+                    await Task.Delay(150);
+                    using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "kept-card-" + name + ".png"), (await client.Page.CaptureScreenshotAsync()).Data);
                 };
                 await look("light");
                 Size = MinimumSize; await look("narrow");

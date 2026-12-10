@@ -15,7 +15,8 @@ namespace Univer.Desktop.UI
     // the page title, Downloads, the skeleton's logo, and how a zoom step looks (--qa-zoom, on a visible window).
     internal sealed partial class MainForm
     {
-        private const string TileBox = "(function(s){var r=document.querySelector(s).getBoundingClientRect();return Math.round(r.left+r.width/2)+'|'+Math.round(r.top+r.height/2);})";
+        // A tile on Бакалавр sits below the day, grades and work: it is brought into view (at once) before it is aimed at.
+        private const string TileBox = "(function(s){var e=document.querySelector(s);if(/univer-app-quick/.test(s)){document.documentElement.style.scrollBehavior='auto';e.scrollIntoView({block:'center',behavior:'instant'});}var r=e.getBoundingClientRect();return Math.round(r.left+r.width/2)+'|'+Math.round(r.top+r.height/2);})";
         private async Task<Point> PointOfAsync(string selector)
         {
             var at = (await AutomationController.EvaluateAsync(main, TileBox + "('" + selector + "')") ?? "0|0").Split('|');
