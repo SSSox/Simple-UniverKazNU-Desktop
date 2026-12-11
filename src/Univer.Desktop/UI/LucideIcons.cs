@@ -12,6 +12,8 @@ namespace Univer.Desktop.UI
     {
         private static readonly Dictionary<UiIcon, string> Paths = new Dictionary<UiIcon, string>
         {
+            { UiIcon.Calculator, "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M8 6h8|M8 10h.01|M12 10h.01|M16 10h.01|M8 14h.01|M12 14h.01|M16 14h.01|M8 18h.01|M12 18h.01|M16 18h.01" },
+            { UiIcon.Plan, "M8 2h8v4H8z|M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2|M12 11h4|M12 16h4|M8 11h.01|M8 16h.01" },
             { UiIcon.Award, "m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526|M6 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0" },
             { UiIcon.Laptop, "M6 5h12a2 2 0 0 1 2 2v9H4V7a2 2 0 0 1 2-2z|M2 19h20" },
             { UiIcon.Home, "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8|M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },

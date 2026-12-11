@@ -416,3 +416,38 @@ test('the home frame holds the same centred column on both sides at every width,
   const home = weight(rule[1] + '.univer-mobile.univer-app-home');
   for (const m of desktop.matchAll(/([^{}\n]*\[data-univer-top-room\][^{}\n]*#l4 td\.center) \{/g)) assert.ok(home > weight(m[1]), m[1].trim() + ' ' + weight(m[1]) + ' >= ' + home);
 });
+
+test('beside the site\'s assistant button «Наверх» stands to its left, centred on it, and hides while the assistant is open', () => {
+  const chat = '<button id="kc-launch" style="position:fixed;right:20px;bottom:20px">AI</button>';
+  const p = page(site + chat);
+  const launch = p.d.getElementById('kc-launch');
+  // 60×60 in the corner of the 1000×800 window: left 920, bottom 780.
+  launch.getBoundingClientRect = () => ({ left: 920, top: 720, width: 60, height: 60, right: 980, bottom: 780 });
+  launch.getClientRects = () => [1];
+  p.top.configure(true, 'ru'); p.scroll(2000); p.top.refresh();
+  const b = p.button();
+  assert.equal(b.classList.contains('on'), true);
+  assert.equal(b.style.right, (1000 - 920 + 12) + 'px', 'left of the assistant button with a 12 px gap');
+  assert.equal(b.style.bottom, (800 - 780 + (60 - 40) / 2) + 'px', 'its middle on the assistant button\'s middle');
+  // The assistant window open over the corner: the button waits.
+  const frame = p.d.createElement('iframe'); frame.src = 'https://aichatbot.kaznu.kz/student?embed=1'; p.d.body.appendChild(frame);
+  frame.getClientRects = () => [1];
+  p.top.refresh(); assert.equal(b.classList.contains('on'), false);
+  frame.remove(); p.top.refresh(); assert.equal(b.classList.contains('on'), true);
+  // Without the assistant button the usual place comes back.
+  launch.remove(); p.top.refresh();
+  assert.equal(b.style.right, ''); assert.equal(b.style.bottom, '');
+  p.w.close();
+});
+
+test('a control only under the docked place (not the usual one) gets a room wide enough for both buttons', () => {
+  const chat = '<button id="kc-launch" style="position:fixed">AI</button>';
+  const p = page(site + chat, [{ left: 1190, top: 3000, width: 70, height: 36 }], 6000, { width: 1400, height: 800 });
+  const launch = p.d.getElementById('kc-launch');
+  launch.getBoundingClientRect = () => ({ left: 1320, top: 720, width: 60, height: 60, right: 1380, bottom: 780 });
+  launch.getClientRects = () => [1];
+  p.top.configure(true, 'ru'); p.top.refresh();
+  const room = +p.room();
+  assert.ok(room >= 1400 - 1320 + 12 + 120 && room <= 320 && room % 16 === 0, 'room ' + room);
+  p.w.close();
+});

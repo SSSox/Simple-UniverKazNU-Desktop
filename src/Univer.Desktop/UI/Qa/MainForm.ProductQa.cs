@@ -51,7 +51,7 @@ namespace Univer.Desktop.UI
         {
             while (!preparedBrowsers.Contains(main)) await Task.Delay(50);
             prefs.Language = "ru"; prefs.Readable = true; prefs.Animations = false; prefs.AutoLoginPaused = false; prefs.TileOrder = new List<string>(); prefs.HiddenTiles = new List<string>();
-            prefs.Pins = new List<PinnedLink> { new PinnedLink { Title = "Дистанционные курсы", Url = SitePolicy.Origin + "/student/discussion/index/" }, new PinnedLink { Title = "Текущая аттестация", Url = SitePolicy.Origin + "/student/attestation/" } };
+            prefs.Pins = new List<PinnedLink> { new PinnedLink { Title = "Транскрипт", Url = SitePolicy.Origin + "/student/transcript/" }, new PinnedLink { Title = "Сообщения", Url = SitePolicy.Origin + "/my/messages/index/" } };
             await RefreshDocumentScriptsAsync();
             var started = zoomPercent; SetZoom(100); Size = new Size(1360, 860); await Task.Delay(200);
             var bachelor = PolishShell("<table class='mt' style='height:70px'><tr class='top'><td class='ct message'><ul><li>Переводной GPA = 2.85</li><li>Общий GPA = 3.12</li></ul></td></tr></table>", true);
@@ -62,9 +62,9 @@ namespace Univer.Desktop.UI
             await UpdateSiteTitleAsync();
             Check(pageTitle.Text == Strings.Get("cabinet", "ru"), "Бакалавр is named as a page, not after its Today panel", results);
 
-            // The header: two catalogues in one tray, less round and larger than the controls beside them.
-            Check(await AutomationController.EvaluateAsync(main, "(function(){var t=document.querySelector('.univer-app-tabs'),a=Array.from(t.querySelectorAll('a')).filter(function(n){return n.offsetWidth>0;});return a.length===2&&t.offsetHeight===44&&a.every(function(n){var s=getComputedStyle(n);return n.offsetHeight===36&&s.borderTopLeftRadius==='10px'&&s.fontSize==='15px'&&+s.fontWeight>=600;})?'tray':t.offsetHeight+'/'+a.map(function(n){return n.offsetHeight+getComputedStyle(n).borderTopLeftRadius;}).join()})()") == "tray",
-                "the two catalogues sit in one tray with square-ish, heavier tabs", results);
+            // The header: three catalogues (news, Бакалавр, Е-услуги) in one tray, less round and larger than the controls beside them.
+            Check(await AutomationController.EvaluateAsync(main, "(function(){var t=document.querySelector('.univer-app-tabs'),a=Array.from(t.querySelectorAll('a')).filter(function(n){return n.offsetWidth>0;});return a.length===3&&t.offsetHeight===44&&a.every(function(n){var s=getComputedStyle(n);return n.offsetHeight===36&&s.borderTopLeftRadius==='10px'&&s.fontSize==='15px'&&+s.fontWeight>=600;})?'tray':t.offsetHeight+'/'+a.map(function(n){return n.offsetHeight+getComputedStyle(n).borderTopLeftRadius;}).join()+' n'+a.length})()") == "tray",
+                "the three catalogues sit in one tray with square-ish, heavier tabs", results);
 
             // A tile is only a link now: no handle, no cross, and New section closes the grid.
             Check(await AutomationController.EvaluateAsync(main, "document.querySelectorAll('.univer-app-quick .univer-app-reorder,.univer-app-quick .univer-app-unpin').length===0&&document.querySelector('.univer-app-quick').lastElementChild.matches('.univer-app-add-tile')?'plain':''") == "plain",

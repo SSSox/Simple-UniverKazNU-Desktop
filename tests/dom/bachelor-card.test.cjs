@@ -94,3 +94,17 @@ test('a bold text without a photo beside it is not a name', async () => {
   const p = bachelor('<tr><td>Телефон:</td><td>+7</td></tr>', null, '<table class="mt"><tr><td class="ct"><b>Не имя</b></td></tr></table>');
   try { assert.equal(p.card, null); } finally { await settle(p); p.close(); }
 });
+
+// The live page nests its content in #l4 > td.center > table.inner > … > td.center, where shortcuts.js puts the sections
+// bar. Drawn before that module marks the cell, the card still goes into the inner cell, so the bar can stand above it.
+test('on the nested page the card goes into the inner content cell, not above the inner table', async () => {
+  const head = '<table class="inner"><tr><td class="left"></td><td class="center"><table class="mt"><tr><td>Группа</td></tr></table>' +
+    '<table>' + greeting('Синтетический Иван Иванович') + speciality('Синтетическая специальность 000') + '</table></td><td class="right"></td></tr></table>';
+  const p = bachelor('', '', head);
+  try {
+    assert.ok(p.card, 'card drawn');
+    const inner = p.w.document.querySelector('#l4>td.center>table.inner td.center');
+    assert.equal(p.card.parentElement, inner, 'card is inside the inner cell');
+    assert.equal(inner.firstElementChild, p.card, 'and first there until the sections bar comes');
+  } finally { await settle(p); p.close(); }
+});

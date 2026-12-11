@@ -16,8 +16,11 @@ namespace Univer.Desktop.UI
         private readonly Dictionary<ChromiumWebBrowser, DevToolsClient> pageClients = new Dictionary<ChromiumWebBrowser, DevToolsClient>();
         private readonly Dictionary<ChromiumWebBrowser, string> documentScripts = new Dictionary<ChromiumWebBrowser, string>();
         private readonly KeyReleases keyReleases = new KeyReleases();
+        // Read on CEF's thread when the assistant's frame loads; written with every document-script registration.
+        private volatile string assistantLanguage = "ru";
+        private volatile bool assistantDark;
         private string BootstrapScript(bool viewer)
-        { return "window.__univerBootstrapOrigin=location.origin;\n" + automation.DocumentScript(prefs, viewer, Credentials.SignInActive(credentials, prefs)); }
+        { assistantLanguage = prefs.Language; assistantDark = Theme.Dark; return "window.__univerBootstrapOrigin=location.origin;\n" + automation.DocumentScript(prefs, viewer, Credentials.SignInActive(credentials, prefs)); }
         // Document-start scripts embed language, view and sign-in state, so a preference change re-registers them. Refreshes
         // run one after another: overlapping ones would leave an extra bundle registered on every later page.
         private Task scriptRefresh = Task.FromResult(true);
@@ -44,6 +47,23 @@ namespace Univer.Desktop.UI
                     await TaskDeadline.AwaitAsync(pair.Value.Page.RemoveScriptToEvaluateOnNewDocumentAsync(previous), TimeSpan.FromSeconds(8), stopping);
                 }
                 catch (Exception) { /* The polling tick still applies the current preferences after every load. */ }
+            }
+            // An open assistant window follows the app's theme at once: its script, run again, only switches the palette.
+            try { if (!closing && main != null && !main.IsDisposed && main.IsBrowserInitialized) DressAssistantFrames(main.GetBrowser()); }
+            catch (Exception) { /* The frame keeps its palette until its next load. */ }
+        }
+        private void DressAssistantFrames(IBrowser browser)
+        {
+            foreach (var id in browser.GetFrameIdentifiers())
+            {
+#if LEGACY_ENGINE
+                var frame = browser.GetFrame(id);
+#else
+                var frame = browser.GetFrameByIdentifier(id);
+#endif
+                if (frame == null) continue;
+                using (frame)
+                    if (frame.IsValid && !frame.IsMain && SitePolicy.AssistantFrame(Web.AutomationController.FrameUrl(frame))) frame.ExecuteJavaScriptAsync(AutomationController.AssistantFrameScript(assistantLanguage, assistantDark));
             }
         }
         // A tick can still see the previous, fully loaded document while the next request is in flight.
@@ -199,7 +219,12 @@ namespace Univer.Desktop.UI
             };
             browser.FrameLoadEnd += (s, e) =>
             {
-                if (!e.Frame.IsMain) return;
+                if (!e.Frame.IsMain)
+                {
+                    // The site's AI assistant window: labels in the app language and the app's spacing (assistant.js).
+                    if (SitePolicy.AssistantFrame(e.Url)) e.Frame.ExecuteJavaScriptAsync(AutomationController.AssistantFrameScript(assistantLanguage, assistantDark));
+                    return;
+                }
                 if (SitePolicy.Trusted(e.Url)) loadedOnce = true;
                 var code = e.HttpStatusCode;
                 current(() =>

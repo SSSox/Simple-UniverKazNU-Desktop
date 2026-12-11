@@ -579,6 +579,11 @@
 :root.univer-mobile[data-univer-top-room="208"] { --u-top-room:208px; }
 :root.univer-mobile[data-univer-top-room="224"] { --u-top-room:224px; }
 :root.univer-mobile[data-univer-top-room="240"] { --u-top-room:240px; }
+:root.univer-mobile[data-univer-top-room="256"] { --u-top-room:256px; }
+:root.univer-mobile[data-univer-top-room="272"] { --u-top-room:272px; }
+:root.univer-mobile[data-univer-top-room="288"] { --u-top-room:288px; }
+:root.univer-mobile[data-univer-top-room="304"] { --u-top-room:304px; }
+:root.univer-mobile[data-univer-top-room="320"] { --u-top-room:320px; }
 @media screen and (min-width:900px) {
  :root:root.univer-mobile[data-univer-top-room]:not(.univer-app-schedule-page) #l4 td.center { padding-left:max(32px, calc((100% - var(--u-page)) / 2), var(--u-top-room))!important; padding-right:max(32px, calc((100% - var(--u-page)) / 2), var(--u-top-room))!important; }
  :root:root.univer-mobile[data-univer-top-room][data-univer-page=attestation] #l4 td.center { padding-left:max(32px, calc((100% - 960px) / 2), var(--u-top-room))!important; padding-right:max(32px, calc((100% - 960px) / 2), var(--u-top-room))!important; }

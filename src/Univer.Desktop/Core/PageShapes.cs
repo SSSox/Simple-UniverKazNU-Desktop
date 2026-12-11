@@ -12,8 +12,8 @@ namespace Univer.Desktop.Core
     // Rectangles in CSS pixels only: kind (0 box, 1 text or picture), x, y, width, height, radius, plate, edge.
     internal sealed class PageShape
     {
-        // 2: bars stuck to the window's bottom are left out (page-shape.js).
-        public const int Version = 2;
+        // 2: bars stuck to the window's bottom are left out; 3: nothing is taken while a menu or dialog lies over the page (page-shape.js).
+        public const int Version = 3;
         public const int MaxItems = 700;
         // The page's own width (without the scroll bar), the window's inner width and its height, all in CSS pixels.
         public int Width { get; set; }

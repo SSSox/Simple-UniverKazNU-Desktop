@@ -54,10 +54,10 @@ namespace Univer.Desktop.UI
                 var shown = await AutomationController.EvaluateAsync(main, state);
                 QaTrace("kept silent " + shown);
                 Check(shown == "3|false|", "the next visit shows the kept grades as soon as the page is shown", results);
-                // Бакалавр: the student card leads the page (name and programme from the page's rows), the sections bar follows this week's work.
-                const string layout = "(function(){var c=document.querySelector('.univer-app-overview-card'),q=document.querySelector('.univer-app-quick'),w=document.querySelector('.univer-app-overview-work')||document.querySelector('.univer-app-overview-recent');" +
-                    "return c&&c.querySelector('.univer-app-overview-card-name').textContent==='Синтетический Иван Иванович'&&c.parentElement.firstElementChild===c&&q&&w&&q.previousElementSibling===w?'ok':'no'})()";
-                Check(await AutomationController.EvaluateAsync(main, layout) == "ok", "Бакалавр leads with the student card and puts the sections bar after this week's work", results);
+                // Бакалавр: the sections bar leads the page, as on the other pages, and the student card follows it.
+                const string layout = "(function(){var c=document.querySelector('.univer-app-overview-card'),q=document.querySelector('.univer-app-quick');" +
+                    "return c&&c.querySelector('.univer-app-overview-card-name').textContent==='Синтетический Иван Иванович'&&q&&q.parentElement.firstElementChild===q&&q.nextElementSibling===c?'ok':'no'})()";
+                Check(await AutomationController.EvaluateAsync(main, layout) == "ok", "Бакалавр leads with the sections bar, then the student card", results);
                 // Under the two panels, as wide as both, the long task cut to two lines.
                 const string work = "(function(){var b=document.querySelector('.univer-app-overview-work');if(!b)return 'none';var t=b.querySelector('.univer-app-overview-work-topic'),r=b.getBoundingClientRect(),g=document.querySelector('.univer-app-overview-grid').getBoundingClientRect();" +
                     "return b.querySelectorAll('.univer-app-overview-work-list>li').length+'|'+(t.scrollHeight>t.clientHeight+1)+'|'+(t.clientHeight<=2*parseFloat(getComputedStyle(t).lineHeight)+1)+'|'+(Math.abs(r.left-g.left)<2&&Math.abs(r.right-g.right)<2&&r.top>=g.bottom)+'|'+(b.querySelector('a.univer-app-overview-course-link').getBoundingClientRect().height<=24)})()";

@@ -70,7 +70,7 @@ namespace Univer.Desktop.UI
 
             // New section stays on screen however long the list is.
             var add = await PointOfAsync(".univer-app-add-tile"); Press(add, false); await Task.Delay(40); Press(add, true); await Task.Delay(300);
-            Check(await FixesEvalAsync("(function(){var l=document.querySelector('.univer-app-add-list');for(var i=0;i<60;i++){var p=document.createElement('p');p.style.height='48px';p.style.margin='0';l.appendChild(p);}var r=document.querySelector('.univer-app-add-panel').getBoundingClientRect(),h=document.documentElement.clientHeight;return r.top>=0&&r.bottom<=h&&Math.abs(r.top-(h-r.bottom))<=2&&l.scrollHeight>l.clientHeight?'centred':r.top+'/'+r.bottom+'/'+h;})()") == "centred", "New section stays in the middle of the window with a long list", results);
+            Check(await FixesEvalAsync("(function(){var l=document.querySelector('.univer-app-add-list');if(!l)return 'no list';for(var i=0;i<60;i++){var p=document.createElement('p');p.style.height='48px';p.style.margin='0';l.appendChild(p);}var panel=document.querySelector('.univer-app-add-panel');panel.getAnimations().forEach(function(a){a.finish();});var r=panel.getBoundingClientRect(),h=window.innerHeight;return r.top>=0&&r.bottom<=h&&Math.abs(r.top-(h-r.bottom))<=2&&l.scrollHeight>l.clientHeight?'centred':r.top+'/'+r.bottom+'/'+h;})()") is var centred && centred == "centred", "New section stays in the middle of the window with a long list (" + centred + ")", results);
             await FixesShotAsync(qa, "product-new-section-long.png");
             FixesEscape(); await Task.Delay(200);
 

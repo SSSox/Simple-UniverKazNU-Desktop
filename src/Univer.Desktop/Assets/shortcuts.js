@@ -247,7 +247,13 @@
         person:svg("<circle cx='12' cy='8' r='4'/><path d='M4 21c1.6-4 4.6-6 8-6s6.4 2 8 6'/>"),
         key:svg("<circle cx='8' cy='15' r='4'/><path d='M11 12l9-9M17 6l3 3'/>"),
         home:svg("<path d='M3 11l9-8 9 8'/><path d='M5 10v11h5v-6h4v6h5V10'/>"),
-        link:svg("<path d='M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1'/><path d='M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'/>")
+        link:svg("<path d='M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1'/><path d='M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'/>"),
+        exam:svg("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V2h6v2M9 13l2 2 4-4'/>"),
+        award:svg("<circle cx='12' cy='9' r='6'/><path d='M8.5 14l-1.5 7 5-3 5 3-1.5-7'/>"),
+        trend:svg("<path d='M3 20h18M4 16l5-5 4 3 7-8'/><path d='M15 6h5v5'/>"),
+        plan:svg("<rect x='4' y='3' width='16' height='18' rx='2'/><path d='M8 8h8M8 12h8M8 16h5'/>"),
+        laptop:svg("<rect x='5' y='5' width='14' height='10' rx='1'/><path d='M2 19h20'/>"),
+        test:svg("<rect x='4' y='4' width='16' height='16' rx='2'/><path d='M8 9l2 2 4-4M8 16h8'/>")
     };
     // App-style icons: a solid colour square with a white mark; well-known services keep their own colours and marks.
     function fill(body) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'>" + body + '</svg>') + '")'; }
@@ -270,6 +276,12 @@
             if (/^\/student\/attendance/.test(p)) return ['grades', 'teal'];
             if (/^\/student\/transcript/.test(p)) return ['transcript', 'violet'];
             if (/^\/student\/umkd/.test(p)) return ['book', 'amber'];
+            if (/^\/student\/my(exam|midterm)/.test(p)) return ['exam', 'amber'];
+            if (/^\/student\/attestation/.test(p)) return ['award', 'teal'];
+            if (/^\/student\/stud\/rating/.test(p)) return ['trend', 'violet'];
+            if (/^\/student\/educplan/.test(p)) return ['plan', 'navy'];
+            if (/^\/student\/discussion/.test(p)) return ['laptop', 'brand'];
+            if (/^\/student\/test/.test(p)) return ['test', 'green'];
             if (/moodle/.test(p)) return ['moodle', 'moodle'];
             if (/messages/.test(p)) return ['mail', 'brand'];
             if (/^\/ssc\/statementlist/.test(p)) return ['transcript', 'teal'];
@@ -309,9 +321,9 @@
             "' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 4h6l-1 6 4 4H6l4-4z'/><path d='M12 14v7'/></svg>") + '")';
     }
     function text() {
-        return language === 'en' ? {useful:'Useful links', schedule:'Schedule', grades:'Grades', transcript:'Transcript', umkd:'Course materials', moodle:'Moodle LMS', eservices:'E-services', pin:'Pin to home screen', unpin:'Unpin from home screen', remove:'Remove', add:'New section', findSection:'Find a section', close:'Close', sections:'Sections', removed:'Removed from the home screen', noMatch:'No sections found', allPinned:'Every section is already on the home screen', holdHint:'Press and hold a tile to move or remove it'} :
-            language === 'kz' ? {useful:'Пайдалы сілтемелер', schedule:'Сабақ кестесі', grades:'Үлгерім', transcript:'Транскрипт', umkd:'ОӘК', moodle:'Moodle ҚОЖ', eservices:'Е-қызметтер', pin:'Басты бетке бекіту', unpin:'Басты беттен алып тастау', remove:'Жою', add:'Жаңа бөлім', findSection:'Бөлімді табу', close:'Жабу', sections:'Бөлімдер', removed:'Басты беттен алынғандар', noMatch:'Бөлімдер табылмады', allPinned:'Барлық бөлім басты бетте', holdHint:'Жылжыту немесе жою үшін тақтайшаны басып ұстаңыз'} :
-            {useful:'Полезные ссылки', schedule:'Расписание', grades:'Успеваемость', transcript:'Транскрипт', umkd:'УМКД', moodle:'СДО Moodle', eservices:'Е-услуги', pin:'Закрепить на главной', unpin:'Открепить с главной', remove:'Удалить', add:'Новый раздел', findSection:'Найти раздел', close:'Закрыть', sections:'Разделы', removed:'Убрано с главной', noMatch:'Разделы не найдены', allPinned:'Все разделы уже на главной', holdHint:'Зажмите плитку, чтобы переставить или удалить её'};
+        return language === 'en' ? {useful:'Useful links', schedule:'Schedule', grades:'Grades', transcript:'Transcript', umkd:'Course materials', moodle:'Moodle LMS', exams:'Exam schedule', attestation:'Current attestation', igpa:'IGPA', gpaCalc:'GPA calculator', plan:'Study plan', distance:'Distance courses', tests:'Testing', eservices:'E-services', news:'News', pin:'Pin to home screen', unpin:'Unpin from home screen', remove:'Remove', add:'New section', findSection:'Find a section', close:'Close', sections:'Sections', removed:'Removed from the home screen', noMatch:'No sections found', allPinned:'Every section is already on the home screen', holdHint:'Press and hold a tile to move or remove it'} :
+            language === 'kz' ? {useful:'Пайдалы сілтемелер', schedule:'Сабақ кестесі', grades:'Үлгерім', transcript:'Транскрипт', umkd:'ОӘК', moodle:'Moodle ҚОЖ', exams:'Емтихан кестесі', attestation:'Ағымдағы аттестация', igpa:'IGPA', gpaCalc:'GPA калькуляторы', plan:'Оқу жоспары', distance:'Қашықтан оқыту курстары', tests:'Тестілеу', eservices:'Е-қызметтер', news:'Жаңалықтар', pin:'Басты бетке бекіту', unpin:'Басты беттен алып тастау', remove:'Жою', add:'Жаңа бөлім', findSection:'Бөлімді табу', close:'Жабу', sections:'Бөлімдер', removed:'Басты беттен алынғандар', noMatch:'Бөлімдер табылмады', allPinned:'Барлық бөлім басты бетте', holdHint:'Жылжыту немесе жою үшін тақтайшаны басып ұстаңыз'} :
+            {useful:'Полезные ссылки', schedule:'Расписание', grades:'Успеваемость', transcript:'Транскрипт', umkd:'УМКД', moodle:'СДО Moodle', exams:'Расписание экзаменов', attestation:'Текущая аттестация', igpa:'IGPA', gpaCalc:'Калькулятор GPA', plan:'Учебный план', distance:'Дистанционные курсы', tests:'Тестирование', eservices:'Е-услуги', news:'Новости', pin:'Закрепить на главной', unpin:'Открепить с главной', remove:'Удалить', add:'Новый раздел', findSection:'Найти раздел', close:'Закрыть', sections:'Разделы', removed:'Убрано с главной', noMatch:'Разделы не найдены', allPinned:'Все разделы уже на главной', holdHint:'Зажмите плитку, чтобы переставить или удалить её'};
     }
     function own(node) { owned.push(node); return node; }
     function path(href) { try { var url = new URL(href, location.href); return url.origin === location.origin ? url.pathname.replace(/\/+$/, '') || '/' : null; } catch (_) { return null; } }
@@ -320,10 +332,16 @@
         if (url.origin === location.origin) return !/^\/user\/(logout|login)\/?$/i.test(url.pathname);
         return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
     }
-    function fixedHomeLink(href) {
+    // Same rules as Core/Shortcuts.cs. A tile of either home set (the earlier one or today's default) can be hidden.
+    function homePath(href, pattern) {
         try { var url = new URL(href, location.href); } catch (_) { return false; }
-        return url.origin === location.origin && !url.search && !url.hash && /^\/(student\/(myschedule|attendance\/full|transcript|umkd)|user\/loginMoodle|ssc(\/UserServiceList|\/StatementList)?)$/i.test(url.pathname.replace(/\/+$/, ''));
+        return url.origin === location.origin && !url.search && !url.hash && pattern.test(url.pathname.replace(/\/+$/, ''));
     }
+    function fixedHomeLink(href) { return homePath(href, /^\/(student\/(myschedule|myexam\/schedule|attendance\/full|transcript|umkd|attestation|stud\/rating\/anket|educplan|discussion\/index|testlist)|my\/calculatorgpa|user\/loginMoodle|ssc(\/UserServiceList|\/StatementList)?)$/i); }
+    // A tile both sets show, or the header's Е-услуги, is never a pin; a page only one set shows can be the student's own pin.
+    function coreHomeLink(href) { return homePath(href, /^\/(student\/(myschedule|attendance\/full|umkd)|user\/loginMoodle|ssc(\/UserServiceList|\/StatementList)?)$/i); }
+    // A tile of the set the student sees now: its menu pin hides it or brings it back instead of pinning it again.
+    function shownTile(href) { return fixedHomeLink(href) && !!ownTile(href); }
     function pinned(href) { return pins.some(function (p) { return p.url === href; }); }
     // The home screen's own tiles are pinned from the start; their pin takes the tile off the screen and brings it back.
     function ownTile(href) {
@@ -347,7 +365,7 @@
     function request(event, pin, title, href) {
         event.preventDefault(); event.stopPropagation();
         // Scripted clicks and frames cannot change the student's home screen.
-        if (!event.isTrusted || window !== window.top || (pin && fixedHomeLink(href))) return;
+        if (!event.isTrusted || window !== window.top || (pin && (shownTile(href) || coreHomeLink(href)))) return;
         if (pin && !pinned(href)) pins = pins.concat([{title:title, url:href}]);
         if (!pin) pins = pins.filter(function (p) { return p.url !== href; });
         notify('univer-pin:' + JSON.stringify({pin:pin, title:title, url:href}));
@@ -359,13 +377,13 @@
         });
     }
     function pinButton(li, a, title) {
-        var home = fixedHomeLink(a.href) ? ownTile(a.href) : null;
-        if (fixedHomeLink(a.href) && !home) return;
+        var home = shownTile(a.href) ? ownTile(a.href) : null;
+        if (coreHomeLink(a.href) && !home) return;
         var button = li.querySelector(':scope>.univer-app-pin');
         if (!button) {
             button = document.createElement('button'); button.type = 'button'; button.className = 'univer-app-pin';
             button.addEventListener('click', function (event) {
-                if (fixedHomeLink(button.__univerHref)) toggleTile(event, button.__univerHref);
+                if (shownTile(button.__univerHref)) toggleTile(event, button.__univerHref);
                 else request(event, button.getAttribute('aria-pressed') !== 'true', button.__univerTitle, button.__univerHref);
             });
             // Buttons of a rebuilt useful-links box are gone from the page; keep only live ones.
@@ -648,7 +666,7 @@
         var groups = [], seen = new Set();
         var add = function (name, link, title) {
             var key = homeKey(link), gone = hiddenTiles.some(function (url) { return homeKey(url) === key; });
-            if (taken.has(key) || seen.has(key) || (fixedHomeLink(link) && !gone)) return;
+            if (taken.has(key) || seen.has(key) || ((shownTile(link) || coreHomeLink(link)) && !gone)) return;
             seen.add(key);
             var group = groups.find(function (g) { return g.name === name; });
             if (!group) { group = {name:name, items:[]}; groups.push(group); }
@@ -729,18 +747,28 @@
         button.addEventListener('click', function (event) { if (event.isTrusted) openAdd(button); });
         return button;
     }
+    // The set every student starts with (owner's order, 11 Dec 2026). A student whose saved order or hidden list comes from the earlier set keeps
+    // that set (`fixed` + Moodle + Е-услуги) so that her own order is not reshuffled by new tiles.
+    var starter = [['schedule', '/student/myschedule/'], ['exams', '/student/myexam/schedule/'], ['umkd', '/student/umkd/'], ['moodle', moodlePath],
+        ['grades', '/student/attendance/full/'], ['attestation', '/student/attestation/'], ['igpa', '/student/stud/rating/anket/'],
+        ['gpaCalc', '/my/calculatorgpa/'], ['plan', '/student/educplan/'], ['distance', '/student/discussion/index/'], ['tests', '/student/testlist/']];
     function fixedTiles() {
         var menu = document.querySelector('.univer-app-menu');
         var links = menu ? Array.from(menu.querySelectorAll('#tools a[href]')).filter(function (a) { return !a.closest('.univer-app-useful'); }) : [];
-        var tiles = [];
-        fixed.forEach(function (item) {
+        // An earlier order or hide list names a tile only the earlier set had (Транскрипт, Е-услуги): that student keeps that set.
+        // A pin of that page is the student's own tile and says nothing about the set she had.
+        var oldOnly = function (url) { var p = path(url); return (p === '/student/transcript' || p === '/ssc') && !pins.some(function (pin) { return path(pin.url) === p; }); };
+        var tiles = [], custom = tileOrder.some(oldOnly) || hiddenTiles.some(oldOnly);
+        (custom ? fixed : starter).forEach(function (item) {
+            if (item[0] === 'moodle') return;
             var target = item[1].replace(/\/$/, ''), a = links.find(function (link) { return path(link.href) === target; });
             tiles.push({title:text()[item[0]], href:a ? a.href : location.origin + item[1]});
         });
         var moodle = Array.from(usefulSource()?.querySelectorAll('a[href]') || []).find(function (a) { return path(a.href) === moodlePath; });
-        tiles.push({title:moodle ? cleanText(moodle) : text().moodle, href:location.origin + moodlePath});
-        // One Е-услуги tile opens the services desk, where the catalogue and the student's requests live together.
-        tiles.push({title:text().eservices, href:location.origin + '/ssc/'});
+        var moodleTile = {title:moodle ? cleanText(moodle) : text().moodle, href:location.origin + moodlePath};
+        if (custom) { tiles.push(moodleTile); tiles.push({title:text().eservices, href:location.origin + '/ssc/'}); return tiles; }
+        // Moodle takes its place in the set, not the end.
+        tiles.splice(3, 0, moodleTile);
         return tiles;
     }
     // A pin keeps the name it had when it was pinned, in that day's language. The tile shows the name of the current
@@ -754,15 +782,7 @@
         var live = links.find(function (a) { return homeKey(a.href) === key && cleanText(a); });
         return live ? cleanText(live) : pin.title;
     }
-    // The element the sections bar follows on Бакалавр: this week's work, else the latest grades (both drawn by overview.js).
-    function quickAfter() {
-        if (!/^\/student\/bachelor\/?$/i.test(location.pathname)) return null;
-        return document.querySelector('.univer-app-overview-work') || document.querySelector('.univer-app-overview-recent');
-    }
-    function quickPlaced(quick, after) {
-        if (after) return quick.previousElementSibling === after;
-        return quick.parentNode && quick.parentNode.firstElementChild === quick;
-    }
+    function quickPlaced(quick) { return quick.parentNode && quick.parentNode.firstElementChild === quick; }
     function quickBar(menu) {
         var quick = document.querySelector('.univer-app-quick');
         if (!homePages.test(location.pathname)) { quick?.remove(); return; }
@@ -772,15 +792,13 @@
         var taken = all.map(function (t) { return path(t.href) ?? t.href; }).concat(['/ssc/UserServiceList', '/ssc/StatementList']);
         var extra = pins.filter(function (p) { return taken.indexOf(path(p.url) ?? p.url) < 0; }).map(function (p) { return {title:pinTitle(p), url:p.url}; });
         var key = language + '|' + JSON.stringify(tiles.map(function (t) { return [t.title, t.href]; })) + JSON.stringify(extra) + orderKey;
-        // On Бакалавр the sections come after the day, grades and this week's work (the overview draws those), not above them.
-        var after = quickAfter();
-        if (quick && quick.__univerKey === key && quick.isConnected && quickPlaced(quick, after)) return;
+        if (quick && quick.__univerKey === key && quick.isConnected && quickPlaced(quick)) return;
         var frame = document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
         var body = frame?.querySelector(':scope>table.inner>tbody>tr>td.center') || frame;
         if (!body) return;
         if (body !== frame) mark(body, 'univer-app-home-body');
         if (!quick) { quick = document.createElement('nav'); quick.className = 'univer-app-quick'; owned.push(quick); }
-        if (!quickPlaced(quick, after)) { if (after) after.after(quick); else body.prepend(quick); }
+        if (!quickPlaced(quick)) body.prepend(quick);
         var first = !quick.__univerKey;
         quick.__univerKey = key; quick.setAttribute('aria-label', cleanText(menu.querySelector('summary')) || 'Univer');
         var previous = new Map(), oldUrls = new Set(), added = [], wanted = [];
@@ -848,12 +866,33 @@
         marked.add(node);
     }
     function content(node) { return node && !node.closest('#tools,.univer-app-menu,.univer-app-header,.univer-app-quick,#l5,.univer-app-overview,.univer-app-overview-grid,.univer-app-credentials,.univer-app-ssc-nav'); }
+    // The site calls its news page «Главная»; the tab says what it holds. The site's words come back in Original.
+    // The site's tab text can sit in a span inside .center (the active tab is coloured that way): take the first words at any depth.
+    function tabText(a) {
+        var walker = document.createTreeWalker(a.querySelector('.center') || a, NodeFilter.SHOW_TEXT), node;
+        while ((node = walker.nextNode())) if (node.data.trim()) return node;
+        return null;
+    }
+    function relabel(a, label) {
+        var node = tabText(a);
+        if (!node || node.data.trim() === label) return;
+        if (!a.hasAttribute('data-univer-was')) { a.setAttribute('data-univer-was', node.data); }
+        node.data = label; mark(a, 'data-univer-news', '1');
+    }
+    function restoreLabels() {
+        document.querySelectorAll('a[data-univer-was]').forEach(function (a) {
+            var node = tabText(a);
+            if (node) node.data = a.getAttribute('data-univer-was');
+            a.removeAttribute('data-univer-was'); a.removeAttribute('data-univer-news');
+        });
+    }
     function tabIcons() {
         document.querySelectorAll('.univer-app-tabs>a[href]').forEach(function (a) {
             var p = path(a.href) || '';
-            // Е-услуги moved to a home tile; the header keeps the two big study tabs.
-            if (/^\/ssc/i.test(p)) { mark(a, 'univer-app-tab-hidden'); return; }
-            var glyph = /^\/student\/bachelor/i.test(p) ? glyphs.cap : /^\/news|^\/$/.test(p) ? glyphs.home : null;
+            // The header holds the site's own three tabs: news (the site's «Главная»), Бакалавр and Е-услуги.
+            var news = /^\/news|^\/$/.test(p);
+            var glyph = /^\/student\/bachelor/i.test(p) ? glyphs.cap : news ? glyphs.home : /^\/ssc(\/|$)/i.test(p) ? glyphs.services : null;
+            if (news) relabel(a, text().news);
             if (!glyph) return;
             mark(a, 'univer-app-tab-icon'); if (a.style.getPropertyValue('--glyph') !== glyph) a.style.setProperty('--glyph', glyph);
         });
@@ -1095,6 +1134,7 @@
         window.__univerOverviewV1?.apply(language);
     }
     function releaseHubs() {
+        restoreLabels();
         marked.forEach(function (node) {
             ['univer-app-tab-icon','univer-app-tab-hidden','univer-app-panel','univer-app-panel-head','univer-app-panel-body','univer-app-gpa-source','univer-app-gpa-source-table','univer-app-home-body','univer-app-service-card','univer-app-service-hidden','univer-app-status','univer-app-credentials-source','univer-app-credentials-host','univer-app-after-credentials'].forEach(function (name) { node.classList.remove(name); });
             ['data-univer-hint','data-univer-tone'].forEach(function (name) { node.removeAttribute(name); });
@@ -1125,7 +1165,7 @@
         // Test hook: what New section would offer now.
         offered: offered,
         configure: function (list, order, gone) {
-            var next = Array.isArray(list) ? list.filter(function (p) { return p && typeof p.title === 'string' && typeof p.url === 'string' && !fixedHomeLink(p.url); }) : [];
+            var next = Array.isArray(list) ? list.filter(function (p) { return p && typeof p.title === 'string' && typeof p.url === 'string' && !coreHomeLink(p.url); }) : [];
             var key = JSON.stringify(next);
             var nextOrder = Array.isArray(order) ? order.filter(function (url) { return typeof url === 'string'; }) : tileOrder;
             var nextOrderKey = JSON.stringify(nextOrder);

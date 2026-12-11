@@ -5,6 +5,13 @@
     if (location.origin !== 'https://univer.kaznu.kz' || !document.body) return null;
     // A scrolled page has its pinned header where the reader is; the next visit opens at the top.
     if (scrollY > 4) return null;
+    // An open «Все разделы» list, a dialog or a modal lies over the page: the next visit would draw it over the cards.
+    // Nothing is kept until the page stands alone (shapes made with one open are version 2 and are dropped).
+    var covered = Array.from(document.querySelectorAll('.univer-app-menu[open], dialog[open], [role=dialog], #simplemodal-container, #simplemodal-overlay')).some(function (node) {
+        var r = node.getBoundingClientRect(), s = getComputedStyle(node);
+        return s.display !== 'none' && s.visibility !== 'hidden' && (r.width > 0 && r.height > 0);
+    });
+    if (covered) return null;
     var root = document.documentElement, width = root.clientWidth, outer = innerWidth, height = innerHeight, top = scrollY, limit = 700;
     var items = [], accents = new Set();
     function colour(value) {
@@ -118,5 +125,5 @@
     }
     if (line) add(1, {left:line.left, top:line.top + line.height * .22, width:line.right - line.left, height:Math.max(6, line.height * .56)}, 4);
     items = items.filter(function (item) { return !ruled.has(item) || item[3] >= 120; });
-    return JSON.stringify({v:2, w:width, o:outer, h:height, items:items});
+    return JSON.stringify({v:3, w:width, o:outer, h:height, items:items});
 })();

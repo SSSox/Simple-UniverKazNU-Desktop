@@ -158,8 +158,15 @@ namespace Univer.Desktop.Tests
         [InlineData("https://www.youtube.com/embed/x", false)]
         [InlineData("about:blank", false)]
         [InlineData("javascript:alert(1)", false)]
-        public void ChildFrame_AllowsOnlyUniverDocuments(string url, bool expected)
-        { Assert.Equal(expected, SitePolicy.ChildFrame(url)); }
+        [InlineData("https://aichatbot.kaznu.kz/student?embed=1", true)]
+        [InlineData("https://aichatbot.kaznu.kz/student/?embed=1", true)]
+        [InlineData("https://aichatbot.kaznu.kz/admin", false)]
+        [InlineData("http://aichatbot.kaznu.kz/student?embed=1", false)]
+        [InlineData("https://aichatbot.kaznu.kz:8443/student", false)]
+        [InlineData("https://user@aichatbot.kaznu.kz/student", false)]
+        [InlineData("https://aichatbot.kaznu.kz.evil.example/student", false)]
+        public void ChildFrame_AllowsOnlyUniverDocumentsAndTheAssistant(string url, bool expected)
+        { Assert.Equal(expected, SitePolicy.ChildFrame(url)); Assert.False(SitePolicy.AssistantFrame(url) && SitePolicy.Trusted(url)); }
 
         // A UMKD material that is a teacher's link: the real shape is a 0,00 б row without an extension whose address answers
         // 302 to Google Drive. Only a material address sent on to a named web host is such a link.

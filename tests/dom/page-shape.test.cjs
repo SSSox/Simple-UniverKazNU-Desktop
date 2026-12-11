@@ -32,7 +32,7 @@ test('a bar stuck to the window bottom (the news pager) is left out; the same ba
     // Not stuck: it stands where the page put it, well above the window's bottom.
     toggle: { left: 32, top: 320, width: 160, height: 36 }
   });
-  assert.equal(answer.v, 2);
+  assert.equal(answer.v, 3);
   const boxes = answer.items.filter((item) => item[0] === 0).map((item) => item.slice(1, 5).join(','));
   assert.deepEqual(boxes, ['32,100,900,200', '32,320,160,36']);
 });
@@ -123,4 +123,14 @@ test('reads computed style and bounding rect once per visible element and reuses
     [1, 56, 84, 174, 10, 4, 0, 0],
     [1, 56, 114, 70, 10, 4, 0, 0]
   ]);
+});
+
+test('nothing is taken while the «Все разделы» list, a dialog or a modal lies over the page', () => {
+  const body = '<div id="card" style="' + card + '"></div>';
+  const open = '<details id="menu" class="univer-app-menu" open><summary>Все разделы</summary><div>пункт</div></details>';
+  const rects = { card: { left: 32, top: 100, width: 900, height: 200 }, menu: { left: 32, top: 60, width: 300, height: 400 } };
+  assert.equal(shape(body + open, rects), null, 'open menu');
+  assert.equal(shape(body + '<details id="menu" class="univer-app-menu"><summary>Все разделы</summary></details>', Object.assign({}, rects, { menu: { left: 32, top: 60, width: 300, height: 30 } })).items.length > 0, true, 'closed menu');
+  assert.equal(shape(body + '<div id="menu" role="dialog">окно</div>', rects), null, 'dialog');
+  assert.equal(shape(body + '<div id="simplemodal-container">окно</div>', { card: rects.card, 'simplemodal-container': { left: 200, top: 100, width: 600, height: 300 } }), null, 'modal');
 });

@@ -34,6 +34,7 @@ function page(url) {
   scripts.forEach(script => w.eval(script));
   return { w, d: w.document, sent, close: () => w.close() };
 }
+const STARTER = ['Расписание', 'Расписание экзаменов', 'УМКД', 'СДО Moodle', 'Успеваемость', 'Текущая аттестация', 'IGPA', 'Калькулятор GPA', 'Учебный план', 'Дистанционные курсы', 'Тестирование'];
 const titles = p => Array.from(p.d.querySelectorAll('.univer-app-quick .univer-app-tile>a')).map(a => a.textContent);
 
 test('stored tile order combines fixed and pinned links, retains nodes and focus, and survives language changes', () => {
@@ -61,7 +62,7 @@ test('home shows study tiles with СДО Moodle beside them, then pinned section
     { title: 'Расписание', url: 'https://univer.kaznu.kz/student/myschedule/' }]);
   p.w.__univerDesktop.apply(true, false, 'ru');
   // A pin that repeats a study tile is not shown twice.
-  assert.deepEqual(titles(p), ['Расписание', 'Успеваемость', 'Транскрипт', 'УМКД', 'СДО Moodle', 'Е-услуги', 'Сообщения', 'Библиотека']);
+  assert.deepEqual(titles(p), STARTER.concat(['Сообщения', 'Библиотека']));
   const moodle = Array.from(p.d.querySelectorAll('.univer-app-quick a')).find(a => a.textContent === 'СДО Moodle');
   assert.equal(new URL(moodle.href).pathname, '/user/loginMoodle'); assert.equal(moodle.target, '');
   const library = Array.from(p.d.querySelectorAll('.univer-app-quick a')).find(a => a.textContent === 'Библиотека');
@@ -138,11 +139,13 @@ test('a pin saved in Russian is named in the current language: the app\'s word, 
     { title: 'Дистанционные курсы', url: 'https://univer.kaznu.kz/student/discussion/index/' },
     { title: 'Сообщения', url: 'https://univer.kaznu.kz/my/messages/index/' }, { title: 'Справка', url: 'https://univer.kaznu.kz/student/unknown/' }]);
   p.w.__univerDesktop.apply(true, false, 'en');
-  assert.deepEqual(titles(p).slice(-4), ['Current attestation', 'Distance courses', 'Messages', 'Справка']);
+  // Both pins repeat tiles of the starter set, so they appear once, named in the current language.
+  const named = (...names) => names.forEach(n => assert.ok(titles(p).includes(n), n));
+  assert.deepEqual(titles(p).slice(-2), ['Messages', 'Справка']); named('Current attestation', 'Distance courses');
   p.w.__univerDesktop.apply(true, false, 'kz');
-  assert.deepEqual(titles(p).slice(-4, -2), ['Ағымдағы аттестация', 'Қашықтан оқыту курстары']);
+  named('Ағымдағы аттестация', 'Қашықтан оқыту курстары');
   p.w.__univerDesktop.apply(true, false, 'ru');
-  assert.deepEqual(titles(p).slice(-4, -2), ['Текущая аттестация', 'Дистанционные курсы']);
+  named('Текущая аттестация', 'Дистанционные курсы');
   p.w.__univerDesktop.apply(false, false, 'ru'); p.close();
 });
 
@@ -350,5 +353,33 @@ test('a credential read left over from a released pass appends no second panel',
   reads[0](doc); for (let i = 0; i < 4; i++) await Promise.resolve();
   assert.equal(panels(), 1, 'the read released with its pass adds nothing');
   assert.equal(p.d.querySelectorAll('.univer-app-pending').length, 0);
+  p.close();
+});
+
+test('a student whose saved order comes from the earlier set keeps that set; a new order keeps the new one', () => {
+  const old = page('https://univer.kaznu.kz/news/student');
+  old.w.__univerShortcutsV1.configure([], ['https://univer.kaznu.kz/student/umkd/', 'https://univer.kaznu.kz/student/transcript/']);
+  old.w.__univerDesktop.apply(true, false, 'ru');
+  assert.deepEqual(titles(old).sort(), ['Расписание', 'Успеваемость', 'Транскрипт', 'УМКД', 'СДО Moodle', 'Е-услуги'].sort());
+  old.close();
+  const fresh = page('https://univer.kaznu.kz/news/student');
+  fresh.w.__univerShortcutsV1.configure([], ['https://univer.kaznu.kz/student/umkd/']);
+  fresh.w.__univerDesktop.apply(true, false, 'ru');
+  assert.equal(titles(fresh).length, STARTER.length); assert.equal(titles(fresh)[0], 'УМКД');
+  fresh.close();
+  // Her own pin of the transcript, moved in the grid, is not the earlier set.
+  const pinned = page('https://univer.kaznu.kz/news/student');
+  pinned.w.__univerShortcutsV1.configure([{ title: 'Транскрипт', url: 'https://univer.kaznu.kz/student/transcript/' }], ['https://univer.kaznu.kz/student/transcript/', 'https://univer.kaznu.kz/student/umkd/']);
+  pinned.w.__univerDesktop.apply(true, false, 'ru');
+  assert.equal(titles(pinned).length, STARTER.length + 1); assert.ok(titles(pinned).includes('Калькулятор GPA'));
+  pinned.close();
+});
+
+test('every default tile has its own icon, never the generic link mark', () => {
+  const p = page('https://univer.kaznu.kz/news/student');
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  const icons = Array.from(p.d.querySelectorAll('.univer-app-quick .univer-app-tile .univer-app-link-icon')).slice(0, STARTER.length).map(n => n.style.getPropertyValue('--glyph'));
+  const link = icons.filter(g => decodeURIComponent(g).indexOf('M10 14a4 4') >= 0);
+  assert.equal(icons.length, STARTER.length); assert.deepEqual(link, []);
   p.close();
 });

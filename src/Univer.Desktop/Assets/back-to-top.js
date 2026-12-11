@@ -5,7 +5,9 @@
    would pass under the button (a service's «Подать заявку»), the page column narrows once, as soon as such a control is
    there (as a rule when the page is set up), so the button stands beside the page. A window too short for the button or
    too narrow to spare the room keeps its full column, and there the button stays off a page where it would cover a
-   control. It hides while a dialog, menu or drag is under way. */
+   control. It hides while a dialog, menu or drag is under way. The site's assistant button (#kc-launch) owns the bottom right
+   corner on pages that have it: there «Наверх» stands to its left, centred on it, with a gap (the owner's request of
+   11 Dec 2026), and hides while the assistant window is open. */
 (function () {
     'use strict';
     if (location.origin !== 'https://univer.kaznu.kz' || window.__univerTopV1 || window !== window.top) return;
@@ -14,12 +16,14 @@
     var CONTROLS = 'a[href],button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[onclick],[contenteditable=""],[contenteditable=true]';
     var FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex]:not([tabindex="-1"])';
     // Open dialogs, menus and lists, and the tile bin while a tile is dragged: the button waits until they close.
-    var OPEN = '#univer-app-report,#simplemodal-container,.univer-app-add-layer,.univer-app-select,.univer-app-menu[open],.univer-app-trash-on,.modal.in,.modal.show,.ui-dialog';
+    var OPEN = '#univer-app-report,#simplemodal-container,.univer-app-add-layer,.univer-app-select,.univer-app-menu[open],.univer-app-trash-on,.modal.in,.modal.show,.ui-dialog,iframe[src*="aichatbot.kaznu.kz"]';
     // Right gap, gap below, height; shown past SHOW screens, hidden again above HIDE.
-    var EDGE = 24, LIFT = 56, HEIGHT = 40, PAD = 6, SHOW = 1.2, HIDE = 0.9;
+    var EDGE = 24, LIFT = 56, HEIGHT = 40, PAD = 6, SHOW = 1.2, HIDE = 0.9, GAP = 12;
+    // The place in use: EDGE/LIFT, or beside the site's assistant button (dock()).
+    var edge = EDGE, lift = LIFT;
     // The room: html[data-univer-top-room] in steps of 16 px, matched by desktop.js. Controls wider than NARROW and those
     // reaching past the window (inside a box that scrolls sideways) make none.
-    var ROOM = 'data-univer-top-room', NARROW = 480, OVERLAP = 24, MIN_ROOM = 144, MAX_ROOM = 240;
+    var ROOM = 'data-univer-top-room', NARROW = 480, OVERLAP = 24, MIN_ROOM = 144, MAX_ROOM = 320;
     // The button needs a window at least MIN_VIEW tall; the room is given only while MIN_COLUMN px of page (a phone's width)
     // remain beside it. The app's sidebar grows with the zoom: the QA window's page is 656 px at 150% (room made) and
     // 480 px at 200% (no room).
@@ -74,6 +78,24 @@
     }
     function show() { if (!visible) { visible = true; button.classList.add('on'); } }
     function hide() { if (visible) { visible = false; button.classList.remove('on'); } }
+    // The site's assistant button in the bottom right corner: «Наверх» moves left of it, its middle on the button's middle.
+    // A button elsewhere (or none) leaves the usual place. Returns whether the place changed.
+    function dock(size) {
+        var chat = document.getElementById('kc-launch'), e = EDGE, l = LIFT;
+        if (chat && chat.getClientRects().length) {
+            var s = getComputedStyle(chat), r = chat.getBoundingClientRect();
+            if (s.position === 'fixed' && s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 &&
+                r.right > size.width - 160 && r.bottom > size.height - 200) {
+                e = Math.max(EDGE, Math.round(size.width - r.left + GAP));
+                l = Math.max(8, Math.round(size.height - r.bottom + (r.height - HEIGHT) / 2));
+            }
+        }
+        if (e === edge && l === lift) return false;
+        edge = e; lift = l;
+        if (e === EDGE && l === LIFT) { button.style.removeProperty('right'); button.style.removeProperty('bottom'); }
+        else { button.style.setProperty('right', e + 'px'); button.style.setProperty('bottom', l + 'px'); }
+        return true;
+    }
     function dialogOpen() {
         return Array.prototype.some.call(document.querySelectorAll(OPEN), function (node) {
             if (!node.getClientRects().length) return false;
@@ -88,8 +110,8 @@
         var main = document.getElementById('l4'), page = document.documentElement.scrollHeight;
         if (!main || page <= size.height * (SHOW + 1)) return false;
         var y = window.scrollY || window.pageYOffset || 0;
-        var from = size.height * (HIDE + 1) - LIFT - HEIGHT - PAD, to = page - LIFT + PAD;
-        var left = size.width - EDGE - width - PAD, right = size.width - EDGE + PAD;
+        var from = size.height * (HIDE + 1) - lift - HEIGHT - PAD, to = page - lift + PAD;
+        var left = size.width - edge - width - PAD, right = size.width - edge + PAD;
         return Array.prototype.some.call(main.querySelectorAll(CONTROLS), function (node) {
             var box = node.getBoundingClientRect();
             if (!box.width || !box.height || box.width > NARROW || box.right > size.width + 1) return false;
@@ -103,7 +125,7 @@
     // The width is the layout one (offsetWidth), so a press, which scales the button, does not change the room.
     function room(size, force) {
         var root = document.documentElement, width = button.offsetWidth || 120;
-        var need = Math.min(MAX_ROOM, Math.max(MIN_ROOM, Math.ceil((EDGE + width + 16) / 16) * 16)) + '';
+        var need = Math.min(MAX_ROOM, Math.max(MIN_ROOM, Math.ceil((edge + width + 16) / 16) * 16)) + '';
         var home = root.classList.contains('univer-app-home'), held = root.getAttribute(ROOM);
         var fits = size.width - need * (home ? 2 : 1) >= (home ? HOME_COLUMN : MIN_COLUMN);
         if (home && size.width >= HOME_COLUMN) {
@@ -121,7 +143,7 @@
         // The app asks again with every poll. A page that looks as it did at the last check (the same window, height and
         // number of elements) has its controls where they were: they are not measured again, whether a control was found or not.
         var main = document.getElementById('l4');
-        var mark = [size.width, size.height, width, root.scrollHeight, main ? main.getElementsByTagName('*').length : 0].join('|');
+        var mark = [size.width, size.height, width, edge, lift, root.scrollHeight, main ? main.getElementsByTagName('*').length : 0].join('|');
         var found;
         if (!force && mark === lastMark) found = lastFound;
         else { found = crowded(size, width); lastMark = mark; lastFound = found; }
@@ -133,6 +155,7 @@
         if (!enabled) return;
         ensure();
         var size = view(), y = window.scrollY || window.pageYOffset || 0;
+        if (dock(size)) force = true;
         room(size, force === true);
         var wanted = visible ? y >= size.height * HIDE : y > size.height * SHOW;
         if (!wanted || size.height < MIN_VIEW || cramped || dialogOpen()) hide(); else show();
@@ -164,7 +187,7 @@
         configure: function (on, lang) {
             enabled = !!on; language = WORDS[lang] ? lang : 'ru';
             if (enabled) { refresh(); return; }
-            clearTimeout(idle); idle = 0; visible = false; checked = 0; cramped = false; lastMark = ''; lastFound = false;
+            clearTimeout(idle); idle = 0; visible = false; checked = 0; cramped = false; lastMark = ''; lastFound = false; edge = EDGE; lift = LIFT;
             document.documentElement.removeAttribute(ROOM);
             if (host) { host.remove(); host = null; button = label = null; }
         },

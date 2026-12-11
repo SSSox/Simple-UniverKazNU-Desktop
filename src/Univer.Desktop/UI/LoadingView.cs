@@ -192,7 +192,8 @@ namespace Univer.Desktop.UI
                     }
                     break;
                 case Shape.Bachelor:
-                    // The page's blocks in their order: the student card (name, programme, classes today), the two GPA cards, then today's classes and the grades side by side (stacked when narrow), the tiles last.
+                    // The page's blocks in their order: the tiles, the student card (name, programme, classes today), the two GPA cards, then today's classes and the grades side by side (stacked when narrow).
+                    y = Tiles(y);
                     var studentCard = box(left, y, pageWidth, d(88)); block(studentCard, d(12), Card, Edge);
                     bar(studentCard.Left + d(20), studentCard.Top + d(16), Math.Min(d(260), pageWidth * .5f), d(18), d(4));
                     bar(studentCard.Left + d(20), studentCard.Top + d(44), Math.Min(d(380), pageWidth * .7f), d(12), d(4));
@@ -231,8 +232,6 @@ namespace Univer.Desktop.UI
                                 if (n < 7) block(box(panelBox.Left + d(20), rowTop + d(46), panelBox.Width - d(40), 1), 0, Edge, Edge);
                             }
                     }
-                    var shownPanels = panelColumns == 1 ? d(panelHeights[0]) + panelGap + d(panelHeights[1]) : d(panelHeights[1]);
-                    if (y + shownPanels + d(16) < Height) Tiles(y + shownPanels + d(16));
                     break;
                 case Shape.Schedule:
                     left += d(10); right -= d(10); pageWidth -= d(20);

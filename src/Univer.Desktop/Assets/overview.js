@@ -546,8 +546,11 @@
         var recent = panel('univer-app-overview-recent', text().recent, '/student/attendance/full/', text().allGrades); owned.push(recent.box);
         grid.after(recent.box);
         var weekWork = work(recent.box);
-        var card = studentCard(), host = document.querySelector('.univer-app-home-body') || document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
-        if (card && host) { owned.push(card.box); host.prepend(card.box); }
+        // The same cell the sections bar goes into (shortcuts.js quickBar), found the same way: this may run before that
+        // module has marked it, and the outer cell would put the card above the whole inner table, bar included.
+        var frame = document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
+        var card = studentCard(), host = document.querySelector('.univer-app-home-body') || frame?.querySelector(':scope>table.inner>tbody>tr>td.center') || frame;
+        if (card && host) { owned.push(card.box); var bar = host.firstElementChild; if (bar && bar.classList.contains('univer-app-quick')) bar.after(card.box); else host.prepend(card.box); }
         function countClasses(lessons) { if (card) card.count.textContent = text().classesToday + ': ' + (lessons || []).length; }
         function showWeek(number) { if (card) card.week.textContent = number ? text().weekLabel + ' ' + number : ''; }
         var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;

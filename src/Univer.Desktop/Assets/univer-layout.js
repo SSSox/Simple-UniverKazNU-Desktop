@@ -1330,6 +1330,8 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         }
         // Home tiles, pins and the useful links inside "All sections" (shortcuts.js) follow the menu's current links.
         window.__univerShortcutsV1?.apply(selectedLanguage);
+        // The site's assistant window: a loading/failed state over its frame instead of a blank sheet (assistant.js).
+        window.__univerAssistantV1?.apply(selectedLanguage);
         document.querySelectorAll('#l4 form table.cols').forEach(function (table) { table.classList.add('univer-app-form-table'); });
         // Single-cell "no data" rows inside real tables become a quiet empty state.
         document.querySelectorAll('#l4 table tr').forEach(function (row) {
@@ -1747,6 +1749,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             pageMarkers.forEach(function(value,node){if(value===null)node.removeAttribute('aria-current');else node.setAttribute('aria-current',value);});pageMarkers.clear();
             window.__univerNewsV1?.release();
             window.__univerShortcutsV1?.release();
+            window.__univerAssistantV1?.release();
             window.__univerStudyV1?.release();
             window.__univerPagesV1?.release();
             window.__univerTasksV1?.release();

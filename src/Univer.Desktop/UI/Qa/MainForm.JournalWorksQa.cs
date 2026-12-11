@@ -46,14 +46,15 @@ namespace Univer.Desktop.UI
                 "var ratio=function(n){var back='',e=n;while(e&&!back){var c=getComputedStyle(e).backgroundColor;if(!/rgba\\(.*,\\s*0\\)|transparent/.test(c))back=c;e=e.parentElement}var f=lum(getComputedStyle(n).color),g=lum(back||'rgb(255,255,255)');return (Math.max(f,g)+.05)/(Math.min(f,g)+.05)};" +
                 "var items=Array.from(document.querySelectorAll('.univer-app-work')),inside=items.length&&items.every(function(li){var r=li.getBoundingClientRect();return r.height>0&&r.left>=0&&r.right<=innerWidth+1});" +
                 "var low=Math.min.apply(null,Array.from(document.querySelectorAll('.univer-app-work-topic,.univer-app-work-date,.univer-app-work-score small')).map(ratio));if(items[0])window.scrollTo({top:scrollY+items[0].getBoundingClientRect().top-170,behavior:'instant'});" +
-                "return (inside&&document.documentElement.scrollWidth<=innerWidth+2)+'|'+low.toFixed(2)})()";
+                "var out=items.filter(function(li){var r=li.getBoundingClientRect();return !(r.height>0&&r.left>=0&&r.right<=innerWidth+1)}).map(function(li){var r=li.getBoundingClientRect();return Math.round(r.left)+'-'+Math.round(r.right)});" +
+                "return (inside&&document.documentElement.scrollWidth<=innerWidth+2)+'|'+low.toFixed(2)+'|'+innerWidth+'/'+document.documentElement.scrollWidth+'/'+items.length+'/'+out.join(',')})()";
             Func<string, Task> look = async name =>
             {
                 await Task.Delay(250);
                 var seen = (await AutomationController.EvaluateAsync(main, looks) ?? "").Split('|'); double ratio = 0;
                 QaTrace("journal-works " + name + " " + string.Join("|", seen));
-                Check(seen.Length == 2 && seen[0] == "true" && double.TryParse(seen[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ratio) && ratio >= 4.5,
-                    "graded work rows fit the window and their topic, date and maximum keep 4.5:1 contrast (" + name + ")", results);
+                Check(seen.Length >= 2 && seen[0] == "true" && double.TryParse(seen[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ratio) && ratio >= 4.5,
+                    "graded work rows fit the window and their topic, date and maximum keep 4.5:1 contrast (" + name + ": " + string.Join("|", seen) + ")", results);
                 using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "journal-works-" + name + ".png"), (await client.Page.CaptureScreenshotAsync()).Data);
             };
             try
@@ -69,7 +70,7 @@ namespace Univer.Desktop.UI
                 Check(await AutomationController.EvaluateAsync(main, "(function(){var p=Array.from(document.querySelectorAll('.univer-app-works-period')).map(function(n){return n.textContent}).join('|'),t=document.querySelector('table.inner');return p+'/'+!!t.closest('[hidden]')+'/'+document.querySelector('.univer-app-attendance-grid-toggle').textContent})()") == "РК1сумма 12 из 100/true/Показать сетку журнала",
                     "the grades sit under their control period with its total, and the site's grid waits behind a button", results);
                 await look("light");
-                var lit = await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-attendance-grid-toggle').click();var li=document.querySelectorAll('li.univer-app-work')[2];li.dispatchEvent(new MouseEvent('mouseenter'));var c=document.querySelector('td.univer-app-work-lit'),r=c&&c.getBoundingClientRect();if(c)window.scrollTo({top:scrollY+r.top-200,behavior:'instant'});return c&&r.height>0?c.title+'/'+(getComputedStyle(c).boxShadow.indexOf('inset')>=0)+'/'+document.querySelector('.univer-app-attendance-grid-toggle').getAttribute('aria-expanded'):'none'})()");
+                var lit = await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-attendance-grid-toggle').click();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();document.querySelectorAll('li.univer-app-work').forEach(function(n){n.dispatchEvent(new MouseEvent('mouseleave'))});var li=document.querySelectorAll('li.univer-app-work')[2];li.dispatchEvent(new MouseEvent('mouseenter'));var all=document.querySelectorAll('td.univer-app-work-lit'),c=all.length===1?all[0]:null,r=c&&c.getBoundingClientRect();if(c)window.scrollTo({top:scrollY+r.top-200,behavior:'instant'});return c&&r.height>0?c.title+'/'+(getComputedStyle(c).boxShadow.indexOf('inset')>=0)+'/'+document.querySelector('.univer-app-attendance-grid-toggle').getAttribute('aria-expanded'):'none'})()");
                 QaTrace("journal-works grid " + lit);
                 Check(lit == "семинар 4/true/true", "the grid opens from its button and pointing at a row lights that row's cell", results);
                 await Task.Delay(200);

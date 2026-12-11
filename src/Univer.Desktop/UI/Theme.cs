@@ -289,7 +289,7 @@ namespace Univer.Desktop.UI
         public override Color SeparatorDark => Theme.Current.Line;
         public override Color SeparatorLight => Theme.Current.Raised;
     }
-    internal enum UiIcon { None, Award, Laptop, Home, Downloads, Settings, External, Back, Forward, Reload, Menu, Plus, Minus, Eye, EyeOff, Lock, Person, Close, Check, Info, Warning, Calendar, Book, Journal, Folder, Sort, Cap, Search, Up, Down, Bell, File, Left, Right, Present }
+    internal enum UiIcon { None, Award, Laptop, Home, Downloads, Settings, External, Back, Forward, Reload, Menu, Plus, Minus, Eye, EyeOff, Lock, Person, Close, Check, Info, Warning, Calendar, Book, Journal, Folder, Sort, Cap, Search, Up, Down, Bell, File, Left, Right, Present, Calculator, Plan }
     internal static class Icons
     {
         // One stroke for the whole shell: 1.9 grid units is about 1.4 px at the usual 18 px box.

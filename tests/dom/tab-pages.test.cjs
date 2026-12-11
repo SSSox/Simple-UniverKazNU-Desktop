@@ -125,7 +125,6 @@ test('Е-услуги desk describes its two real links; print and Wi-Fi sign-in
   assert.match(card.getAttribute('data-univer-hint'), /Справки/);
   assert.ok(p.d.querySelector('.univer-app-ssc-nav').hidden);
   card.click(); assert.equal(clicks, 1);
-  assert.equal(p.d.querySelector('.univer-app-tab-icon,.univer-app-tabs a[href="/ssc/"]:not(.univer-app-tab-hidden)'), p.d.querySelector('.univer-app-tab-icon'));
   const panel = p.d.querySelector('.univer-app-credentials'), values = Array.from(panel.querySelectorAll('.univer-app-credential-value'));
   assert.equal(panel.querySelector('h3').textContent, 'Логин и пароль для системы print.kaznu.kz и WiFi-сети КазНУ');
   assert.ok(p.d.getElementById('secret').classList.contains('univer-app-credentials-source'));
@@ -335,9 +334,9 @@ test('observed separate menu row and nested home content keep tiles with the pag
   let click = 0; values[1].addEventListener('click', () => click++);
   const sourceParent = source.parentElement, recordsParent = records.parentElement;
   p.w.__univerDesktop.apply(true, false, 'ru');
-  // Бакалавр: the sections bar follows the day, grades and this week's work, not the GPA above them.
-  const quick = body.querySelector('.univer-app-quick'), before = quick && quick.previousElementSibling;
-  assert.ok(before && /univer-app-overview-(work|recent)/.test(before.className), 'sections bar comes after the overview blocks');
+  // Бакалавр: the sections bar is the first block, as on the other pages.
+  const quick = body.querySelector('.univer-app-quick');
+  assert.ok(quick && body.firstElementChild === quick, 'sections bar leads the page');
   assert.equal(carrier.querySelector('.univer-app-quick'), null);
   assert.ok(source.classList.contains('univer-app-gpa-source-table'));
   assert.ok(recordsParent.classList.contains('univer-app-panel-body'));
@@ -394,4 +393,33 @@ test('services navigation builds nothing on a services page without the content 
   for (let i = 0; i < 5; i++) w.__univerShortcutsV1.apply('ru');
   assert.equal(navs, 0); assert.equal(w.document.querySelector('.univer-app-ssc-nav'), null);
   w.__univerShortcutsV1.release(); w.close();
+});
+
+test('the news tab is renamed when its words sit in a span inside .center, as on the site\'s active tab', () => {
+  const p = page('<p>Новости</p>', 'https://univer.kaznu.kz/news/student/1/');
+  const tab = p.d.getElementById('tab-home'); tab.querySelector('.center').innerHTML = '<span style="color:#1b5fa6">Главная</span>';
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  assert.equal(tab.textContent, 'Новости');
+  p.w.__univerDesktop.apply(false, false, 'ru');
+  assert.equal(tab.querySelector('span').textContent, 'Главная');
+  p.close();
+});
+
+test('the header holds three tabs: news (the site\'s «Главная»), Бакалавр and Е-услуги, each with an icon; Original brings the site\'s words back', () => {
+  for (const [lang, news] of [['ru', 'Новости'], ['kz', 'Жаңалықтар'], ['en', 'News']]) {
+    const p = page('<p>Информационный бюллетень</p>', 'https://univer.kaznu.kz/student/bachelor/');
+    p.w.__univerDesktop.apply(true, false, lang);
+    assert.equal(p.d.querySelector('#tab-home .center').textContent, news);
+    for (const id of ['tab-home', 'tab-b', 'tab-e']) {
+      const tab = p.d.getElementById(id);
+      assert.ok(tab.classList.contains('univer-app-tab-icon'), id + ' has an icon'); assert.ok(!tab.classList.contains('univer-app-tab-hidden'), id + ' is shown');
+    }
+    assert.equal(p.d.getElementById('tab-e').getAttribute('href'), '/ssc/');
+    p.w.__univerDesktop.apply(true, false, lang);
+    assert.equal(p.d.querySelector('#tab-home .center').textContent, news);
+    p.w.__univerDesktop.apply(false, false, lang);
+    assert.equal(p.d.querySelector('#tab-home .center').textContent, 'Главная');
+    assert.equal(p.d.querySelector('[data-univer-was],[data-univer-news]'), null);
+    p.close();
+  }
 });

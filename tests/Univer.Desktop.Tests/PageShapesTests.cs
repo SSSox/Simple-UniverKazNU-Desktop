@@ -8,7 +8,7 @@ namespace Univer.Desktop.Tests
     // and only the site's own pages are remembered.
     public class PageShapesTests
     {
-        private const string Answer = "{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,32,100,1024,140,10,1,1],[1,48,120,300,10,4,0,0]]}";
+        private const string Answer = "{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,32,100,1024,140,10,1,1],[1,48,120,300,10,4,0,0]]}";
 
         [Fact]
         public void AWellFormedAnswerIsAShape()
@@ -25,14 +25,14 @@ namespace Univer.Desktop.Tests
         [InlineData("")]
         [InlineData("not json")]
         [InlineData("{\"v\":1,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
-        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,0]]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[2,1,1,1,1,0,0,0]]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,4,0]]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,\"1\",1,1,1,0,0,0]]}")]
-        [InlineData("{\"v\":2,\"w\":1104,\"o\":900,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
-        [InlineData("{\"v\":2,\"w\":50,\"o\":50,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
+        [InlineData("{\"v\":4,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,0]]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[2,1,1,1,1,0,0,0]]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,1,1,1,1,0,4,0]]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,\"1\",1,1,1,0,0,0]]}")]
+        [InlineData("{\"v\":3,\"w\":1104,\"o\":900,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
+        [InlineData("{\"v\":3,\"w\":50,\"o\":50,\"h\":777,\"items\":[[0,1,1,1,1,0,0,0]]}")]
         public void AMalformedAnswerIsNoShapeAtAll(string json)
         {
             Assert.Null(PageShape.Parse(json));
@@ -44,14 +44,16 @@ namespace Univer.Desktop.Tests
             // Version 1 took bars stuck to the window's bottom (the news pager) as part of the first screen.
             const string old = "{\"v\":1,\"pages\":[{\"k\":\"/news/student/#\",\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,32,100,1024,140,10,1,1]]}]}";
             Assert.Equal(0, PageShapes.Load(old).Count);
-            Assert.Equal(1, PageShapes.Load(old.Replace("\"v\":1", "\"v\":2")).Count);
+            // Version 2 could be taken while the sections menu or a dialog covered the page.
+            Assert.Equal(0, PageShapes.Load(old.Replace("\"v\":1", "\"v\":2")).Count);
+            Assert.Equal(1, PageShapes.Load(old.Replace("\"v\":1", "\"v\":3")).Count);
         }
 
         [Fact]
         public void TooManyItemsAreRefused()
         {
             var items = string.Join(",", System.Linq.Enumerable.Repeat("[1,1,1,1,1,0,0,0]", PageShape.MaxItems + 1));
-            Assert.Null(PageShape.Parse("{\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[" + items + "]}"));
+            Assert.Null(PageShape.Parse("{\"v\":3,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[" + items + "]}"));
         }
 
         [Fact]
@@ -123,8 +125,8 @@ namespace Univer.Desktop.Tests
         [Fact]
         public void LoadHandlesExtraEntryVersionAndMixedInvalidPages()
         {
-            const string mixed = "{\"v\":2,\"pages\":[" +
-                "{\"k\":\"/first\",\"v\":2,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,32,100,500,80,8,1,1]]}," +
+            const string mixed = "{\"v\":3,\"pages\":[" +
+                "{\"k\":\"/first\",\"v\":4,\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[0,32,100,500,80,8,1,1]]}," +
                 "{\"k\":\"/bad\",\"w\":10,\"o\":10,\"h\":10,\"items\":[[0,1,1,1,1,0,0,0]]}," +
                 "{\"k\":\"/second\",\"w\":1104,\"o\":1104,\"h\":777,\"items\":[[1,48,120,300,10,4,0,0]]}" +
                 "]}";
@@ -140,7 +142,7 @@ namespace Univer.Desktop.Tests
         {
             var shapes = new PageShapes();
             var first = PageShape.Parse(Answer);
-            var second = PageShape.Parse("{\"v\":2,\"w\":1000,\"o\":1000,\"h\":700,\"items\":[[0,10,20,300,40,6,2,0]]}");
+            var second = PageShape.Parse("{\"v\":3,\"w\":1000,\"o\":1000,\"h\":700,\"items\":[[0,10,20,300,40,6,2,0]]}");
             shapes.Remember("https://univer.kaznu.kz/student/myschedule/", first);
 
             var snapshot = shapes.Clone();

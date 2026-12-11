@@ -6,7 +6,7 @@ namespace Univer.Desktop.UI
     {
         private static readonly Dictionary<string, string[]> values = new Dictionary<string, string[]>
         {
-            { "home", new[] { "Главная", "Басты бет", "Home" } },
+            { "home", new[] { "Новости", "Жаңалықтар", "News" } },
             { "appTitle", new[] { "Univer · КазНУ", "Univer · ҚазҰУ", "Univer · KazNU" } },
             { "alreadyRunning", new[] { "Univer уже запущен.", "Univer іске қосылып тұр.", "Univer is already running." } },
             { "stageWelcome", new[] { "Миниатюра приложения: расписание, отметка и сохранённый файл", "Қолданба көрінісі: кесте, баға және сақталған файл", "A miniature of the app: the schedule, a mark and a saved file" } },
@@ -306,7 +306,14 @@ namespace Univer.Desktop.UI
             { "zoomOut", new[] { "Уменьшить", "Кішірейту", "Zoom out" } },
             { "expandSidebar", new[] { "Показать названия разделов", "Бөлім атауларын көрсету", "Show section names" } },
             { "collapseSidebar", new[] { "Свернуть боковую панель", "Бүйірлік панельді жию", "Collapse sidebar" } },
-            { "groupPortal", new[] { "Кабинет", "Кабинет", "Portal" } },
+            { "groupMain", new[] { "Главное", "Басты", "Main" } },
+            { "groupStudy", new[] { "Учёба", "Оқу", "Study" } },
+            { "groupMaterials", new[] { "Материалы", "Материалдар", "Materials" } },
+            { "gpa", new[] { "Калькулятор GPA", "GPA калькуляторы", "GPA calculator" } },
+            { "gpaHint", new[] { "Расчёт GPA по баллам и оценкам", "Балдар мен бағалар бойынша GPA есептеу", "GPA from scores and letters" } },
+            { "plan", new[] { "Учебный план", "Оқу жоспары", "Study plan" } },
+            { "planHint", new[] { "Дисциплины по семестрам", "Семестрлер бойынша пәндер", "Courses by semester" } },
+            { "bachelorHint", new[] { "Карточка студента, GPA, пары и оценки", "Студент карточкасы, GPA, сабақтар мен бағалар", "Student card, GPA, classes and grades" } },
             { "groupApp", new[] { "Приложение", "Қолданба", "App" } },
             { "homeHint", new[] { "Новости и объявления Univer", "Univer жаңалықтары мен хабарландырулары", "Univer news and announcements" } },
             { "scheduleHint", new[] { "Расписание занятий на неделю", "Апталық сабақ кестесі", "Weekly class schedule" } },

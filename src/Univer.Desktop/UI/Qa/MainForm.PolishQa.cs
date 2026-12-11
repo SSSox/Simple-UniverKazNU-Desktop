@@ -25,7 +25,7 @@ namespace Univer.Desktop.UI
         {
             return "<style>table{border-collapse:collapse;border-spacing:0}td{padding:0}</style><table class='wrappertable'><tr id='l1'><td class='header'>КазНУ<a href='/lang/change/kz/'><img src='/img/kz.png'></a><img src='/img/ru.png'><a href='/lang/change/en/'><img src='/img/en.png'></a></td></tr>" +
                 "<tr id='l2'><td><div id='logo'></div><div class='links'><a href='/user/pass/'>Профиль</a><a href='/user/logout'>Выход</a></div></td></tr>" +
-                "<tr id='l3'><td class='center'><a " + (bachelor ? "" : "class='active' ") + "href='/news/student'><div class='center'><span>Главная</span></div></a><a " + (bachelor ? "class='active' " : "") + "href='/student/bachelor/'><div class='center'>Бакалавр</div></a></td></tr>" +
+                "<tr id='l3'><td class='center'><a " + (bachelor ? "" : "class='active' ") + "href='/news/student'><div class='center'><span>Главная</span></div></a><a " + (bachelor ? "class='active' " : "") + "href='/student/bachelor/'><div class='center'>Бакалавр</div></a><a href='/ssc/'><div class='center'>Е-услуги</div></a></td></tr>" +
                 PolishMenu + "<tr id='l4'><td><table class='inner'><tr><td class='left'></td><td class='center'>" + body + "</td><td class='right'></td></tr></table></td></tr></table>";
         }
         private static string PolishCourse(string name, string first, string second)
@@ -109,7 +109,8 @@ namespace Univer.Desktop.UI
             }
             SetZoom(100); await Task.Delay(200);
             SaveBitmap(sidebar, Path.Combine(qa, "polish-sidebar-100.png"));
-            Check(sideHome.Height == SZ(36) && scheduleButton.Top - sideHome.Bottom == SZ(40) - SZ(36), "the sections read as separate buttons", results);
+            var rowGap = sideHome.Top - bachelorButton.Bottom;
+            Check(sideHome.Height >= SZ(22) && rowGap >= SZ(2) && rowGap <= SZ(4) && scheduleButton.Top - sideHome.Bottom >= rowGap + SZ(30), "the sections read as separate buttons, and a group starts after a wider gap", results);
             using (var form = new SettingsForm(new Credentials { Login = "QA student", Password = "synthetic fixture" }, prefs))
             {
                 form.Opacity = 0; form.ShowInTaskbar = false; form.Show(this); await Task.Delay(120);

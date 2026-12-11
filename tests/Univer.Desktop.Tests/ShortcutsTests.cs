@@ -68,7 +68,6 @@ namespace Univer.Desktop.Tests
         [Theory]
         [InlineData("/student/myschedule/")]
         [InlineData("/student/attendance/full")]
-        [InlineData("/student/transcript/")]
         [InlineData("/student/umkd/")]
         [InlineData("/user/loginMoodle")]
         [InlineData("/ssc/")]
@@ -84,6 +83,20 @@ namespace Univer.Desktop.Tests
             Assert.Contains(url, Shortcuts.NormalizeOrder(new[] { url }));
             Assert.False(Shortcuts.FixedHomeLink(url + "?view=other"));
             Assert.False(Shortcuts.FixedHomeLink("https://lib.kaznu.kz" + path));
+        }
+        // A page only one home set shows stays a student's own pin, and any tile of either set can be hidden.
+        [Theory]
+        [InlineData("/student/transcript/")]
+        [InlineData("/student/attestation/")]
+        [InlineData("/student/discussion/index/")]
+        [InlineData("/my/calculatorgpa/")]
+        public void PagesOfOneSet_StayPinnable_AndCanBeHidden(string path)
+        {
+            var url = SitePolicy.Origin + path;
+            Assert.Equal(url, Shortcuts.Normalize(new[] { new PinnedLink { Title = "Own", Url = url } }).Single().Url);
+            Assert.Single(Shortcuts.Apply(new List<PinnedLink>(), new JavaScriptSerializer().Serialize(new { pin = true, title = "Own", url })));
+            Assert.True(Shortcuts.FixedHomeLink(url));
+            Assert.Equal(new[] { url }, Shortcuts.NormalizeHidden(new[] { url }));
         }
         [Theory]
         [InlineData("javascript:alert(1)")]

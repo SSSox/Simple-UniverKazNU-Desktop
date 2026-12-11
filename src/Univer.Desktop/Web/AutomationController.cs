@@ -20,8 +20,13 @@ namespace Univer.Desktop.Web
         private const int LanguageAttempts = 3;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         // Page scripts in load order, read once per process and reused by every session and registration.
-        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "gpa-calc.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
+        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "gpa-calc.js", "assistant.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
         private readonly string bundle = Bundle.Value;
+        // The assistant's frame is another site's process, which the document-start registration never reaches: it gets only
+        // assistant.js (labels and spacing, no sender, no automation) once its document has loaded.
+        private static readonly Lazy<string> AssistantSource = new Lazy<string>(() => Scripts("assistant.js"));
+        public static string AssistantFrameScript(string language, bool dark)
+        { return "(function(){'use strict';var __univerLang='" + (language == "kz" || language == "en" ? language : "ru") + "',__univerDark=" + (dark ? "true" : "false") + ";\n" + AssistantSource.Value + "\n})();"; }
         // Program reads the scripts on a worker while Chromium starts; the first session then finds them ready.
         public static void LoadScriptsEarly() { var unused = Bundle.Value; }
         // The scripts name the origin themselves; ScriptBundle rewrites it from SitePolicy, the single native source.
@@ -58,7 +63,7 @@ namespace Univer.Desktop.Web
             // Parsed: the view is applied and the app is told at once, so the page is uncovered now and not at the next poll.
             // The page's own clock times the bundle and the view (QA step "speed" reads __univerTimingV1); it is bound before any
             // page script runs, so a replaced performance.now is never called.
-            return "const " + automationBinding + "=" + "(function(__univerNative){'use strict';var __now=performance.now.bind(performance),__start=__now(),__bundle=0,__view=0;\n" + bundle + "\nvar __automation=window.__univerAutomationV1;if(__automation)Object.freeze(__automation);__bundle=__now()-__start;" + TimingScript + WakeScript + ConfigurePaint(active) + Early(prefs) +
+            return "const " + automationBinding + "=" + "(function(__univerNative){'use strict';var __now=performance.now.bind(performance),__start=__now(),__bundle=0,__view=0,__univerLang=" + Quote(prefs.Language) + ";\n" + bundle + "\nvar __automation=window.__univerAutomationV1;if(__automation)Object.freeze(__automation);__bundle=__now()-__start;" + TimingScript + WakeScript + ConfigurePaint(active) + Early(prefs) +
                 "document.addEventListener('DOMContentLoaded',function(){var at=__now(),__changed=false;try{" + ApplyView(prefs, viewer) + "}finally{__view=__now()-at;if(__univerNative)__univerNative('univer-dom');}},{once:true});return __automation;\n})(" +
                 NativeChannel.Script(MessageKey) + ");";
         }

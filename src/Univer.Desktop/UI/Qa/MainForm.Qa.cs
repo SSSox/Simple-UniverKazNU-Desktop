@@ -36,7 +36,7 @@ namespace Univer.Desktop.UI
                     QaStep("navigation", () => NavigationQaAsync(qa, results)),
                     QaStep("document", () => DocumentQaAsync(qa, results)),
                     QaStep("presentation", () => PresentationQaAsync(qa, results)),
-                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)),
+                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)), QaStep("assistant", () => AssistantQaAsync(qa, results)),
                     QaStep("form-download", () => FormDownloadQaAsync(results)),
                     QaStep("layout-load", () => LayoutLoadQaAsync(results)),
                     QaStep("downloads", () => DownloadsQaAsync(qa, results)),
@@ -70,10 +70,12 @@ namespace Univer.Desktop.UI
                     QaStep("lock", () => LockQaAsync(qa, results)),
                     QaStep("logout", () => LogoutQaAsync(results))
                 };
-                if (only != null && !steps.Exists(step => step.Key == only)) throw new ArgumentException("Unknown self-test step: " + only);
+                // One step, or several separated by commas (to repeat what an earlier step leaves for the next).
+                var chosen = only?.Split(',');
+                if (chosen != null) foreach (var name in chosen) if (!steps.Exists(step => step.Key == name)) throw new ArgumentException("Unknown self-test step: " + name);
                 foreach (var step in steps)
                 {
-                    if (only != null && step.Key != only) continue;
+                    if (chosen != null && Array.IndexOf(chosen, step.Key) < 0) continue;
                     await RestoreQaWindowAsync();
                     var clock = System.Diagnostics.Stopwatch.StartNew(); QaTrace(step.Key + "-start"); await step.Value(); QaTrace(step.Key + "-done " + clock.ElapsedMilliseconds + " ms");
                 }

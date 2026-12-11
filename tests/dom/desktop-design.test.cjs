@@ -188,7 +188,7 @@ test('home shortcuts follow site menu links that appear after the first adaptati
   const p = page(shell.replace('CONTENT', ''), 'https://univer.kaznu.kz/news/student');
   apply(p);
   const tiles = () => Array.from(p.d.querySelectorAll('.univer-app-quick a'));
-  assert.deepEqual(tiles().map(a => a.textContent), ['Расписание', 'Успеваемость', 'Транскрипт', 'УМКД', 'СДО Moodle', 'Е-услуги']);
+  assert.deepEqual(tiles().map(a => a.textContent), ['Расписание', 'Расписание экзаменов', 'УМКД', 'СДО Moodle', 'Успеваемость', 'Текущая аттестация', 'IGPA', 'Калькулятор GPA', 'Учебный план', 'Дистанционные курсы', 'Тестирование']);
   p.d.getElementById('links').insertAdjacentHTML('beforeend', '<li><a id="umkd-site" href="/student/umkd/">УМКД</a></li>');
   await new Promise(r => setTimeout(r, 250));
   let clicks = 0; p.d.getElementById('umkd-site').addEventListener('click', e => { e.preventDefault(); clicks++; });

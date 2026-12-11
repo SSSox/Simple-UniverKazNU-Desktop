@@ -40,8 +40,18 @@ namespace Univer.Desktop.Core
         }
         // A trusted address whose path matches.
         private static bool TrustedPath(string url, Regex path) { return Trusted(url) && path.IsMatch(new Uri(url).AbsolutePath); }
-        // A child frame may load only Univer's own documents: a remote frame gets no automation and no native privileges.
-        public static bool ChildFrame(string url) { return Trusted(url); }
+        // A child frame may load Univer's own documents and the site's AI assistant window (its «student» page on the
+        // university's own host). Neither gets automation or native privileges: Trusted() still names only Univer, so the
+        // assistant frame is styled by assistant.js and nothing else (the blank window of 11 Dec 2026 was this refusal).
+        public static bool ChildFrame(string url) { return Trusted(url) || AssistantFrame(url); }
+        public const string AssistantOrigin = "https://aichatbot.kaznu.kz";
+        public static bool AssistantFrame(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
+                uri.Host.Equals("aichatbot.kaznu.kz", StringComparison.OrdinalIgnoreCase) && uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo) &&
+                (uri.AbsolutePath == "/student" || uri.AbsolutePath == "/student/");
+        }
         // An empty document has no origin of its own and is not a navigation to decide: it loads untouched, in any frame.
         public static bool EmptyDocument(string url) { return string.Equals(url, "about:blank", StringComparison.Ordinal); }
         public static bool PrintDocument(string url) { return TrustedPath(url, PrintPath); }

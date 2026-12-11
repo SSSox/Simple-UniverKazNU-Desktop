@@ -211,6 +211,19 @@ namespace Univer.Desktop.UI
             main.LoadHtml(page, SitePolicy.Origin + "/news/student"); await WaitQaPresentationAsync(); await ApplyPresentationAsync(); await Task.Delay(500);
             await FixesEvalAsync("window.__univerMotion=false;'still'");
 
+            // The site's assistant button in the corner (the live one: 60 px round, fixed at right/bottom 20 px): «Наверх» stands
+            // to its left with a gap, centred on it, and covers it nowhere.
+            await FixesEvalAsync("(function(){var b=document.createElement('button');b.id='kc-launch';b.type='button';b.textContent='AI';b.style.cssText='position:fixed;right:20px;bottom:20px;width:60px;height:60px;border-radius:30px;border:0;background:#0b5;color:#fff;z-index:900';document.body.appendChild(b);window.__univerTopV1.refresh();return 'chat';})()");
+            await TopQaAtAsync(2.5); await Task.Delay(300);
+            var docked = await FixesEvalAsync("(function(){var t=document.getElementById('univer-app-top').shadowRoot.querySelector('button').getBoundingClientRect(),c=document.getElementById('kc-launch').getBoundingClientRect();" +
+                "var gap=Math.round(c.left-t.right),mid=Math.abs((t.top+t.bottom)/2-(c.top+c.bottom)/2);return gap+'|'+Math.round(mid)+'|'+(t.right<=c.left)})()");
+            QaTrace("top chat " + docked);
+            var dockParts = docked.Split('|'); int dockGap;
+            Check(dockParts.Length == 3 && int.TryParse(dockParts[0], out dockGap) && dockGap >= 8 && dockGap <= 20 && dockParts[1] == "0" && dockParts[2] == "true",
+                "beside the site's assistant button «Наверх» stands to its left with a gap, centred on it (" + docked + ")", results);
+            await FixesShotAsync(qa, "top-chat.png");
+            await FixesEvalAsync("document.getElementById('kc-launch').remove();window.__univerTopV1.refresh();'gone'");
+
             prefs.Language = "kz"; await RefreshDocumentScriptsAsync(); await ApplyPresentationAsync(); await Task.Delay(300);
             Check((await TopQaAtAsync(2.5)).Contains("\"text\":\"Жоғарыға\""), "the label follows the app language", results);
             prefs.Language = "ru"; await RefreshDocumentScriptsAsync(); await ApplyPresentationAsync();

@@ -28,11 +28,11 @@ namespace Univer.Desktop.UI
         private readonly LoadingView loading = new LoadingView();
         private readonly Panel pageCover = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Visible = false };
         private readonly Label brand = new Label(), university = new Label(), localAccount = new RollLabel(), pageTitle = new RollLabel(), pageState = new RollLabel(), zoomLabel = new RollLabel();
-        private readonly Label portalGroup = new Label(), appGroup = new Label();
+        private readonly Label portalGroup = new Label(), studyGroup = new Label(), materialsGroup = new Label(), appGroup = new Label();
         private readonly ModernButton menu = new ModernButton(), back = new ModernButton(), forward = new ModernButton(), refresh = new ModernButton(), mode = new ModernButton(), zoomIn = new ModernButton(), zoomOut = new ModernButton(), find = new ModernButton();
         private FindBar findBar;
         private readonly ModernButton sideHome = new ModernButton(), downloadsButton = new ModernButton(), sideSettings = new ModernButton(), website = new ModernButton();
-        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton();
+        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton();
         // A sidebar row: its name (its hint is Name + "Hint"), the page it opens and the part of the site that counts as its own.
         private sealed class Section
         {
@@ -41,6 +41,8 @@ namespace Univer.Desktop.UI
         }
         // The two groups of the sidebar, top to bottom.
         private Section[] portal, tools;
+        // Rows of `portal` that close the main and the study groups; the materials group runs to the end.
+        private const int MainEnd = 2, StudyEnd = 7;
         private System.Collections.Generic.IEnumerable<Section> Sections { get { return portal.Concat(tools); } }
         private readonly ToolTip tips = new ToolTip();
         private readonly ContextMenuStrip viewMenu = new ContextMenuStrip();
@@ -228,14 +230,18 @@ namespace Univer.Desktop.UI
             university.Font = Theme.Font(Theme.Caption); university.ForeColor = Theme.Muted; university.AutoEllipsis = true;
             localAccount.ForeColor = Theme.Muted; localAccount.Font = Theme.Font(Theme.Caption); localAccount.TextAlign = ContentAlignment.MiddleLeft; localAccount.AutoEllipsis = true;
             // Group captions separate the portal shortcuts from local app tools when the labels are shown.
-            foreach (var group in new[] { portalGroup, appGroup }) { group.Font = Theme.Font(Theme.Caption); group.ForeColor = Theme.Muted; group.AutoEllipsis = true; group.UseMnemonic = false; sidebar.Controls.Add(group); }
+            foreach (var group in new[] { portalGroup, studyGroup, materialsGroup, appGroup }) { group.Font = Theme.Font(Theme.Caption); group.ForeColor = Theme.Muted; group.AutoEllipsis = true; group.UseMnemonic = false; sidebar.Controls.Add(group); }
             portal = new[]
             {
-                // The read notice is confirmed once at startup; home goes straight to the news list afterwards.
+                // Four groups top to bottom (GroupEnds below): main, study, materials, then the app's own tools.
+                // The read notice is confirmed once at startup; news go straight to the news list afterwards.
+                new Section(bachelorButton, UiIcon.Person, "bachelor", "/student/bachelor/", "/student/bachelor"),
                 new Section(sideHome, UiIcon.Home, "home", "/news/student"),
                 new Section(scheduleButton, UiIcon.Calendar, "schedule", "/student/myschedule/", "/student/myschedule"),
                 new Section(journalButton, UiIcon.Journal, "journal", "/student/attendance/full/", "/student/attendance"),
                 new Section(attestationButton, UiIcon.Award, "attestation", "/student/attestation/", "/student/attestation"),
+                new Section(gpaButton, UiIcon.Calculator, "gpa", "/my/calculatorgpa/", "/my/calculatorgpa"),
+                new Section(planButton, UiIcon.Plan, "plan", "/student/educplan/", "/student/educplan"),
                 new Section(materialsButton, UiIcon.Book, "materials", "/student/umkd/", "/student/umkd"),
                 new Section(distanceButton, UiIcon.Laptop, "distance", "/student/discussion/index/", "/student/discussion"),
                 // Univer's own Moodle sign-in page; the hand-off to Moodle then opens in the user's browser.
@@ -328,16 +334,24 @@ namespace Univer.Desktop.UI
             var full = SZ(sidebarExpanded ? 240 : 64);
             brand.SetBounds(SZ(54), SZ(13), full - SZ(62), SZ(20)); brand.Visible = sidebarExpanded;
             university.SetBounds(SZ(54), SZ(32), full - SZ(62), SZ(18)); university.Visible = sidebarExpanded;
-            portalGroup.Visible = appGroup.Visible = sidebarExpanded;
+            portalGroup.Visible = studyGroup.Visible = materialsGroup.Visible = appGroup.Visible = sidebarExpanded;
             // Group captions keep their rows in the icon rail too; a caption sits closer to its rows than to the group above.
             var width = full - SZ(24); var y = SZ(68);
             // Every section stays reachable: a short window at a large zoom tightens the rows instead of losing the last ones.
             var rows = portal.Length + tools.Length;
-            var step = Math.Max(SZ(26), Math.Min(SZ(40), (sidebar.Height - y - SZ(56) - SZ(44)) / rows)); var height = step - Math.Max(SZ(2), Math.Min(SZ(4), step / 10));
-            portalGroup.SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += SZ(22);
-            foreach (var section in portal) { section.Button.SetBounds(SZ(12), y, width, height); y += step; }
-            y += SZ(12);
-            appGroup.SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += SZ(22);
+            var captions = SZ(22); var gap = SZ(14); var extras = 4 * captions + 3 * gap;
+            var step = Math.Max(SZ(26), Math.Min(SZ(40), (sidebar.Height - y - SZ(56) - SZ(44) - extras) / rows)); var height = step - Math.Max(SZ(2), Math.Min(SZ(4), step / 10));
+            for (var i = 0; i < portal.Length; i++)
+            {
+                if (i == 0 || i == MainEnd || i == StudyEnd)
+                {
+                    if (i > 0) y += gap - SZ(2);
+                    (i == 0 ? portalGroup : i == MainEnd ? studyGroup : materialsGroup).SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += captions;
+                }
+                portal[i].Button.SetBounds(SZ(12), y, width, height); y += step;
+            }
+            y += gap - SZ(2);
+            appGroup.SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += captions;
             foreach (var section in tools) { section.Button.SetBounds(SZ(12), y, width, height); y += step; }
             localAccount.SetBounds(SZ(38), sidebar.Height - SZ(40), full - SZ(48), SZ(24)); localAccount.Visible = sidebarExpanded;
             foreach (var section in Sections) { section.Button.Compact = !sidebarExpanded; section.Button.Invalidate(); }
@@ -516,7 +530,7 @@ namespace Univer.Desktop.UI
             loading.SetLanguage(lang); webPanel?.SetLanguage(lang);
             university.Text = Strings.Get("university", lang);
             foreach (var section in Sections) section.Button.Text = Strings.Get(section.Name, lang);
-            portalGroup.Text = Strings.Get("groupPortal", lang); appGroup.Text = Strings.Get("groupApp", lang);
+            portalGroup.Text = Strings.Get("groupMain", lang); studyGroup.Text = Strings.Get("groupStudy", lang); materialsGroup.Text = Strings.Get("groupMaterials", lang); appGroup.Text = Strings.Get("groupApp", lang);
             back.Text = Strings.Get("backToSite", lang); mode.Text = Strings.Get("view", lang);
             UpdateAccountLine();
             SetButtonLabel(back, document != null ? "backToSite" : "back"); SetButtonLabel(forward, "forward"); SetButtonLabel(refresh, "refresh");
@@ -538,7 +552,7 @@ namespace Univer.Desktop.UI
             var path = SitePolicy.Trusted(address) ? new Uri(address).AbsolutePath.TrimEnd('/') : "";
             var site = document == null && !DownloadsVisible;
             // The chosen row goes first: the plate then slides to it instead of fading out with the row it leaves.
-            var chosen = !site ? null : portal.FirstOrDefault(s => s.Pages != null && path.StartsWith(s.Pages, StringComparison.OrdinalIgnoreCase)) ?? portal[0];
+            var chosen = !site ? null : portal.FirstOrDefault(s => s.Pages != null && path.StartsWith(s.Pages, StringComparison.OrdinalIgnoreCase)) ?? portal.First(s => s.Name == "home");
             if (chosen != null) chosen.Button.Selected = true;
             foreach (var section in portal) if (section != chosen) section.Button.Selected = false;
             downloadsButton.Selected = DownloadsVisible;

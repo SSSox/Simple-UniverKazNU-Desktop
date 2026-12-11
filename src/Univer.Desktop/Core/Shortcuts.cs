@@ -19,12 +19,23 @@ namespace Univer.Desktop.Core
         public const int Limit = 24;
         public const string MessagePrefix = "univer-pin:";
         private const int TitleLimit = 120;
+        // A tile of either home set (the earlier one or today's default): only these can be hidden.
         public static bool FixedHomeLink(string url)
+        {
+            return HomePath(url, @"^/(student/(myschedule|myexam/schedule|attendance/full|transcript|umkd|attestation|stud/rating/anket|educplan|discussion/index|testlist)|my/calculatorgpa|user/loginMoodle|ssc(/UserServiceList|/StatementList)?)$");
+        }
+        // A tile both sets show, or the header's own Е-услуги: pinning it again would only repeat it. A page only one set
+        // shows (Транскрипт, Текущая аттестация …) can be a student's own pin; the home screen shows it once either way.
+        public static bool CoreHomeLink(string url)
+        {
+            return HomePath(url, @"^/(student/(myschedule|attendance/full|umkd)|user/loginMoodle|ssc(/UserServiceList|/StatementList)?)$");
+        }
+        private static bool HomePath(string url, string pattern)
         {
             if (!SitePolicy.Trusted(url)) return false;
             var uri = new Uri(url);
             if (uri.Query.Length != 0 || uri.Fragment.Length != 0) return false;
-            return Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'), @"^/(student/(myschedule|attendance/full|transcript|umkd)|user/loginMoodle|ssc(/UserServiceList|/StatementList)?)$", RegexOptions.IgnoreCase);
+            return Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'), pattern, RegexOptions.IgnoreCase);
         }
         public static bool Allowed(string url)
         {
@@ -46,7 +57,7 @@ namespace Univer.Desktop.Core
             var result = new List<PinnedLink>();
             foreach (var pin in pins ?? Enumerable.Empty<PinnedLink>())
             {
-                if (pin == null || !Allowed(pin.Url) || FixedHomeLink(pin.Url)) continue;
+                if (pin == null || !Allowed(pin.Url) || CoreHomeLink(pin.Url)) continue;
                 var title = CleanTitle(pin.Title);
                 if (title.Length == 0 || result.Any(p => Same(p.Url, pin.Url))) continue;
                 result.Add(new PinnedLink { Title = title, Url = pin.Url });
@@ -64,7 +75,7 @@ namespace Univer.Desktop.Core
             if (message == null || !message.TryGetValue("pin", out pin) || !(pin is bool) || !message.TryGetValue("url", out url) || !(url is string) || !Allowed((string)url)) return null;
             var list = Normalize(current);
             if (!(bool)pin) { list.RemoveAll(p => Same(p.Url, (string)url)); return list; }
-            if (FixedHomeLink((string)url)) return list;
+            if (CoreHomeLink((string)url)) return list;
             message.TryGetValue("title", out title);
             var clean = CleanTitle(title as string);
             if (clean.Length == 0 || list.Any(p => Same(p.Url, (string)url))) return list;
@@ -77,7 +88,7 @@ namespace Univer.Desktop.Core
             return new JavaScriptSerializer().Serialize(Normalize(pins).Select(p => new Dictionary<string, string> { { "title", p.Title }, { "url", p.Url } }).ToList());
         }
         public static List<string> NormalizeOrder(IEnumerable<string> order)
-        { return (order ?? Enumerable.Empty<string>()).Where(Allowed).Distinct(StringComparer.Ordinal).Take(Limit + 6).ToList(); }
+        { return (order ?? Enumerable.Empty<string>()).Where(Allowed).Distinct(StringComparer.Ordinal).Take(Limit + 12).ToList(); }
         public static List<string> ApplyOrder(string payload)
         {
             try
@@ -86,7 +97,7 @@ namespace Univer.Desktop.Core
                 object value;
                 if (message == null || !message.TryGetValue("order", out value) || !(value is System.Collections.IEnumerable) || value is string) return null;
                 var list = ((System.Collections.IEnumerable)value).Cast<object>().ToList();
-                if (list.Count > Limit + 6 || list.Any(item => !(item is string) || !Allowed((string)item))) return null;
+                if (list.Count > Limit + 12 || list.Any(item => !(item is string) || !Allowed((string)item))) return null;
                 var result = NormalizeOrder(list.Cast<string>());
                 return result.Count == list.Count ? result : null;
             }
@@ -94,7 +105,7 @@ namespace Univer.Desktop.Core
         }
         // Fixed tiles the student took off the home screen. Only those tiles qualify, so nothing else can vanish from it.
         public static List<string> NormalizeHidden(IEnumerable<string> urls)
-        { return (urls ?? Enumerable.Empty<string>()).Where(FixedHomeLink).Distinct(StringComparer.Ordinal).Take(8).ToList(); }
+        { return (urls ?? Enumerable.Empty<string>()).Where(FixedHomeLink).Distinct(StringComparer.Ordinal).Take(16).ToList(); }
         // Payload: {"hidden":["https://…"]}. Returns null for anything malformed.
         public static List<string> ApplyHidden(string payload)
         {
@@ -104,7 +115,7 @@ namespace Univer.Desktop.Core
                 object value;
                 if (message == null || !message.TryGetValue("hidden", out value) || !(value is System.Collections.IEnumerable) || value is string) return null;
                 var list = ((System.Collections.IEnumerable)value).Cast<object>().ToList();
-                if (list.Count > 8 || list.Any(item => !(item is string) || !FixedHomeLink((string)item))) return null;
+                if (list.Count > 16 || list.Any(item => !(item is string) || !FixedHomeLink((string)item))) return null;
                 return NormalizeHidden(list.Cast<string>());
             }
             catch (Exception) { return null; }
