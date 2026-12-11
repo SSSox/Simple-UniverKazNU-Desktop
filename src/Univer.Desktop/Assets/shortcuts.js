@@ -124,6 +124,8 @@
 :root.univer-mobile .univer-app-overview-card { display:flex; flex-direction:column; gap:2px; margin:0 0 16px; padding:14px 18px; border:1px solid var(--u-line,#dfe5ec); border-radius:12px; background:#fff; box-shadow:var(--u-shadow); }
 :root.univer-mobile .univer-app-overview-card-name { color:var(--u-ink,#16283b); font-size:18px; font-weight:600; overflow-wrap:anywhere; }
 :root.univer-mobile .univer-app-overview-card-programme { color:var(--u-muted,#5b6b7c); font-size:14px; overflow-wrap:anywhere; }
+:root.univer-mobile .univer-app-overview-card-week { color:var(--u-muted,#5b6b7c); font-size:14px; margin-top:6px; }
+:root.univer-mobile .univer-app-overview-card-week:empty { display:none; }
 :root.univer-mobile .univer-app-overview-card-count { margin-top:6px; color:var(--u-ink,#16283b); font-size:14px; font-variant-numeric:tabular-nums; }
 :root.univer-mobile .univer-app-overview-head { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--u-line,#dfe5ec); background:var(--u-surface-2,#f7f9fb); }
 :root.univer-mobile .univer-app-overview-head>h2 { flex:1 1 auto; margin:0!important; color:var(--u-ink,#16283b)!important; font-size:16px!important; font-weight:600; }

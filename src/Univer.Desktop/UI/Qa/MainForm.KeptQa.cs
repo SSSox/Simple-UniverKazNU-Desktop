@@ -24,7 +24,7 @@ namespace Univer.Desktop.UI
             var json = new JavaScriptSerializer();
             var names = new[] { "Социология", "Психология", "Культурология" }; var marks = new[] { "87", "90", "63" };
             var journal = "<table class='wrappertable'><tr id='l4'><td class='center'><table class='mt'><tr><td class='ct'>Журнал посещений и успеваемости</td></tr>" + string.Concat(names.Select((name, i) => PolishCourse(name, marks[i], "15"))) + "</table></td></tr></table>";
-            var page = PolishShell("<table class='mt'><tr><td class='ct'>Личные данные</td></tr><tr><td>ФИО</td><td>Синтетический Иван Иванович</td></tr><tr><td>Образовательная программа</td><td>Синтетическая программа 000</td></tr></table>" + "<table class='mt' style='height:70px'><tr class='top'><td class='ct message'><ul><li>Общий GPA = 3.12</li></ul></td></tr></table>", true);
+            var page = PolishShell("<table class='mt'><tr><td class='ct'>Личные данные</td></tr><tr><td></td><td><li>Здравствуйте Синтетический Иван Иванович. Вы находитесь на странице студента.</li></td><td></td></tr><tr><td>Факультет:</td><td>Синтетический факультет</td><td>Специальность:</td><td>Синтетическая специальность 000</td></tr></table>" + "<table class='mt' style='height:70px'><tr class='top'><td class='ct message'><ul><li>Общий GPA = 3.12</li></ul></td></tr></table>", true);
             // answers: the site's pages come at once; silent: they never come; down: they fail.
             Func<string, string> fixture = mode => "<script>localStorage.setItem('univer.app.account.v1','qa-kept');window.fetch=async function(path){" +
                 (mode == "silent" ? "await new Promise(function(){});" : mode == "down" ? "throw new Error('offline');" : "") +

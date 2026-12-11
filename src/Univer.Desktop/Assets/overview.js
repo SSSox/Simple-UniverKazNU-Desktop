@@ -8,15 +8,15 @@
     var common = window.__univerCommonV1, clean = common.clean;
     var language = 'ru', active = false, owned = [], loads = new Map(), generation = 0, scheduleTimer, scheduleVisibility;
     function text() {
-        return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today', classesToday:'Classes today',
+        return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today', classesToday:'Classes today', weekLabel:'Study week',
                 allSchedule:'Full schedule', allGrades:'All grades', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
                 work:'Independent work this week', workRead:'Read from the schedule on {0}', points:'max score: ', recent:'Latest grades', recentNote:'Topics come from your syllabus by class number.', outOf:'of',
                 days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']} :
-            language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ', classesToday:'Бүгінгі сабақтар',
+            language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ', classesToday:'Бүгінгі сабақтар', weekLabel:'Оқу аптасы',
                 allSchedule:'Толық кесте', allGrades:'Барлық бағалар', allRequests:'Барлық өтінімдер', noRequests:'Өтінімдер әлі жоқ', now:'Қазір', next:'Келесі', done:'Аяқталды', noGrades:'Бағалар әлі жоқ', showAll:'Барлығын көрсету', collapse:'Жасыру', nextClasses:'Келесі сабақтар', open:'Өтінімді ашу', upNow:'Сабақ жүріп жатыр', upNext:'Келесі сабақ', then:'Содан кейін', last:'Бүгінгі соңғы сабақ',
                 work:'Осы аптадағы БӨЖ', workRead:'Кестеден оқылды: {0}', points:'ең жоғары балл: ', recent:'Соңғы бағалар', recentNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды.', outOf:'/',
                 days:['Жексенбі','Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі']} :
-            {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет', classesToday:'Пар сегодня',
+            {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет', classesToday:'Пар сегодня', weekLabel:'Учебная неделя',
                 allSchedule:'Всё расписание', allGrades:'Вся успеваемость', allRequests:'Все заявки', noRequests:'Заявок пока нет', now:'Идёт', next:'Следующая', done:'Прошла', noGrades:'Оценок пока нет', showAll:'Показать все', collapse:'Свернуть', nextClasses:'Ближайшие пары', open:'Открыть заявку', upNow:'Идёт пара', upNext:'Следующая пара', then:'Затем', last:'Это последняя пара сегодня',
                 work:'СРО на этой неделе', workRead:'Прочитано в расписании {0}', points:'макс. балл: ', recent:'Последние оценки', recentNote:'Темы взяты из вашего силлабуса по номеру занятия.', outOf:'из',
                 days:['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота']};
@@ -496,23 +496,35 @@
         after.after(box.box);
         return {box:box.box, end:part.end};
     }
-    // The student's card: name and programme are the page's own label/value rows (read in this document, no request, nothing kept).
-    // Without either row the card is not drawn.
+    // The student's card, from this document only (no request, nothing kept). Seen on the live page (11 Dec 2026): the name is
+    // in the greeting «Здравствуйте {ФИО}. Вы находитесь на …» (the Kazakh and English greetings are assumed, not seen), the
+    // programme is the value beside «Специальность:» in the four-cell rows. Without either the card is not drawn.
+    var GREETING = /^(?:Здравствуйте|Сәлеметсіз бе|Hello|Welcome)[,!]?\s+(.+?)\.\s+(?:Вы|Сіз|You)(?=\s)/i, SPECIALITY = /^(?:специальность|мамандық|speciality|specialty)\s*:?$/i;
     function studentCard() {
-        var fields = {};
+        var name = '', programme = '';
         Array.from(document.querySelectorAll('#l4 tr')).forEach(function (row) {
-            if (row.cells.length !== 2) return;
-            var label = clean(row.cells[0]), value = clean(row.cells[1]);
-            if (!value || value.length > 160) return;
-            if (!fields.name && /^(фио|ф\.и\.о|аты-жөні|full name)/i.test(label)) fields.name = value;
-            if (!fields.programme && /(образовательная программа|білім беру бағдарламасы|educational programme)/i.test(label)) fields.programme = value;
+            if (row.querySelector('tr')) return;
+            Array.from(row.cells).forEach(function (cell, i) {
+                var t = clean(cell);
+                if (!name && t.length < 600) { var m = GREETING.exec(t); if (m && m[1].length <= 120) name = m[1]; }
+                if (!programme && i % 2 === 0 && row.cells[i + 1] && SPECIALITY.test(t)) { var v = clean(row.cells[i + 1]); if (v && v.length <= 160) programme = v; }
+            });
         });
-        if (!fields.name && !fields.programme) return null;
-        var box = element('section', 'univer-app-overview-card'), count = element('span', 'univer-app-overview-card-count');
-        if (fields.name) box.appendChild(element('b', 'univer-app-overview-card-name', fields.name));
-        if (fields.programme) box.appendChild(element('span', 'univer-app-overview-card-programme', fields.programme));
-        box.appendChild(count);
-        return {box:box, count:count};
+        if (!name && !programme) return null;
+        var box = element('section', 'univer-app-overview-card'), week = element('span', 'univer-app-overview-card-week'), count = element('span', 'univer-app-overview-card-count');
+        if (name) box.appendChild(element('b', 'univer-app-overview-card-name', name));
+        if (programme) box.appendChild(element('span', 'univer-app-overview-card-programme', programme));
+        box.append(week, count);
+        return {box:box, week:week, count:count};
+    }
+    // The number the site prints in the week list of the schedule page («Неделя 15. 09.11.2026 - 15.11.2026»), for the week that
+    // holds today; none when the page shows another week or the option has no number.
+    function currentWeekNumber(doc, now) {
+        var select = doc.getElementById('weekSelect'); if (!select) return 0;
+        var options = Array.from(select.options), current = options.find(function (o) { return o.selected || o.hasAttribute('selected'); }) || options[0];
+        var range = current && weekRange(current.value + ' ' + current.textContent), number = current && /^\s*(?:Неделя|Апта|Week)\s+(\d{1,2})\b/i.exec(current.textContent);
+        if (!range || !number || !(now.getTime() >= range[0].getTime() && now.getTime() < range[range.length - 1].getTime() + 86400000)) return 0;
+        return +number[1];
     }
     function bachelor() {
         if (document.querySelector('.univer-app-overview-grid')) return;
@@ -530,6 +542,7 @@
         var card = studentCard(), host = document.querySelector('.univer-app-home-body') || document.querySelector('#l4>td.center') || document.querySelector('#l4>td');
         if (card && host) { owned.push(card.box); host.prepend(card.box); }
         function countClasses(lessons) { if (card) card.count.textContent = text().classesToday + ': ' + (lessons || []).length; }
+        function showWeek(number) { if (card) card.week.textContent = number ? text().weekLabel + ' ' + number : ''; }
         var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
         function show(lessons, upcoming, now, instant) {
             var at = now.getHours() * 60 + now.getMinutes();
@@ -583,6 +596,7 @@
                     if (over(lessons, now.getHours() * 60 + now.getMinutes())) { try { upcoming = await nextClasses(scheduleDoc, now); } catch (_) { upcoming = null; } }
                     if (epoch !== generation) return;
                     keepWeek(scheduleDoc, now, upcoming);
+                    showWeek(currentWeekNumber(scheduleDoc, now));
                     show(lessons, upcoming, now, false); live = true;
                 } finally { updating = false; }
             }
