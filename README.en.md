@@ -24,6 +24,8 @@ A desktop app for the [Univer KazNU](https://univer.kaznu.kz/) student portal wi
 
 ![The "All sections" panel: search, groups of sections and pinning to the home page](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/all-sections.png)
 
+![The sidebar: sections grouped into Main, Study, Materials and App](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/sidebar.png)
+
 ![Settings: language, theme, reading layout and start page](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/settings.png)
 
 ### Schedule and studies
@@ -38,14 +40,20 @@ A desktop app for the [Univer KazNU](https://univer.kaznu.kz/) student portal wi
 - **Syllabus tasks on the schedule.** Each class shows the topic of its week from the syllabus written for your educational programme, and the week's independent work is listed by course. When your group has seminars in other weeks than the syllabus says, the topics go to the classes in order, and independent work is named under the nearest seminar. Teacher consultations are left out. A topic folds on its own button, and one switch hides them all. The syllabus of your programme is marked «Your programme» in the UMKD and in the journal and listed first. Once you have opened the current week's schedule, its independent work also shows on the Bachelor (Бакалавр) page until the week ends.
 - **What each grade was for.** In an open course of the journal, grades and absences form one list per control period (РК1, РК2) with its total, in class order. A row starts with the class kind and number («Seminar 4», «Self-study 1»), the date small beside it, the topic of that class below and, on the right, the score and the maximum from your programme's syllabus; a line above the list says the topics come from the syllabus. When the syllabus has no such class or yours is not found, the list says so. The site's journal grid opens with «Show journal grid», and pointing at a row lights its cell there. The Bachelor page has a «Latest grades» panel.
 - **Grades** by subject, clear assessment pages, all distance-course tasks on one page. The colour of a score shows where it stands against 50, 70 and 90, and the points left to the next mark are written beside it. You can pick a goal (Satisfactory, Good or Excellent), and then each midterm shows the points still missing for that goal. Absences are counted for every subject and for the term: without a valid reason («н») and with one («нб», «ну»). More than 25 hours missed without a valid reason in a term puts a warning over the subjects.
-- **GPA calculator.** When it opens, the calculator puts in the current term's courses, credits and final letters from the Current attestation page; «Update from attestation» reads it again, and what you typed is never overwritten. A course without a final grade yet gets the letter of its current score, and the row says so. Change any grade, or enter a score from 0 to 100 and the letter comes from the scale on the same page. Each course is one row with its credits, grade and share; empty rows are hidden, with «Add a course» at the bottom. The site's own calculator does the sum; the app keeps nothing.
+- **GPA calculator.** When it opens, the calculator puts in the current term's courses, credits and final letters from the Current attestation page; «Update from attestation» reads it again, and what you typed is never overwritten. A course without a final grade yet gets the letter of the average of the midterms already scored (a midterm at 0 is not counted), and the row names them. Change any grade, or enter a score from 0 to 100 and the letter comes from the scale on the same page. Each course is one row with its credits, grade and share; empty rows are hidden, with «Add a course» at the bottom. The site's own calculator does the sum; the app keeps nothing.
 - **Grade summary** (the «Print and PDF» button on the grades page): every subject on one sheet with a key to the colours, clear enough for parents. The sheet names the chosen goal and the points left to it. Print it, save it to Downloads as PDF or PNG, or copy it as a picture for a messenger. With many subjects the PNG is split into several pictures, each with its own Copy button.
 
 ![The schedule: the calendar and picture export buttons, the week's independent work and syllabus topics under the classes](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/schedule.png)
 
 ![The Bachelor page: pinned sections, GPA, today's classes and grades](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/cabinet.png)
 
+![Bachelor: the News, Bachelor and E-services tabs and the student card](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/student-card.png)
+
 ![Grades: absences this term, a summary by course with score colours and a goal picker](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/grades.png)
+
+![Journal: a course's grades and absences by control period, with class topics from the syllabus](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/journal.png)
+
+![The GPA calculator filled in from the current attestation](https://raw.githubusercontent.com/SSSox/Simple-UniverKazNU-Desktop/main/.github/readme/gpa.png)
 
 ### Files
 
