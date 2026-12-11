@@ -81,8 +81,8 @@ namespace Univer.Desktop.UI
                 var filled = await WaitForAsync("(function(){var s=document.querySelector('.univer-app-gpa-status');return s&&s.dataset.state?s.dataset.state:''})()", 8000);
                 var listed = await AutomationController.EvaluateAsync(main, table);
                 QaTrace("gpa-calc " + filled + " " + listed);
-                Check(filled == "done" && listed == "Алгоритмы и структуры данных/5/4/on|Дискретная математика/5/3,33/on|Иностранный язык (профессионально-ориентированный)/3/2,67/on|Физическая культура/2/1,67/on|Психология/3/0/off|///#3.20#из 15 кредитов",
-                    "the calculator fills itself from the attestation when it opens: final letters, the current total's letter for a course without its exam, and the site's own total counts them", results);
+                Check(filled == "done" && listed == "Алгоритмы и структуры данных/5/4/on|Дискретная математика/5/3,33/on|Иностранный язык (профессионально-ориентированный)/3/2,67/on|Физическая культура/2/1,67/on|Психология/3/1,67/current|///#2.94#из 18 кредитов",
+                    "the calculator fills itself from the attestation when it opens: final letters, for a course without its exam the letter of its midterms so far (РК1 60, РК2 not set: C-, not the F of «Сумма»), and the site's own total counts them", results);
                 Check(await fill() == "done" && await AutomationController.EvaluateAsync(main, "Array.from(document.querySelectorAll('#gpa-table tr')).filter(function(r){return r.querySelector('.credit-input')&&r.getClientRects().length}).length+'/'+!!document.querySelector('.univer-app-gpa-add:not([hidden])')") == "5/true",
                     "«Обновить из аттестации» reads again, empty rows stay out of sight and «Добавить дисциплину» is offered", results);
                 var scored = await AutomationController.EvaluateAsync(main, "(function(){var r=Array.from(document.querySelectorAll('#gpa-table tr')).filter(function(r){return r.querySelector('.credit-input')})[4],s=r.querySelector('.univer-app-gpa-score');s.value='91';s.dispatchEvent(new Event('input',{bubbles:true}));return 'set'})()");

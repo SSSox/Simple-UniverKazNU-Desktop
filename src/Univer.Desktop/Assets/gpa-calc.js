@@ -12,7 +12,7 @@
     function words() {
         return language === 'en' ? {fill:'Update from attestation', reading:'Reading the attestation…', score:'Score', scoreLabel:'Score 0–100 for ', remove:'Remove', removeLabel:'Remove the row: ', add:'Add a course',
             scale:'Grading scale', share:'share', noCredits:'Not counted: enter the credits', noGrade:'Not counted: choose a grade or enter a score', siteSkipsF:'The site’s calculator does not count F (0)',
-            notListed:' is not in the site’s list: the row is not counted', badScore:'A score is a whole number from 0 to 100', current:'by current scores, no final grade yet', noTotal:'No final grade yet, and the attestation gives no current score',
+            notListed:' is not in the site’s list: the row is not counted', badScore:'A score is a whole number from 0 to 100', current:function (from) { return 'by current scores' + (from ? ' (' + from + ')' : '') + ', no final grade yet'; }, noTotal:'No final grade and no scores yet: choose a grade or enter a score',
             waiting:function (n) { return ' ' + n + (n === 1 ? ' has' : ' have') + ' no final grade yet: the letter follows the current score.'; },
             filled:function (n) { return 'Filled in ' + n + (n === 1 ? ' course' : ' courses') + ' from the current attestation. Change any grade to see what happens.'; },
             left:function (n, m) { return ' ' + n + ' did not fit: the calculator has ' + m + ' rows.'; },
@@ -20,7 +20,7 @@
             credits:function (n, c) { return 'of ' + shown(c) + (c === 1 ? ' credit' : ' credits'); }} :
             language === 'kz' ? {fill:'Аттестациядан жаңарту', reading:'Аттестация оқылып жатыр…', score:'Балл', scoreLabel:'0–100 балл: ', remove:'Алып тастау', removeLabel:'Жолды алып тастау: ', add:'Пән қосу',
             scale:'Бағалау шкаласы', share:'үлесі', noCredits:'Есептелмейді: кредитті көрсетіңіз', noGrade:'Есептелмейді: бағаны таңдаңыз немесе балл енгізіңіз', siteSkipsF:'Сайт калькуляторы F (0) бағасын есептемейді',
-            notListed:' сайт тізімінде жоқ: жол есептелмейді', badScore:'Балл — 0-ден 100-ге дейінгі бүтін сан', current:'ағымдағы балдар бойынша, қорытынды әлі жоқ', noTotal:'Қорытынды баға әлі жоқ, аттестацияда ағымдағы балл да жоқ',
+            notListed:' сайт тізімінде жоқ: жол есептелмейді', badScore:'Балл — 0-ден 100-ге дейінгі бүтін сан', current:function (from) { return 'ағымдағы балдар бойынша' + (from ? ' (' + from + ')' : '') + ', қорытынды әлі жоқ'; }, noTotal:'Қорытынды баға да, балл да әлі жоқ: бағаны таңдаңыз немесе балл енгізіңіз',
             waiting:function (n) { return ' ' + n + ' пәннің қорытынды бағасы әлі жоқ: әріп ағымдағы балл бойынша қойылды.'; },
             filled:function (n) { return 'Ағымдағы аттестациядан ' + n + ' пән толтырылды. Не болатынын көру үшін кез келген бағаны өзгертіңіз.'; },
             left:function (n, m) { return ' ' + n + ' пән сыймады: калькуляторда ' + m + ' жол бар.'; },
@@ -28,7 +28,7 @@
             credits:function (n, c) { return shown(c) + ' кредиттен'; }} :
             {fill:'Обновить из аттестации', reading:'Читаю аттестацию…', score:'Балл', scoreLabel:'Балл 0–100: ', remove:'Убрать', removeLabel:'Убрать строку: ', add:'Добавить дисциплину',
             scale:'Шкала оценок', share:'вклад', noCredits:'Не считается: укажите кредиты', noGrade:'Не считается: выберите оценку или введите балл', siteSkipsF:'Калькулятор сайта не считает F (0)',
-            notListed:' нет в списке сайта: строка не считается', badScore:'Балл — целое число от 0 до 100', current:'по текущим баллам, итога ещё нет', noTotal:'Итога ещё нет, а текущего балла в аттестации нет',
+            notListed:' нет в списке сайта: строка не считается', badScore:'Балл — целое число от 0 до 100', current:function (from) { return 'по текущим баллам' + (from ? ' (' + from + ')' : '') + ', итога ещё нет'; }, noTotal:'Ни итога, ни баллов ещё нет: выберите оценку или введите балл',
             waiting:function (n) { return ' Итога ещё нет у ' + n + ' ' + plural(n, 'дисциплины', 'дисциплин', 'дисциплин') + ': буква поставлена по текущим баллам.'; },
             filled:function (n) { return 'Заполнено из текущей аттестации: ' + n + ' ' + plural(n, 'дисциплина', 'дисциплины', 'дисциплин') + '. Меняйте любую оценку, чтобы посмотреть, что получится.'; },
             left:function (n, m) { return ' Не поместилось: ' + n + ' (в калькуляторе ' + m + ' строк).'; },
@@ -117,7 +117,7 @@
                 else if (!(g >= 0)) { note = w.noGrade; state = 'off'; }
                 else if (g === 0) { note = w.siteSkipsF; state = 'off'; }
                 else { note = w.share + ' ' + shown(g) + ' × ' + shown(c) + ' = ' + shown(g * c); state = 'on'; credits += c; counted++; }
-                if (record.current && state !== 'wait') { note = w.current + ' · ' + note; if (state === 'on') state = 'current'; }
+                if (record.current && state !== 'wait') { note = w.current(record.current === true ? '' : record.current) + ' · ' + note; if (state === 'on') state = 'current'; }
             }
             write(record.note, note);
             if (record.note.dataset.state !== state) record.note.dataset.state = state;
@@ -183,22 +183,27 @@
         extra.append(record.score, record.note, record.remove); cells[2].appendChild(extra); added.push(extra);
         rows.set(row, record);
     }
-    // The current attestation (GET, no redirect): course, credits, the final letter and the current total.
+    // The current attestation (GET, no redirect): course, credits, the final letter and, while the exam is not in, the
+    // midterm scores set so far («Сумма» counts the missing exam as 0, so before the session it is nearly always below 50).
     function attestation(html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
         if (doc.querySelector('#login_frm')) return {signedOut:true};
-        var kinds = [['name', /дисципл|пән|discipline|course/i], ['credit', /^(кред|credit)/i], ['letter', /^(букв|әріп|letter)/i], ['gpa', /^gpa\b/i], ['exam', /^(па|экз|қб|емт|итог|final|exam)/i], ['total', /^(сумма|жиын|барлығы|total|sum)/i]];
+        var kinds = [['name', /дисципл|пән|discipline|course/i], ['credit', /^(кред|credit)/i], ['letter', /^(букв|әріп|letter)/i], ['gpa', /^gpa\b/i], ['exam', /^(па|экз|қб|емт|итог|final|exam)/i], ['first', /\D1$/], ['second', /\D2$/]];
         var result = null;
         doc.querySelectorAll('table').forEach(function (table) {
             if (result || table.querySelector('table')) return;
             var all = Array.from(table.rows), head = all.find(function (r) { return r.cells.length > 2 && Array.from(r.cells).every(function (c) { return c.tagName === 'TH'; }); });
             if (!head) return;
-            var at = {}; Array.from(head.cells).forEach(function (cell, i) { var label = clean(cell), found = kinds.find(function (k) { return at[k[0]] === undefined && k[1].test(label); }); if (found) at[found[0]] = i; });
+            var at = {}, labels = {}; Array.from(head.cells).forEach(function (cell, i) { var label = clean(cell), found = kinds.find(function (k) { return at[k[0]] === undefined && k[1].test(label); }); if (found) { at[found[0]] = i; labels[found[0]] = label; } });
             if (at.name === undefined || at.credit === undefined || at.letter === undefined) return;
             result = all.slice(all.indexOf(head) + 1).filter(function (r) { return r.cells.length === head.cells.length; }).map(function (r) {
-                var exam = at.exam === undefined ? '' : clean(r.cells[at.exam]).replace(/\*/g, ''), total = at.total === undefined ? '' : clean(r.cells[at.total]).replace(/\*/g, '');
+                var exam = at.exam === undefined ? '' : clean(r.cells[at.exam]).replace(/\*/g, '');
+                // A midterm counts once it has a score; one still at 0 is taken as not set.
+                var marks = ['first', 'second'].map(function (key) { return at[key] === undefined ? null : {label:labels[key], value:number(clean(r.cells[at[key]]).replace(/\*/g, ''))}; })
+                    .filter(function (m) { return m && m.value > 0 && m.value <= 100; });
+                var sum = marks.reduce(function (n, m) { return n + m.value; }, 0);
                 return {name:clean(r.cells[at.name]), credit:number(clean(r.cells[at.credit])), letter:clean(r.cells[at.letter]), gpa:at.gpa === undefined ? NaN : number(clean(r.cells[at.gpa])),
-                    open:at.exam !== undefined && !(number(exam) > 0), total:/^\d{1,3}([.,]\d+)?$/.test(total) && number(total) <= 100 ? number(total) : NaN};
+                    open:at.exam !== undefined && !(number(exam) > 0), score:marks.length ? Math.round(sum / marks.length) : NaN, from:marks.map(function (m) { return m.label + ' ' + shown(m.value); }).join(', ')};
             }).filter(function (c) { return c.name && c.credit > 0; });
         });
         return {courses:result || []};
@@ -211,11 +216,11 @@
             record.fromSite = !!course; record.current = false; record.select.selectedIndex = 0;
             if (!course) { record.unfinished = false; return; }
             var letter = letterKey(course.letter), value = byLetter.has(letter) ? byLetter.get(letter) : course.gpa;
-            // A mid-term F only says the exam is not in yet: the current total's letter stands in, marked as such.
+            // A mid-term F only says the exam is not in yet: the letter of the midterms set so far stands in, marked as such.
             record.unfinished = course.open && /^FX?$/.test(letter);
             if (record.unfinished) {
-                if (!isFinite(course.total)) return;
-                record.score.value = String(Math.round(course.total)); record.current = true; pick(record);
+                if (!isFinite(course.score)) return;
+                record.score.value = String(course.score); record.current = course.from || true; pick(record);
                 return;
             }
             var index = isFinite(value) ? optionFor(record.select, value) : -1;
