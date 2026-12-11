@@ -497,11 +497,18 @@
         return {box:box.box, end:part.end};
     }
     // The student's card, from this document only (no request, nothing kept). Seen on the live page (11 Dec 2026): the name is
-    // in the greeting «Здравствуйте {ФИО}. Вы находитесь на …» (the Kazakh and English greetings are assumed, not seen), the
+    // beside the photo (`table.mt td.ct`, direct <b>, seen in ru/kk/en), else in the Russian greeting «Здравствуйте {ФИО}. Вы …», the
     // programme is the value beside «Специальность:» in the four-cell rows. Without either the card is not drawn.
-    var GREETING = /^(?:Здравствуйте|Сәлеметсіз бе|Hello|Welcome)[,!]?\s+(.+?)\.\s+(?:Вы|Сіз|You)(?=\s)/i, SPECIALITY = /^(?:специальность|мамандық|speciality|specialty)\s*:?$/i;
+    var GREETING = /^(?:Здравствуйте|Сәлеметсіз бе|Hello|Welcome)[,!]?\s+(.+?)\.\s+(?:Вы|Сіз|You)(?=\s)/i, SPECIALITY = /^(?:специальность|мамандығы|мамандық|speciality|specialty)\s*:?$/i;
     function studentCard() {
         var name = '', programme = '';
+        // The language-free place first (seen live in ru, kk and en): the direct <b> beside the photo in `table.mt td.ct`.
+        Array.from(document.querySelectorAll('#l4 table.mt td.ct')).some(function (cell) {
+            if (!cell.querySelector(':scope > img')) return false;
+            var b = Array.from(cell.children).find(function (c) { return c.tagName === 'B'; }), v = b && clean(b);
+            if (v && v.length <= 120) name = v;
+            return !!name;
+        });
         Array.from(document.querySelectorAll('#l4 tr')).forEach(function (row) {
             if (row.querySelector('tr')) return;
             Array.from(row.cells).forEach(function (cell, i) {

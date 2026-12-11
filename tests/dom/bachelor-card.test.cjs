@@ -14,9 +14,9 @@ const speciality = value => '<tr><td>Факультет:</td><td>Синтети�
 const schedulePage = '<body><select id="weekSelect"><option value="/student/myschedule/2026/1/09.11.2026/15.11.2026/" selected>Неделя 15. 09.11.2026 - 15.11.2026</option></select>' +
   '<table class="schedule"><tr><th>Время</th><th>Пн</th></tr><tr><td>09:00 - 09:50</td><td><p>Политология(Лекция)</p></td></tr></table></body>';
 
-function bachelor(rows, page) {
+function bachelor(rows, page, head) {
   const html = '<body><table><tr id="l4"><td class="center">' +
-    '<table class="mt"><tr><td>Группа</td></tr></table>' +
+    (head || '<table class="mt"><tr><td>Группа</td></tr></table>') +
     '<table>' + rows + '</table></td></tr></table></body>';
   const dom = new JSDOM(html, {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
   const w = dom.window, Real = w.Date;
@@ -73,4 +73,24 @@ test('an overlong value is not read as a programme', async () => {
   try {
     assert.equal(p.card, null);
   } finally { await settle(p); p.close(); }
+});
+
+// The photo block, the same in every language of the site: the name is the direct <b> beside the <img>.
+const photo = name => '<table class="mt"><tr><td class="ct"><img src="/p.jpg"><b>' + name + '</b><br><span>Группа</span></td></tr></table>';
+
+test('the name is read from the bold text beside the photo, and the programme label works in ru, kk and en', async () => {
+  const labels = {ru: 'Специальность:', kk: 'Мамандығы:', en: 'Speciality:'};
+  for (const lang of Object.keys(labels)) {
+    const rows = '<tr><td>' + labels[lang] + '</td><td>Программа ' + lang + '</td></tr>';
+    const p = bachelor(rows, null, photo('Синтетический ' + lang));
+    try {
+      assert.equal(p.card.querySelector('.univer-app-overview-card-name').textContent, 'Синтетический ' + lang);
+      assert.equal(p.card.querySelector('.univer-app-overview-card-programme').textContent, 'Программа ' + lang);
+    } finally { await settle(p); p.close(); }
+  }
+});
+
+test('a bold text without a photo beside it is not a name', async () => {
+  const p = bachelor('<tr><td>Телефон:</td><td>+7</td></tr>', null, '<table class="mt"><tr><td class="ct"><b>Не имя</b></td></tr></table>');
+  try { assert.equal(p.card, null); } finally { await settle(p); p.close(); }
 });
