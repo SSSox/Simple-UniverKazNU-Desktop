@@ -77,11 +77,23 @@ namespace Univer.Desktop.UI
                     pageBlocked = !await PageAllowedAsync(epoch, account, source);
                     if (pageBlocked || watch != gradeWatch) return;
                 }
-                var html = await (gradeReadForQa ?? ((url, token) => ReadAttestationAsync(source, url, token)))(SitePolicy.Origin + GradeFetch.Path, stopping);
+                var read = gradeReadForQa ?? ((url, token) => ReadAttestationAsync(source, url, token));
+                var html = await read(SitePolicy.Origin + GradeFetch.Path, stopping);
                 if (html == null || !Current(epoch, account, source) || !await PageAllowedAsync(epoch, account, source)) return;
                 var at = DateTime.Now;
                 var sheet = await Task.Run(() => GradeSheet.Parse(html, account, at));
                 if (sheet == null || watch != gradeWatch || !Current(epoch, account, source)) return;
+                // The journal names the work behind a new score: read (one more GET) only when a score changed or no
+                // earlier reading of it is kept; otherwise the kept cells stand, so work graded meanwhile is named later.
+                var baseline = watch.Baseline;
+                if (baseline == null || baseline.Works == null || GradeSheet.Changes(baseline, sheet).Count > 0)
+                {
+                    var journal = await read(SitePolicy.Origin + JournalWorks.Path, stopping);
+                    if (!Current(epoch, account, source)) return;
+                    sheet.Works = journal == null ? null : await Task.Run(() => JournalWorks.Parse(journal));
+                    if (watch != gradeWatch || !Current(epoch, account, source) || !await PageAllowedAsync(epoch, account, source)) return;
+                }
+                else sheet.Works = baseline.Works;
                 completed = await watch.RecordAsync(sheet, AnnounceGrades, storage.SaveGradesAsync);
             }
             catch (Exception) { /* No reading this time. */ }
@@ -106,6 +118,7 @@ namespace Univer.Desktop.UI
         {
             return !closing && !rotating && prefs.Grades && !gradesClearPending && epoch == sessionEpoch && source == context && account == GradeAccount;
         }
+        // The attestation page, and the journal when a score changed (GradeFetch: GET only, no sign-in step, no redirect off the site).
         private async Task<string> ReadAttestationAsync(IRequestContext source, string url, CancellationToken token)
         {
             using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))

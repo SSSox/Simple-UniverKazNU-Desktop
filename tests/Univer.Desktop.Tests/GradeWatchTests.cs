@@ -366,6 +366,65 @@ namespace Univer.Desktop.Tests
             Assert.True(GradeNotice.Body(long1, "ru", false).Length <= 250);
         }
 
+        // The journal as the site writes it (structure seen live on 10 Dec 2026: course heading in a td.ct, class tables
+        // whose first heading is the control period, graded cells titled with the teacher's label), synthetic values.
+        private static string Journal(string seminar4 = "6")
+        {
+            Func<string, string, string> lesson = (name, cells) => "<tr><td class=\"ts\"><a class=\"lt\" href=\"/student/attendance/show/1/2026/1\">" + name + " - Учителева А. П.</a></td></tr>" +
+                "<tr><td><div class=\"inner\"><table class=\"inner\">" + cells + "</table></div></td></tr>";
+            return "<html><body><table class=\"mt\"><tr><td class=\"ct\">Журнал посещений и успеваемости</td></tr>" +
+                "<tr><td class=\"ct\">Алгоритмы ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>" +
+                lesson("семинар", "<tr><th rowspan=\"2\">РК1 (100)</th><th>07.10</th><th>14.10</th><th>Сумма</th></tr><tr><td title=\"семинар 3\">5</td><td title=\"семинар 4\">" + seminar4 + "</td><td>11</td></tr>") +
+                lesson("СРО/СРОП", "<tr><th rowspan=\"2\">РК2 (100)</th><th>02.12</th><th>Сумма</th></tr><tr><td title=\"СРО/СРОП 8.\">н</td><td>0</td></tr>") +
+                "<tr><td class=\"ct\"><b>РК1 (100): </b>96 <b>РК2 (100): </b>92</td></tr>" +
+                "<tr><td class=\"ct\">Иностранный язык ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>" +
+                lesson("практика", "<tr><th rowspan=\"2\">РК1 (100)</th><th>08.10</th><th>Сумма</th></tr><tr><td title='практика 2'>9</td><td>9</td></tr>") +
+                "</table></body></html>";
+        }
+
+        [Fact]
+        public void TheJournalGivesEachGradedCellItsCoursePeriodAndLabel()
+        {
+            var works = JournalWorks.Parse(Journal());
+            Assert.Equal(new[] { "Алгоритмы|РК1|семинар 3|5", "Алгоритмы|РК1|семинар 4|6", "Иностранный язык|РК1|практика 2|9" },
+                works.Select(w => w.Course + "|" + w.Period + "|" + w.Label + "|" + w.Value).ToArray());
+            Assert.Empty(JournalWorks.Parse("<table><tr><td title=\"семинар 1\">5</td></tr></table>"));
+            Assert.Null(JournalWorks.Parse(new string('x', HtmlTables.MaxLength + 1)));
+        }
+
+        [Fact]
+        public void ANewScoreNamesTheWorkBehindItAndAPinHidesIt()
+        {
+            var before = Sheet(Page()); before.Works = JournalWorks.Parse(Journal());
+            var now = Sheet(Page(Row("Иностранный язык", "5", "99", "0", "0", "30", "0", "F", "неуд.") + Row("Алгоритмы", "5", "99", "96", "92", "94", "4", "A", "отл.")));
+            now.Works = JournalWorks.Parse(Journal("7"));
+            var changes = GradeSheet.Changes(before, now);
+            Assert.Equal("Алгоритмы", Assert.Single(changes).Course);
+            Assert.Equal(new[] { "семинар 4: 7" }, changes[0].Works.ToArray());
+            Assert.Equal("Алгоритмы: РК1 99 — семинар 4: 7", GradeNotice.Body(changes, "ru", false));
+            // Behind the PIN neither the course nor the work is named.
+            var locked = GradeNotice.Body(changes, "ru", true);
+            Assert.DoesNotContain("Алгоритмы", locked); Assert.DoesNotContain("семинар", locked);
+            // Four works graded at once: the balloon keeps the three newest (the journal runs by date).
+            var many = new GradeChange { Course = "Алгоритмы", Cells = new List<string> { "РК1 99" }, Works = new List<string> { "семинар 1: 5", "семинар 2: 6", "семинар 3: 7", "семинар 4: 8" } };
+            Assert.Equal("Алгоритмы: РК1 99 — семинар 2: 6, семинар 3: 7, семинар 4: 8", GradeNotice.Body(new List<GradeChange> { many }, "ru", false));
+            // Without a journal reading on either side the balloon names the course and its score, as before.
+            now.Works = null;
+            Assert.Equal("Алгоритмы: РК1 99", GradeNotice.Body(GradeSheet.Changes(before, now), "ru", false));
+        }
+
+        [Fact]
+        public void TheJournalCellsAreKeptWithTheReadingAndAReadingWithoutThemStillLoads()
+        {
+            var sheet = Sheet(Page()); sheet.Works = JournalWorks.Parse(Journal());
+            var loaded = GradeSheet.Load(sheet.Serialize(), Account);
+            Assert.Equal(sheet.Works.Select(w => w.Label + w.Value), loaded.Works.Select(w => w.Label + w.Value));
+            sheet.Works = null;
+            Assert.Null(GradeSheet.Load(sheet.Serialize(), Account).Works);
+            // A damaged cell list makes the whole kept reading none, like any other damage.
+            Assert.Null(GradeSheet.Load(sheet.Serialize().Replace("\"rows\"", "\"works\":[[\"\",\"\",\"\",\"\"]],\"rows\""), Account));
+        }
+
         [Theory]
         [InlineData(5, 5)]
         [InlineData(15, 15)]

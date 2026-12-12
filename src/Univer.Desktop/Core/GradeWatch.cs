@@ -28,6 +28,8 @@ namespace Univer.Desktop.Core
         public List<GradeRow> Rows = new List<GradeRow>();
         public string Account = "";
         public DateTime ReadAt;
+        // The journal's graded cells at this reading (JournalWorks), so a change can name the work; null when not read.
+        public List<GradeWork> Works;
 
         // The table whose first row is only headings (four or more) and names a score column; the course rows are the ones
         // with a cell under every heading (the GPA/credits total row spans columns and is not a course).
@@ -108,9 +110,25 @@ namespace Univer.Desktop.Core
                         (score.Groups["final"].Success && (previous.Length == 0 || ZeroScore.IsMatch(previous))))) continue;
                     cells.Add(heading.TrimEnd('*') + " " + value);
                 }
-                if (cells.Count > 0) changes.Add(new GradeChange { Course = row.Course, Cells = cells });
+                if (cells.Count > 0) changes.Add(new GradeChange { Course = row.Course, Cells = cells, Works = NewWorks(before.Works, now.Works, row.Course) });
             }
             return changes;
+        }
+        // The graded cells of this course that the earlier journal reading did not have, or had with another score: what
+        // the new score was given for. Nothing when either reading of the journal is missing.
+        internal static List<string> NewWorks(List<GradeWork> before, List<GradeWork> now, string course)
+        {
+            var named = new List<string>();
+            if (before == null || now == null) return named;
+            var key = course.ToLowerInvariant();
+            var known = new HashSet<string>(before.Select(w => w.Course.ToLowerInvariant() + "|" + w.Period + "|" + w.Label + "|" + w.Value));
+            foreach (var work in now)
+            {
+                if (work.Course.ToLowerInvariant() != key || known.Contains(key + "|" + work.Period + "|" + work.Label + "|" + work.Value)) continue;
+                var text = work.Label + ": " + work.Value;
+                if (!named.Contains(text)) named.Add(text);
+            }
+            return named;
         }
         private static int Resets(GradeSheet before, GradeSheet now, ILookup<string, GradeRow> nowRows)
         {
@@ -132,16 +150,18 @@ namespace Univer.Desktop.Core
         internal string Serialize()
         {
             var rows = Rows.Select(r => new Dictionary<string, object> { { "course", r.Course }, { "values", r.Values.Cast<object>().ToList() } }).ToList();
-            return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "version", Version }, { "account", Account },
-                { "read", ReadAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) }, { "headings", Headings.Cast<object>().ToList() }, { "rows", rows } });
+            var json = new Dictionary<string, object> { { "version", Version }, { "account", Account },
+                { "read", ReadAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) }, { "headings", Headings.Cast<object>().ToList() }, { "rows", rows } };
+            if (Works != null) json["works"] = Works.Select(w => (object)new List<object> { w.Course, w.Period, w.Label, w.Value }).ToList();
+            return new JavaScriptSerializer { MaxJsonLength = 1000000 }.Serialize(json);
         }
         // The kept reading, checked as strictly as a page: a damaged file, another account's or another version is none.
         internal static GradeSheet Load(string raw, string account)
         {
-            if (string.IsNullOrEmpty(raw) || raw.Length > 200000 || string.IsNullOrEmpty(account)) return null;
+            if (string.IsNullOrEmpty(raw) || raw.Length > 1000000 || string.IsNullOrEmpty(account)) return null;
             try
             {
-                var json = new JavaScriptSerializer().DeserializeObject(raw) as Dictionary<string, object>;
+                var json = new JavaScriptSerializer { MaxJsonLength = 1000000 }.DeserializeObject(raw) as Dictionary<string, object>;
                 object version, owner, read, headings, rows; DateTime at;
                 if (json == null || !json.TryGetValue("version", out version) || !(version is int) || (int)version != Version) return null;
                 if (!json.TryGetValue("account", out owner) || !(owner is string) || (string)owner != (account ?? "")) return null;
@@ -159,6 +179,20 @@ namespace Univer.Desktop.Core
                     if (cells == null || cells.Count != heads.Count - 1) return null;
                     sheet.Rows.Add(new GradeRow { Course = (string)course, Values = cells });
                 }
+                // The journal's cells are optional: a reading kept without them names no work at the next change.
+                object works;
+                if (json.TryGetValue("works", out works))
+                {
+                    var items = works as IList;
+                    if (items == null || items.Count > JournalWorks.MaxWorks) return null;
+                    sheet.Works = new List<GradeWork>();
+                    foreach (var item in items)
+                    {
+                        var parts = Texts(item as IList);
+                        if (parts == null || parts.Count != 4 || parts[0].Length == 0 || parts[2].Length == 0) return null;
+                        sheet.Works.Add(new GradeWork { Course = parts[0], Period = parts[1], Label = parts[2], Value = parts[3] });
+                    }
+                }
                 return sheet;
             }
             catch (Exception) { return null; }
@@ -175,6 +209,78 @@ namespace Univer.Desktop.Core
     {
         public string Course = "";
         public List<string> Cells = new List<string>();
+        // The journal's labels of the newly graded work, «семинар 4: 6».
+        public List<string> Works = new List<string>();
+    }
+    // One graded cell of the journal (/student/attendance/full/): its course, control period, the teacher's label
+    // (the cell's title, «семинар 4», seen live on 10 Dec 2026) and the score.
+    internal sealed class GradeWork
+    {
+        public string Course = "", Period = "", Label = "", Value = "";
+    }
+    // A bounded reading of the journal page for the grade notice: course headings («Политология ([РК1 + РК2 + Экз] (100))
+    // 01.09.2026 - …» in a td.ct), the control period of each class table (its first heading, «РК1 (100)») and the cells
+    // with a title and a number. Same limits as HtmlTables; null when the page is too large or takes too long.
+    internal static class JournalWorks
+    {
+        internal const string Path = "/student/attendance/full/";
+        internal const int MaxWorks = 3000;
+        private static readonly Regex Tag = new Regex(@"<!--.*?-->|<(script|style|textarea)\b[^>]*>.*?</\1\s*>|<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>", RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        private static readonly Regex Title = new Regex(@"\btitle\s*=\s*(?:""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Ct = new Regex(@"\bclass\s*=\s*(?:""[^""]*\bct\b[^""]*""|'[^']*\bct\b[^']*'|ct\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Heading = new Regex(@"^(.+?)\s*(?:\(\[|\d{2}\.\d{2}\.\d{4})", RegexOptions.CultureInvariant);
+        private static readonly Regex Period = new Regex(@"^((?:РК|RK|МБ|АБ)\s*\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Number = new Regex(@"^\d{1,3}(?:[.,]\d{1,2})?$", RegexOptions.CultureInvariant);
+        internal static List<GradeWork> Parse(string html)
+        {
+            if (string.IsNullOrEmpty(html) || html.Length > HtmlTables.MaxLength) return null;
+            try { return Read(html); }
+            catch (RegexMatchTimeoutException) { return null; }
+        }
+        private static List<GradeWork> Read(string html)
+        {
+            var works = new List<GradeWork>(); var periods = new Stack<string>();
+            string course = null, title = null; var kind = 0; var text = new StringBuilder(); var tags = 0; var at = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // kind: 0 nothing, 1 a td.ct (a course heading or not), 2 a table's heading cell while its period is unknown, 3 a titled cell.
+            Action finish = () =>
+            {
+                if (kind != 0)
+                {
+                    var value = GradeSheet.Fold(WebUtility.HtmlDecode(text.ToString()));
+                    if (kind == 1) { var m = Heading.Match(value); if (m.Success) course = m.Groups[1].Value.Trim(); }
+                    else if (kind == 2) { var m = Period.Match(value); if (m.Success && periods.Count > 0) { periods.Pop(); periods.Push(Regex.Replace(m.Groups[1].Value, @"\s+", "")); } }
+                    else if (kind == 3 && course != null && Number.IsMatch(value) && works.Count < MaxWorks)
+                        works.Add(new GradeWork { Course = course, Period = periods.Count > 0 ? periods.Peek() : "", Label = title, Value = value });
+                }
+                kind = 0; title = null; text.Clear();
+            };
+            for (var m = Tag.Match(html); m.Success; m = m.NextMatch())
+            {
+                if (++tags > HtmlTables.MaxTags || clock.Elapsed > HtmlTables.Budget) return null;
+                if (kind != 0 && m.Index > at && text.Length < 4 * GradeSheet.MaxText) text.Append(html, at, Math.Min(m.Index - at, 4 * GradeSheet.MaxText));
+                at = m.Index + m.Length;
+                if (!m.Groups[3].Success) continue;
+                var closing = m.Groups[2].Value == "/"; var name = m.Groups[3].Value.ToLowerInvariant();
+                if (name == "br") { if (kind != 0) text.Append(' '); continue; }
+                if (name == "table") { finish(); if (!closing) periods.Push(""); else if (periods.Count > 0) periods.Pop(); continue; }
+                if (name == "tr") { finish(); continue; }
+                if (name != "td" && name != "th") continue;
+                finish();
+                if (closing) continue;
+                var attributes = m.Groups[4].Value;
+                if (name == "th") { if (periods.Count > 0 && periods.Peek() == "") kind = 2; continue; }
+                var label = Title.Match(attributes);
+                if (label.Success)
+                {
+                    title = GradeSheet.Fold(WebUtility.HtmlDecode(label.Groups[1].Success ? label.Groups[1].Value : label.Groups[2].Value)).TrimEnd('.', ':', ' ');
+                    if (title.Length > 0 && title.Length <= 80) kind = 3; else title = null;
+                }
+                else if (Ct.IsMatch(attributes)) kind = 1;
+            }
+            finish();
+            return works;
+        }
     }
     internal sealed class GradeWatch
     {
@@ -229,7 +335,8 @@ namespace Univer.Desktop.Core
         internal static string Body(IList<GradeChange> changes, string lang, bool locked)
         {
             if (locked) return Strings.Get("gradesLocked", lang);
-            var lines = changes.Take(Lines).Select(c => c.Course + ": " + string.Join(" · ", c.Cells)).ToList();
+            // The work beside its course total: «Политология: РК1 63 — семинар 4: 6»; the journal runs by date, so the last three are the newest.
+            var lines = changes.Take(Lines).Select(c => c.Course + ": " + string.Join(" · ", c.Cells) + (c.Works.Count > 0 ? " — " + string.Join(", ", c.Works.Skip(Math.Max(0, c.Works.Count - 3))) : "")).ToList();
             if (changes.Count > Lines) lines.Add(string.Format(Strings.Get("gradesMore", lang), changes.Count - Lines));
             var body = string.Join(Environment.NewLine, lines);
             // A balloon holds 255 characters.
