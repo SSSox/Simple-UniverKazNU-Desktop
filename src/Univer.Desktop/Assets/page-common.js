@@ -163,6 +163,30 @@
         });
         return box;
     }
+    // What the exam must bring for each mark. The journal heading names the course formula, «([РК1 + РК2 + Экз] (100))»,
+    // without weights; the student's own printed syllabus gives the exam's share of 100 («Итоговый контроль (экзамен) 40»),
+    // the rest is split evenly between РК1 and РК2, as the site's own «Сумма» on the grades page counts them (0.3 + 0.3
+    // with an exam of 40, checked on nine courses on 13 Dec 2026). Any other formula, a missing РК or share: no answer.
+    var FORMULA = /\(\s*\[\s*(?:РК|АБ|RK)\s*1\s*\+\s*(?:РК|АБ|RK)\s*2\s*\+\s*(?:Экз|Емтих(?:ан)?|Exam)\s*\]\s*\(\s*100\s*\)\s*\)/i;
+    function examFormula(heading) { return FORMULA.test(String(heading || '')); }
+    function examNeed(rk1, rk2, share) {
+        var a = number(rk1), b = number(rk2), w = number(share);
+        if (!(a > 0 && a <= 100 && b > 0 && b <= 100 && w >= 1 && w <= 99 && w === Math.round(w))) return null;
+        // In tenths, so the sums stay whole: total = S/20·(100−w)/100 + x·w/100 ≥ mark ⇔ 20·w·x ≥ 2000·mark − S·(100−w).
+        var tenths = Math.round(a * 10) + Math.round(b * 10);
+        return MARKS.map(function (mark) {
+            var x = Math.ceil((2000 * mark - tenths * (100 - w)) / (20 * w) - 1e-9);
+            return { mark: mark, band: BANDS[MARKS.indexOf(mark) + 1], need: x <= 0 ? 0 : x > 100 ? null : x, state: x <= 0 ? 'reached' : x > 100 ? 'out' : 'need' };
+        });
+    }
+    var EXAM_WORDS = {
+        ru: { title: 'Сколько нужно на экзамене', reached: 'уже набрано', out: 'не набрать', need: function (n) { return n + ' из 100'; }, how: function (w, half) { return 'По формуле курса и вашему силлабусу: РК1 и РК2 — по ' + half + ' %, экзамен — ' + w + ' %. Другие правила сдачи здесь не учтены.'; } },
+        kz: { title: 'Емтиханда қанша керек', reached: 'жиналды', out: 'жету мүмкін емес', need: function (n) { return '100-ден ' + n; }, how: function (w, half) { return 'Пән формуласы мен силлабусыңыз бойынша: АБ1 мен АБ2 — әрқайсысы ' + half + ' %, емтихан — ' + w + ' %. Тапсырудың басқа ережелері мұнда ескерілмеген.'; } },
+        en: { title: 'What the exam needs', reached: 'already there', out: 'out of reach', need: function (n) { return n + ' of 100'; }, how: function (w, half) { return 'By the course formula and your syllabus: RK1 and RK2 ' + half + '% each, the exam ' + w + '%. Other passing rules are not counted here.'; } }
+    };
+    function examWords(lang) { return EXAM_WORDS[lang] || EXAM_WORDS.ru; }
+    function examHow(share, lang) { return examWords(lang).how(share, figure((100 - share) / 2, lang)); }
+    function examSays(item, lang) { var w = examWords(lang); return item.state === 'reached' ? w.reached : item.state === 'out' ? w.out : w.need(item.need); }
     function goalPressed(box) { Array.prototype.forEach.call(box.querySelectorAll('button[data-goal]'), function (button) { button.setAttribute('aria-pressed', String((goal() || 'none') === button.dataset.goal)); }); }
     // One score tile (label, value, a bar of its share of the maximum), the same on the home page and the grades page.
     // A score out of 100 also takes its band's colour and says what is left to the next mark.
@@ -200,6 +224,11 @@
         bandNote: bandNote,
         bandRange: function (name) { return RANGES[name] || ''; },
         figure: figure,
+        examFormula: examFormula,
+        examNeed: examNeed,
+        examWords: examWords,
+        examSays: examSays,
+        examHow: examHow,
         scoreChip: scoreChip,
         lesson: lesson,
         umkdHref: umkdHref,

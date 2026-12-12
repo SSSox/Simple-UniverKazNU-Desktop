@@ -143,7 +143,21 @@
                 entries.push({week:week, kind:kind, name:name, topic:cut(topic, LIMITS.topic), score:score});
             });
         });
-        return {programs:programs, year:yearRow ? (yearRow.value.match(/\b(20\d{2})\b/) || ['', ''])[1] : '', entries:entries};
+        return {programs:programs, year:yearRow ? (yearRow.value.match(/\b(20\d{2})\b/) || ['', ''])[1] : '', entries:entries, exam:examShare(doc)};
+    }
+    // The exam's share of the course total, from the syllabus' «Баллы % содержание» table: «Итоговый контроль (экзамен) 40»
+    // above «ИТОГО 100». null when either row is missing or the total is not 100.
+    function examShare(doc) {
+        var share = null, total = null;
+        Array.from(doc.querySelectorAll('tr')).some(function (row) {
+            var cells = Array.from(row.cells); if (cells.length !== 2 || cells.some(function (cell) { return cell.querySelector('table'); })) return false;
+            var label = clean(cells[0]), value = clean(cells[1]), figure = /^\d{1,3}$/.test(value) ? +value : NaN;
+            if (!isFinite(figure)) return false;
+            if (share === null && /^(итоговый\s+контроль|қорытынды\s+бақылау|final\s+(control|exam|assessment))/i.test(label)) share = figure;
+            else if (share !== null && /^(итого|барлығы|жиыны|total)$/i.test(label)) { total = figure; return true; }
+            return false;
+        });
+        return total === 100 && share >= 1 && share <= 99 ? share : null;
     }
     // The student's programme: "Специальность: 6B06301 Системы информационной безопасности" on the home page.
     function parseProgram(doc) {
@@ -506,7 +520,7 @@
     function printRead(path, route, until, force) {
         var who = account(), saved = prints.get(path) || ownStored(who).entries[path], known = printReads.get(path);
         if (known) { known.until = Math.max(known.until, until); return known.promise; }
-        if ((!force || prints.has(path)) && Array.isArray(saved?.parsed?.entries) && fresh(saved.at, LIMITS.fresh)) return Promise.resolve(saved.parsed);
+        if ((!force || prints.has(path)) && Array.isArray(saved?.parsed?.entries) && 'exam' in saved.parsed && fresh(saved.at, LIMITS.fresh)) return Promise.resolve(saved.parsed);
         var epoch = generation, request = {until:until};
         request.promise = read(route, request).then(function (doc) {
             if (epoch !== generation || who !== account()) throw new Error('Syllabus read dropped');
@@ -611,7 +625,7 @@
     }
     // The rows of the syllabus already found to be the student's own for a UMKD course, without a request: null when
     // none was found yet, it belongs to another programme, or its rows are no longer kept.
-    function workPlan(course) {
+    function ownParsed(course) {
         course = String(course || '').replace(/\/$/, '');
         if (!/^\/student\/umkd\/\d+\/20\d\d\/[12]$/.test(course)) return null;
         var who = account(), saved = ownStored(who), program = stored(STORE).program, best = null;
@@ -628,13 +642,23 @@
             if (plan && plan.certain !== false && program && plan.code === program.code && plan.division === (program.division || '') && fresh(plan.at, LIMITS.fresh)) path = printPath(plan.plan?.href);
         }
         var record = path && (prints.get(path) || saved.entries[path]);
-        return record && Array.isArray(record.parsed?.entries) ? record.parsed.entries : null;
+        return record && Array.isArray(record.parsed?.entries) ? record.parsed : null;
     }
+    function workPlan(course) { var parsed = ownParsed(course); return parsed ? parsed.entries : null; }
+    // The exam's share of the course total in the same syllabus, null when it gives none, undefined when not known yet
+    // (no syllabus found, or one read before the share was looked for).
+    function workExam(course) { var parsed = ownParsed(course); return !parsed || !('exam' in parsed) ? undefined : parsed.exam >= 1 ? parsed.exam : null; }
     // The rows of one printed syllabus, read once if this document has not read them.
     async function readPlan(href) {
         var path = printPath(href);
         if (!path) return null;
         return (await printRead(path, path, Date.now() + LIMITS.ownWait)).entries;
+    }
+    async function readExam(href) {
+        var path = printPath(href);
+        if (!path) return null;
+        var parsed = await printRead(path, path, Date.now() + LIMITS.ownWait);
+        return parsed && parsed.exam >= 1 ? parsed.exam : null;
     }
     // A UMKD course address by its name, from the course list the journal last read in this language (the home page has
     // no course list of its own). The newest list wins: a name can come back in another semester.
@@ -1390,5 +1414,5 @@
     window.__univerSyllabusV1 = {apply:apply, release:release, state:summary, own:ownSyllabus, peekOwn:peekOwn, journal:journal,
         limits:LIMITS, parseSyllabus:parseSyllabus, parseProgram:parseProgram, sroKind:sroKind, kindOf:kindOf, rate:rate,
         leadOf:leadOf, tasksFor:tasksFor, parseWeek:parseWeek, align:align,
-        matchWork:matchWork, workPlan:workPlan, readPlan:readPlan, courseByName:courseByName};
+        matchWork:matchWork, workPlan:workPlan, workExam:workExam, readPlan:readPlan, readExam:readExam, courseByName:courseByName};
 })();

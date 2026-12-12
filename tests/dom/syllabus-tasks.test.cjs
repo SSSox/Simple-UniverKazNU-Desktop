@@ -1219,3 +1219,20 @@ test('without an account mark a shared course plan is reused while the kept prog
   assert.deepEqual(kept.courses, saved.courses, 'the shared plans are kept');
   apply(foreign, false); foreign.close();
 });
+
+// The exam calculator's share: the syllabus' «Баллы % содержание» table (structure seen live 11 Nov 2026, figures masked
+// in the capture), «Итоговый контроль (экзамен)» above «ИТОГО 100». Anything else: no share.
+const weights = (exam, total = 100) => '<table><tbody><tr><td><p><span>Формативное и суммативное оценивание</span></p></td><td><p><span>Баллы % содержание</span></p></td></tr>' +
+  '<tr><td><p><span>Активность на лекциях</span></p></td><td><p><span>5</span></p></td></tr><tr><td><p><span>Работа на практических занятиях</span></p></td><td><p><span>25</span></p></td></tr>' +
+  `<tr><td><p><span>Итоговый контроль (экзамен)</span></p></td><td><p><span>${exam}</span></p></td></tr><tr><td><p><span>ИТОГО</span></p></td><td><p><span>${total}</span></p></td></tr></tbody></table>`;
+test('the printed syllabus gives the exam share only from its weights table that adds up to 100', async () => {
+  const base = syllabus({ groups: [group(MINE)], weeks: [week(4, [entry('лекция', 'лекция 4', 'Тема', 1)])] });
+  const p = page('', { routes: { '/student/interactive/syllabus/print/9101/2': base + weights(40), '/student/interactive/syllabus/print/9102/2': base,
+    '/student/interactive/syllabus/print/9103/2': base + weights(40, 90), '/student/interactive/syllabus/print/9104/2': base + weights('сорок') }, path: '/student/attendance/full/' });
+  const s = p.w.__univerSyllabusV1;
+  assert.equal(await s.readExam('/student/interactive/syllabus/print/9101/2'), 40);
+  assert.deepEqual(Array.from(await s.readPlan('/student/interactive/syllabus/print/9101/2'), e => e.topic), ['Тема'], 'the rows are read as before');
+  assert.equal(await s.readExam('/student/interactive/syllabus/print/9102/2'), null, 'no table');
+  assert.equal(await s.readExam('/student/interactive/syllabus/print/9103/2'), null, 'a total other than 100');
+  assert.equal(await s.readExam('/student/interactive/syllabus/print/9104/2'), null, 'not a number');
+});

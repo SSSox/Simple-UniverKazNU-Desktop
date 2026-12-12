@@ -1446,6 +1446,17 @@
 :root:root:root:root:root.univer-mobile #l4 .univer-app-absence>b { color:inherit; font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-absence>small { color:inherit; font-size:12px; font-weight:400; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-absence>small::before { content:'· '; }
+/* What the exam needs per mark: one quiet row of three cells under the totals; the chosen goal's cell takes its band's tint. */
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need { margin:0; padding:10px 16px 12px; border-top:1px solid var(--u-line); }
+:root:root:root:root:root.univer-mobile #l4 p.univer-app-exam-need-title { margin:0 0 8px!important; padding:0!important; border:0!important; color:var(--u-muted); font-size:12px!important; font-weight:600; line-height:1.4!important; }
+:root:root:root:root:root.univer-mobile #l4 ul.univer-app-exam-need-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:8px; margin:0!important; padding:0!important; list-style:none; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li { display:flex; flex-direction:column; gap:2px; min-width:0; margin:0!important; padding:8px 12px!important; border:1px solid var(--u-line); border-radius:10px; list-style:none; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li[data-univer-goal=true] { background:var(--univer-band-soft); border-color:var(--univer-band-line); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-name { color:var(--u-muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-value { color:var(--u-text); font-size:14px; font-weight:600; line-height:1.4; font-variant-numeric:tabular-nums; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li[data-state=out] .univer-app-exam-need-value { color:var(--u-muted); font-weight:500; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li[data-univer-goal=true] :is(.univer-app-exam-need-name,.univer-app-exam-need-value) { color:var(--univer-band-ink); }
+:root:root:root:root:root.univer-mobile #l4 p.univer-app-exam-need-how { margin:8px 0 0!important; padding:0!important; border:0!important; color:var(--u-muted); font-size:12px!important; line-height:1.4!important; }
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-term { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 12px!important; padding:10px 16px!important; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface); color:var(--u-text); font-size:14px!important; line-height:1.4!important; text-align:start; }
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-term[hidden] { display:none!important; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-attendance-term-title { margin-right:2px; color:var(--u-ink); font-size:13px; font-weight:600; }

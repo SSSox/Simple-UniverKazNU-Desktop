@@ -67,6 +67,13 @@ namespace Univer.Desktop.UI
                 row("10:00-10:50", SyllabusLesson("Политология", "семинар", "Помощников П. П.") + SyllabusLesson("Иностранный язык", "семинар", "Языкова Я. Я.") + SyllabusLesson("Политология", "семинар", "Учителева А. П.") + empty + empty + empty) +
                 "</table></div></td></tr></table>";
         }
+        // The syllabus' «Баллы % содержание» table (its shape seen live on 11 Nov 2026): the exam calculator reads the exam's share.
+        private static string SyllabusWeights(string exam)
+        {
+            Func<string, string, string> row = (label, value) => "<tr><td width='300' valign='top'><p><span>" + label + "</span></p></td><td width='100' valign='top'><p><span>" + value + "</span></p></td></tr>";
+            return "<table><tbody>" + row("Формативное и суммативное оценивание", "Баллы % содержание") + row("Активность на лекциях", "5") + row("Работа на практических занятиях", "25") +
+                row("Самостоятельная работа", "20") + row("Проектная и творческая деятельность", "10") + row("Итоговый контроль (экзамен)", exam) + row("ИТОГО", "100") + "</tbody></table>";
+        }
         // The pages behind the schedule, served in place of the network for the adapter's background reads.
         private void RegisterSyllabusPages()
         {
@@ -93,7 +100,7 @@ namespace Univer.Desktop.UI
             page(print + "9003/2", SyllabusFixture("2026", SyllabusGroup(SyllabusMine, "казахское"), "Образцов О. О.", SyllabusWeek(4, SyllabusEntry("лекция", "лекция 4", "Тема казахского отделения", "1"))));
             page(print + "9004/2", SyllabusFixture("2026", SyllabusGroup(SyllabusOther) + " " + SyllabusGroup(SyllabusMine), "Учителева Анна Петровна",
                 SyllabusWeek(4, SyllabusEntry("лекция", "лекция 4", "Политическая власть и её источники", "1"), SyllabusEntry("семинар", "семинар 4", SyllabusLong, "7"),
-                    SyllabusEntry("СРО/СРОП", "СРОП 2", "СРОП 2. Консультация по выполнению СРО 1", "0", true))));
+                    SyllabusEntry("СРО/СРОП", "СРОП 2", "СРОП 2. Консультация по выполнению СРО 1", "0", true))) + SyllabusWeights("40"));
             page(print + "9010/2", SyllabusFixture("2026", SyllabusGroup(SyllabusMine), "Образцов О. О.",
                 SyllabusWeek(4, SyllabusEntry("лекция", "лекция 4", "Культура как система знаков", "0"), SyllabusEntry("СРО/СРОП", "СРО/СРОП 4", "Консультация по выполнению СРС 1 «Символы культуры»", "0", true),
                     SyllabusEntry("СРО/СРОП", "СРО/СРОП 4", "Прием СРС 1 «Символы культуры»", "22", true)),

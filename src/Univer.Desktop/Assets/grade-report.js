@@ -111,6 +111,13 @@
         '.missed .pill b{font-weight:700;font-variant-numeric:tabular-nums}' +
         '.term{margin:0 0 4px;padding:10px 16px;border-radius:10px;background:#f4f7fa}.how+.term{margin-top:4px}.term+.course{padding-top:18px;border-top:0}' +
         '.none{margin:0;color:#5b6b7c}' +
+        // What the exam needs per mark: one line of quiet chips, the goal's in its band; the share it was counted with below.
+        '.exam{margin:10px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px;color:#5b6b7c}' +
+        '.exam>span:first-child{color:#16283b;font-weight:600;margin-right:2px}' +
+        '.exam .need{display:inline-flex;align-items:baseline;gap:6px;padding:2px 10px;border-radius:14px;border:1px solid #dde4ec;font-size:12.5px;line-height:1.4}' +
+        '.exam .need b{color:#16283b;font-weight:600;font-variant-numeric:tabular-nums}' +
+        '.exam .need.goal{background:var(--soft);border-color:transparent;color:var(--ink)}.exam .need.goal b{color:var(--ink)}' +
+        '.exam-how{margin:4px 0 0;color:#5b6b7c;font-size:12px}' +
         '.source{margin:18px 0 0;padding-top:12px;border-top:1px solid #e3e8ee;color:#5b6b7c;font-size:12px}' +
         // The picture: the sheet alone, flat on the page, at its own width.
         ':host([data-mode=capture]) .scrim{position:absolute;left:0;top:0;right:auto;bottom:auto;display:block;padding:0;background:none;animation:none}' +
@@ -245,6 +252,16 @@
         });
         return line;
     }
+    // The exam calculator's answer, as the grades page shows it.
+    function examLine(found) {
+        var words = common.examWords(language), names = common.bandWords(language), wanted = common.goalMark(common.goal());
+        var line = element('p', 'exam'); line.appendChild(element('span', '', words.title));
+        found.items.forEach(function (item) {
+            var pill = element('span', 'need' + (item.mark === wanted ? ' goal' : ''), names[item.band] + ' · ' + item.mark);
+            pill.dataset.band = item.band; pill.appendChild(element('b', '', common.examSays(item, language))); line.appendChild(pill);
+        });
+        return [line, element('p', 'exam-how', common.examHow(found.share, language))];
+    }
     function render() {
         var w = words(); scroller.replaceChildren(); sheets = [];
         Object.keys(buttons).forEach(function (key) { if (key.indexOf('copy:') === 0) delete buttons[key]; });
@@ -260,6 +277,7 @@
             else block.appendChild(element('p', 'none', course.note || w.none));
             var lost = missedLine(w, w.absences, course.absences, course.excused);
             if (lost) block.appendChild(lost);
+            if (course.exam && course.exam.items) examLine(course.exam).forEach(function (part) { block.appendChild(part); });
             return block;
         });
         if (blocks.length) {

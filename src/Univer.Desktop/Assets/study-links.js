@@ -156,17 +156,20 @@
     function courseHref(name) { return findCourse(courses,name)?.href||''; }
     // The rows of the student's own syllabus for one journal course, looked up as the syllabus list does: the course's
     // printed syllabi, the one written for the student's programme, its rows. null when there is none or it cannot be read.
-    async function ownPlan(name) {
+    async function ownRead(name,what) {
         var syllabus=window.__univerSyllabusV1, epoch=generation;
-        if (!enabled||typeof syllabus?.own!=='function'||typeof syllabus.readPlan!=='function') return null;
+        if (!enabled||typeof syllabus?.own!=='function'||typeof syllabus[what]!=='function') return null;
         var course=findCourse(await loadCourses(),name);
         if (!course||!enabled||generation!==epoch) return null;
         var hrefs=(await loadItems(course,false,true)).filter(item=>item.print).map(item=>item.href);
         if (!hrefs.length||!enabled||generation!==epoch) return null;
         var href=syllabus.peekOwn(hrefs,course.href);
         if (href===undefined) href=await syllabus.own(hrefs,course.href);
-        return href&&enabled&&generation===epoch?syllabus.readPlan(href):null;
+        return href&&enabled&&generation===epoch?syllabus[what](href):null;
     }
+    function ownPlan(name) { return ownRead(name,'readPlan'); }
+    // The exam's share of the course total in the same syllabus (the grades page's exam calculator), or null.
+    function ownExam(name) { return ownRead(name,'readExam'); }
     function markOwn(record,epoch) {
         var syllabus=window.__univerSyllabusV1;
         if (!record) {
@@ -381,5 +384,5 @@
         headings.forEach(record=>{record.header.remove();record.original.replaceWith(...record.original.childNodes);});headings.clear();
         changed.forEach((attrs,link)=>attrs.forEach(a=>{ if (a[1]===null) link.removeAttribute(a[0]); else link.setAttribute(a[0],a[1]); })); changed.clear();
     }
-    window.__univerStudyV1={apply,release,courseHref,ownPlan};
+    window.__univerStudyV1={apply,release,courseHref,ownPlan,ownExam};
 })();

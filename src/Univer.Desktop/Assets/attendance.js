@@ -25,7 +25,7 @@
     }
     // Server totals read as "РК1 (100): 51 РК2 (100): 0"; each control period becomes a score tile.
     function scores(value) {
-        var found=[], pattern=/((?:РК|RK|МБ|АБ)\s*[12]|(?:Экз|Exam|Емтихан|Итог|Total)\p{L}*)\s*(?:\(\s*(\d+(?:[.,]\d+)?)\s*\))?\s*:\s*(-?\d+(?:[.,]\d+)?)?/giu, match;
+        var found=[], pattern=/((?:РК|RK|МБ|АБ)\s*[12]|(?:Экз|Exam|Емтих|Итог|Total)\p{L}*)\s*(?:\(\s*(\d+(?:[.,]\d+)?)\s*\))?\s*:\s*(-?\d+(?:[.,]\d+)?)?/giu, match;
         while ((match=pattern.exec(value))) found.push({label:match[1].replace(/\s+/g,''),max:match[2]||'',value:match[3]||''});
         return found;
     }
@@ -165,7 +165,7 @@
                 if (group) group.end=event.start;
                 var source=headingText(event.cell);
                 var name=source.match(/^(.*?)\s*(?:\(\[|\d{2}\.\d{2}\.\d{4})/)?.[1]?.trim()||source;
-                group={heading:event.cell,start:event.start,end:null,token:source.normalize('NFC').toLocaleLowerCase(),name,lessons:[],overall:null}; groups.push(group);
+                group={heading:event.cell,start:event.start,end:null,token:source.normalize('NFC').toLocaleLowerCase(),name,lessons:[],overall:null,formula:common.examFormula(source)}; groups.push(group);
             }
             else if (event.tag==='overall') { if (group) group.overall=event.cell; }
             else {
@@ -282,22 +282,26 @@
         var known=plans.get(group.token); if (known) return known;
         var study=window.__univerStudyV1, syllabus=window.__univerSyllabusV1;
         var href=study?.courseHref?.(group.name)||syllabus?.courseByName?.(group.name,language)||'';
-        var entries=href?syllabus?.workPlan?.(href):null;
-        if (entries) known={state:'ready',entries};
-        else if (typeof study?.ownPlan!=='function') return {state:'none',entries:null};
-        else { known={state:'pending',entries:null}; planQueue.push(group); }
+        var entries=href?syllabus?.workPlan?.(href):null, exam=href?syllabus?.workExam?.(href):undefined;
+        if (entries&&exam!==undefined) known={state:'ready',entries,exam};
+        else if (typeof study?.ownPlan!=='function') return {state:entries?'ready':'none',entries:entries||null,exam:null};
+        else { known={state:entries?'ready':'pending',entries:entries||null,exam:undefined}; planQueue.push(group); }
         plans.set(group.token,known); pumpPlans(); return known;
     }
     function pumpPlans() {
         if (planBusy || !planQueue.length) return;
         planBusy=true;
         var group=planQueue.shift(), epoch=planEpoch;
-        Promise.resolve().then(()=>window.__univerStudyV1.ownPlan(group.name)).then(entries=>Array.isArray(entries)?entries:null,()=>null).then(entries=>{
+        var study=window.__univerStudyV1, had=plans.get(group.token)?.entries||null;
+        // The rows, unless already known, then the exam's share from the same (now read) syllabus.
+        Promise.resolve().then(()=>had||study.ownPlan(group.name)).then(entries=>Array.isArray(entries)?entries:null,()=>null).then(entries=>
+            Promise.resolve().then(()=>entries&&typeof study.ownExam==='function'?study.ownExam(group.name):null).then(exam=>exam>=1?exam:null,()=>null).then(exam=>({entries,exam}))
+        ).then(({entries,exam})=>{
             if (epoch!==planEpoch) return;
-            planBusy=false; plans.set(group.token,{state:entries?'ready':'none',entries});
-            if (state) apply(language);
+            planBusy=false; plans.set(group.token,{state:entries?'ready':'none',entries,exam});
             pumpPlans();
-        });
+            if (state) apply(language);
+        }).catch(()=>{}); // a page gone meanwhile (its document closed) has nothing to redraw
     }
     // A page without course headings (one class's page) keeps a list under each class type's tables.
     function placeWorks(groups) {
@@ -516,6 +520,36 @@
         }
         return out;
     }
+    // РК1 and РК2 of a course whose heading names the known formula, both set (0 is a period not graded yet) and no exam
+    // score yet: what the exam calculator needs from the journal itself.
+    function examInput(group) {
+        if (!group.heading||!group.formula||!group.overall) return null;
+        var periods=scores(clean(group.overall)), find=n=>periods.find(p=>new RegExp('^(?:РК|АБ|RK)'+n+'$','i').test(p.label)&&p.max==='100');
+        if (periods.some(p=>/^(?:Экз|Exam|Емтих)/i.test(p.label)&&Number(p.value)>0)) return null;
+        var a=find(1), b=find(2);
+        return a&&b&&Number(a.value.replace(',','.'))>0&&Number(b.value.replace(',','.'))>0?{rk1:a.value,rk2:b.value}:null;
+    }
+    // What the exam needs for each mark, with the share read from the student's own syllabus; null while it is unknown.
+    function examFor(group) {
+        var input=examInput(group); if (!input) return null;
+        var plan=planFor(group), items=plan.exam>=1?common.examNeed(input.rk1,input.rk2,plan.exam):null;
+        return items?{share:plan.exam,items}:null;
+    }
+    function examBlock(found) {
+        var words=common.examWords(language), names=common.bandWords(language), wanted=common.goalMark(common.goal());
+        var box=document.createElement('div'); box.className='univer-app-exam-need'; box.setAttribute('role','group'); box.setAttribute('aria-label',words.title);
+        var title=document.createElement('p'); title.className='univer-app-exam-need-title'; title.textContent=words.title; title.setAttribute('aria-hidden','true');
+        var list=document.createElement('ul'); list.className='univer-app-exam-need-list';
+        found.items.forEach(item=>{
+            var line=document.createElement('li'); line.dataset.state=item.state; line.dataset.univerBand=item.band;
+            if (item.mark===wanted) line.dataset.univerGoal='true';
+            var name=document.createElement('span'); name.className='univer-app-exam-need-name'; name.textContent=names[item.band]+' · '+item.mark;
+            var value=document.createElement('b'); value.className='univer-app-exam-need-value'; value.textContent=common.examSays(item,language);
+            line.append(name,value); list.appendChild(line);
+        });
+        var how=document.createElement('p'); how.className='univer-app-exam-need-how'; how.textContent=common.examHow(found.share,language);
+        box.append(title,list,how); return box;
+    }
     function summary(group,open) {
         var box=document.createElement('section'); box.className='univer-app-attendance-summary';
         var body=document.createElement('div'); body.className='univer-app-summary-body';
@@ -557,6 +591,8 @@
             var value=document.createElement('span'); value.className='univer-app-type-empty'; value.textContent=text().ungraded; row.appendChild(value);
             body.appendChild(row);
         });
+        // What the exam needs for each mark, under the totals (all class types only: it is about the course total).
+        var exam=selected==='all'?examFor(group):null; if (exam) body.appendChild(examBlock(exam));
         // Anything the server wrote that is not a recognised period stays readable as its own line.
         if (group.overall && selected==='all' && !periods.length) { var value=document.createElement('p');value.className='univer-app-attendance-overall-value';value.textContent=clean(group.overall);body.appendChild(value); }
         // Absences of the shown class types: hidden when both are zero; otherwise only non-zero kinds as tinted pills.
@@ -737,7 +773,7 @@
     function reportCourses(groups) {
         return groups.filter(group=>group.heading).map(group=>{
             var periods=group.overall?scores(clean(group.overall)):[];
-            return {name:group.name,periods:periods.map(p=>({label:p.label,max:p.max,value:p.value})),note:!periods.length&&group.overall?clean(group.overall):'',absences:missed(group),excused:excused(group)};
+            return {name:group.name,periods:periods.map(p=>({label:p.label,max:p.max,value:p.value})),note:!periods.length&&group.overall?clean(group.overall):'',absences:missed(group),excused:excused(group),exam:examFor(group)};
         });
     }
     function reportText() { return language==='en'?'Print and PDF':language==='kz'?'Басып шығару және PDF':'Печать и PDF'; }
@@ -848,7 +884,7 @@
         if (!/^\/student\/attendance\/(full|show)(\/|$)/.test(location.pathname)) return;
         var groups=model(); if (!groups.length) { if(state)release(); return; }
         if(state&&!state.host.isConnected){release();groups=model();}
-        var signature=language+'|'+groups.map(g=>id(g.heading||g.lessons[0].cell)+':'+(courseHeader(g.heading)?'h':'')+(g.token||'')+g.lessons.map(l=>id(l.link)+clean(l.link)+l.tables.map(t=>id(t)+tableText(t)).join('|')).join('/')+(g.overall?clean(g.overall): '')).join(';')+'|'+groups.map(g=>g.heading&&hasWorks(g)?planFor(g).state:'').join(',');
+        var signature=language+'|'+groups.map(g=>id(g.heading||g.lessons[0].cell)+':'+(courseHeader(g.heading)?'h':'')+(g.token||'')+g.lessons.map(l=>id(l.link)+clean(l.link)+l.tables.map(t=>id(t)+tableText(t)).join('|')).join('/')+(g.overall?clean(g.overall): '')).join(';')+'|'+groups.map(g=>g.heading&&(hasWorks(g)||examInput(g))?planFor(g).state+(planFor(g).exam||''):'').join(',');
         if (!state) {
             var bar=document.createElement('div'); bar.className='univer-app-attendance-filters'; bar.setAttribute('role','group');
             var caption=document.createElement('p');caption.className='univer-app-attendance-filter-caption';
