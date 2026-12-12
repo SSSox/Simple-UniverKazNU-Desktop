@@ -96,5 +96,54 @@ namespace Univer.Desktop.UI
                 Size = size; WindowState = state; prefs.Readable = true;
             }
         }
+        // Advisor: the sidebar entry opens /student/advicer/; the last term's teachers come from one read of the record book
+        // (both pages served here) and stand under the advisor card in light, narrow and dark.
+        private async Task AdvisorQaAsync(string qa, List<string> results)
+        {
+            var theme = prefs.Theme; var size = Size;
+            if (main.ResourceRequestHandlerFactory == null) main.ResourceRequestHandlerFactory = new ResourceRequestHandlerFactory();
+            var pages = (ResourceRequestHandlerFactory)main.ResourceRequestHandlerFactory;
+            var cell = "<td class='transcript'>";
+            var book = RecordBookFixture().Replace(cell + "Культурология</td>" + cell + "3</td>" + cell + "</td>" + cell + "</td>" + cell + "</td>",
+                cell + "Культурология</td>" + cell + "3</td>" + cell + "</td>" + cell + "</td>" + cell + "Тестов А. А.</td>")
+                + "";
+            var advisor = "<!doctype html><html><head><meta charset='utf-8'></head><body><table class='wrappertable'><tr id='l4'><td><table class='inner'><tr><td class='left'></td><td class='center'>" +
+                "<table class='mt'><tr class='top'><td class='lt'></td><td class='ct'>Эдвайзер</td><td class='rt'></td></tr><tr id='group_list'><td class='lt'></td><td class='tt'><div class='inner'><table class='inner'>" +
+                "<tr><td><li>Ф.И.О.</li></td><td><b>Тестова Анна Сергеевна</b></td><td><li>E-mail</li></td><td>advisor@example.test</td></tr></table></div></td><td class='rt'></td></tr></table>" +
+                "</td><td class='right'></td></tr></table></td></tr></table></body></html>";
+            pages.RegisterHandler(SitePolicy.Origin + "/student/advicer/", ResourceHandler.GetByteArray(advisor, Encoding.UTF8), "text/html", false);
+            pages.RegisterHandler(SitePolicy.Origin + "/student/recbook/", ResourceHandler.GetByteArray(book, Encoding.UTF8), "text/html", false);
+            const string read = "(function(){var b=document.querySelector('section.univer-app-teachers');return b?b.querySelector('.univer-app-teachers-meta').textContent+'|'+Array.from(b.querySelectorAll('.univer-app-teacher-name')).map(function(n){return n.textContent}).join(',')+'|'+b.previousElementSibling.className:''})()";
+            Func<Task<string>> open = async () =>
+            {
+                NavigateSection("/student/advicer/"); await WaitQaPresentationAsync();
+                return await WaitForAsync(read, 8000);
+            };
+            var looks = FitsAndReads("section.univer-app-teachers", ".univer-app-teachers-title,.univer-app-teachers-meta,.univer-app-teacher-name,.univer-app-teacher-courses");
+            try
+            {
+                prefs.Readable = true; Size = new System.Drawing.Size(1360, 900); await Task.Delay(300);
+                Check(advisorButton.Visible && advisorButton.Text == Strings.Get("advisor", prefs.Language), "the sidebar lists the advisor", results);
+                var seen = await open();
+                QaTrace("advisor " + seen);
+                if (seen == "") QaTrace("advisor state " + await AutomationController.EvaluateAsync(main, "(async function(){var r=await fetch('/student/recbook/',{credentials:'same-origin',redirect:'error'}).then(function(x){return x.status+':'+x.url},function(e){return 'err '+e});return !!document.querySelector('#l4 #group_list')+'|'+location.pathname+'|'+!!window.__univerRecordsV1+'|'+document.documentElement.className+'|'+r})()"));
+                Check(seen.StartsWith("3 Семестр · По зачётной книжке|Тестов А. А.|") && System.Text.RegularExpressions.Regex.IsMatch(seen, @"\|(.* )?mt( .*)?$"), "the advisor page lists the last term's teacher right under the advisor card (" + seen + ")", results);
+                Check(advisorButton.Selected, "the sidebar lights the advisor entry on its page", results);
+                await LookQaAsync(qa, "advisor", "light", looks, results);
+                Size = MinimumSize; await open(); await LookQaAsync(qa, "advisor", "narrow", looks, results);
+                Size = size;
+                prefs.Theme = ThemeChoice.Dark; ApplyTheme(); await RefreshDocumentScriptsAsync();
+                await open(); await LookQaAsync(qa, "advisor", "dark", looks, results);
+                prefs.Readable = false; await ApplyPresentationAsync();
+                Check(await WaitForAsync("!document.querySelector('.univer-app-teachers')?'restored':''", 3000) == "restored", "Original view removes the teachers list", results);
+                prefs.Readable = true; await ApplyPresentationAsync();
+            }
+            finally
+            {
+                pages.UnregisterHandler(SitePolicy.Origin + "/student/advicer/"); pages.UnregisterHandler(SitePolicy.Origin + "/student/recbook/");
+                if (prefs.Theme != theme) { prefs.Theme = theme; ApplyTheme(); await RefreshDocumentScriptsAsync(); }
+                Size = size;
+            }
+        }
     }
 }

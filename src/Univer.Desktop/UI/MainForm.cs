@@ -32,7 +32,7 @@ namespace Univer.Desktop.UI
         private readonly ModernButton menu = new ModernButton(), back = new ModernButton(), forward = new ModernButton(), refresh = new ModernButton(), mode = new ModernButton(), zoomIn = new ModernButton(), zoomOut = new ModernButton(), find = new ModernButton();
         private FindBar findBar;
         private readonly ModernButton sideHome = new ModernButton(), downloadsButton = new ModernButton(), sideSettings = new ModernButton(), website = new ModernButton();
-        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton(), recbookButton = new ModernButton(), debtsButton = new ModernButton();
+        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton(), recbookButton = new ModernButton(), debtsButton = new ModernButton(), advisorButton = new ModernButton();
         // A sidebar row: its name (its hint is Name + "Hint"), the page it opens and the part of the site that counts as its own.
         private sealed class Section
         {
@@ -42,7 +42,7 @@ namespace Univer.Desktop.UI
         // The two groups of the sidebar, top to bottom.
         private Section[] portal, tools;
         // Rows of `portal` that close the main and the study groups; the materials group runs to the end.
-        private const int MainEnd = 2, StudyEnd = 9;
+        private const int MainEnd = 3, StudyEnd = 10;
         private System.Collections.Generic.IEnumerable<Section> Sections { get { return portal.Concat(tools); } }
         private readonly ToolTip tips = new ToolTip();
         private readonly ContextMenuStrip viewMenu = new ContextMenuStrip();
@@ -237,6 +237,7 @@ namespace Univer.Desktop.UI
                 // The read notice is confirmed once at startup; news go straight to the news list afterwards.
                 new Section(bachelorButton, UiIcon.Person, "bachelor", "/student/bachelor/", "/student/bachelor"),
                 new Section(sideHome, UiIcon.Home, "home", "/news/student"),
+                new Section(advisorButton, UiIcon.People, "advisor", "/student/advicer/", "/student/advicer"),
                 new Section(scheduleButton, UiIcon.Calendar, "schedule", "/student/myschedule/", "/student/myschedule"),
                 new Section(journalButton, UiIcon.Journal, "journal", "/student/attendance/full/", "/student/attendance"),
                 new Section(attestationButton, UiIcon.Award, "attestation", "/student/attestation/", "/student/attestation"),

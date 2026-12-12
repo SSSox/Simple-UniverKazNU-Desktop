@@ -36,7 +36,7 @@ namespace Univer.Desktop.UI
                     QaStep("navigation", () => NavigationQaAsync(qa, results)),
                     QaStep("document", () => DocumentQaAsync(qa, results)),
                     QaStep("presentation", () => PresentationQaAsync(qa, results)),
-                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("exam-need", () => ExamNeedQaAsync(qa, results)), QaStep("recbook", () => RecordBookQaAsync(qa, results)), QaStep("grade-calendar", () => GradeCalendarQaAsync(qa, results)), QaStep("debts", () => DebtsQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)), QaStep("assistant", () => AssistantQaAsync(qa, results)),
+                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("exam-need", () => ExamNeedQaAsync(qa, results)), QaStep("recbook", () => RecordBookQaAsync(qa, results)), QaStep("grade-calendar", () => GradeCalendarQaAsync(qa, results)), QaStep("debts", () => DebtsQaAsync(qa, results)), QaStep("advisor", () => AdvisorQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)), QaStep("assistant", () => AssistantQaAsync(qa, results)),
                     QaStep("form-download", () => FormDownloadQaAsync(results)),
                     QaStep("layout-load", () => LayoutLoadQaAsync(results)),
                     QaStep("downloads", () => DownloadsQaAsync(qa, results)),
