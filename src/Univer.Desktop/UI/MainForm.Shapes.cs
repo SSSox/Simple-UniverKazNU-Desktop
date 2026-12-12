@@ -24,7 +24,7 @@ namespace Univer.Desktop.UI
         private void ShowRoute(string url)
         {
             loading.SetRoute(url); shownForQa?.Add(loading.ShapeName);
-            shapeRoute = url == "document" ? null : url;
+            shapeRoute = url == "document" || SitePolicy.RecordBook(url) ? null : url;
             loading.Captured = shapeRoute != null && prefs.Readable && pageShapes != null ? pageShapes.Find(url) : null;
         }
         private void ScheduleShape(ChromiumWebBrowser browser)

@@ -167,6 +167,7 @@ namespace Univer.Desktop.UI
         {
             var epoch = sessionEpoch;
             var browser = new ChromiumWebBrowser("about:blank", context) { Dock = DockStyle.Fill };
+            if (viewer && viewerPagesForQa != null) browser.ResourceRequestHandlerFactory = viewerPagesForQa;
             // Before a page paints, Chromium shows the theme's page colour instead of a white or black surface.
             var surface = Theme.Background; browser.BrowserSettings.BackgroundColor = Cef.ColorSetARGB(255, surface.R, surface.G, surface.B);
             // The first page of a session may pass the site's read notice; later home/news clicks skip it.
@@ -309,7 +310,7 @@ namespace Univer.Desktop.UI
             if (accountReview) ReviewNavigated(url, method);
             if (SitePolicy.SingleSignOn(url) && method == "GET") BeginSignOn();
             // «Онлайн тест» leaves for another site and the site window loads its page again: the placeholder is that page's.
-            var route = viewer ? "document" : url;
+            var route = viewer && !SitePolicy.RecordBook(url) ? "document" : url;
             if (!viewer && SitePolicy.OnlineTest(url) && method == "GET")
             {
                 var now = DateTime.UtcNow; var page = SitePolicy.OnlineTestReturnPage(lastGet, onlineTestReturn, onlineTestReturnAt, now);
@@ -358,7 +359,7 @@ namespace Univer.Desktop.UI
             if (document != null) { document.Load(url); return; }
             sourceGet = lastGet; sourceMethod = lastMethod; siteTitle = siteSection = "";
             main.Visible = false; document = CreateBrowser(url, true); canvas.Controls.Add(document); document.BringToFront(); UpdateOffline();
-            presentationBegan = DateTime.UtcNow; ShowRoute("document"); SetPresentation(document, true);
+            presentationBegan = DateTime.UtcNow; ShowRoute(SitePolicy.RecordBook(url) ? url : "document"); SetPresentation(document, true);
             messages.BeginNavigation(); Localize();
         }
         private void CloseDocument()

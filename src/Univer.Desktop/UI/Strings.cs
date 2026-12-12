@@ -311,6 +311,8 @@ namespace Univer.Desktop.UI
             { "groupMaterials", new[] { "Материалы", "Материалдар", "Materials" } },
             { "gpa", new[] { "Калькулятор GPA", "GPA калькуляторы", "GPA calculator" } },
             { "gpaHint", new[] { "Расчёт GPA по баллам и оценкам", "Балдар мен бағалар бойынша GPA есептеу", "GPA from scores and letters" } },
+            { "recbook", new[] { "Зачётка", "Сынақ кітапшасы", "Record book" } },
+            { "recbookHint", new[] { "Итоги по годам и семестрам", "Жылдар мен семестрлер бойынша қорытынды", "Results by year and semester" } },
             { "plan", new[] { "Учебный план", "Оқу жоспары", "Study plan" } },
             { "planHint", new[] { "Дисциплины по семестрам", "Семестрлер бойынша пәндер", "Courses by semester" } },
             { "bachelorHint", new[] { "Карточка студента, GPA, пары и оценки", "Студент карточкасы, GPA, сабақтар мен бағалар", "Student card, GPA, classes and grades" } },

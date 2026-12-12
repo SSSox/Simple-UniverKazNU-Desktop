@@ -13,7 +13,7 @@ namespace Univer.Desktop.UI
     // the header, then placeholder tiles, tables or text that match where the student is going.
     internal sealed class LoadingView : Panel
     {
-        private enum Shape { Home, Bachelor, Schedule, Grades, Courses, Files, Table, Document, Page, Web, Recipe, SignIn }
+        private enum Shape { Home, Bachelor, Schedule, Grades, Courses, Files, Table, Document, RecordBook, Page, Web, Recipe, SignIn }
         private RecipeStep[] recipe;
         // The site's header in CSS pixels: where the tray of tabs starts after the logo, and how wide it is.
         private const int LogoBox = 128, TrayWidth = 271;
@@ -56,6 +56,7 @@ namespace Univer.Desktop.UI
             Func<string, bool> under = prefix => path.StartsWith(prefix, StringComparison.Ordinal);
             var found = PageRecipes.Find(path);
             shape = path == "document" ? Shape.Document
+                : Regex.IsMatch(path, @"^/student/recbook(/\d+)?/?$") ? Shape.RecordBook
                 : path == "web" ? Shape.Web
                 : under("/student/myschedule") ? Shape.Schedule
                 : under("/student/attendance") ? Shape.Grades
@@ -120,7 +121,7 @@ namespace Univer.Desktop.UI
             var control = d(40); var round = control / 2;
             var narrow = Width < d(900); var gutter = narrow ? d(16) : d(24);
             var pageWidth = Math.Min(Width - 2 * gutter, d(1400)); var left = (Width - pageWidth) / 2; var right = left + pageWidth;
-            var document = shape == Shape.Document || shape == Shape.Web;
+            var document = shape == Shape.Document || shape == Shape.RecordBook || shape == Shape.Web;
             if (!document && captured != null && captured.Fits(Width / s)) { ComposeCaptured(s, bones, blocks); DrawBlocks(g, bones, blocks); return; }
             var headerBottom = document ? 0 : d(56);
             if (shape == Shape.SignIn)
@@ -338,6 +339,30 @@ namespace Univer.Desktop.UI
                     var sheet = box((Width - sheetWidth) / 2, d(24), sheetWidth, Height); block(sheet, d(10), Card, Edge); y = sheet.Top + d(56);
                     bar(sheet.Left + d(48), y, sheet.Width * .5f, d(22), d(5)); y += d(56);
                     for (var l = 0; y < Height; l++) { bar(sheet.Left + d(48), y, (sheet.Width - d(96)) * (l % 5 == 4 ? .6f : .96f - (l % 3) * .05f), d(11), d(4)); y += l % 5 == 4 ? d(42) : d(24); }
+                    break;
+                case Shape.RecordBook:
+                    {
+                        // The record book in the viewer: the sheet, then per year a heading and per term a heading over two
+                        // columns of course cards (one column in a narrow window).
+                        var bookWidth = Math.Min(Width - 2 * gutter, d(1040));
+                        var book = box((Width - bookWidth) / 2, d(24), bookWidth, Height); block(book, d(10), Card, Edge);
+                        var bookInner = book.Width - d(96); var bookX = book.Left + d(48); y = book.Top + d(48);
+                        var bookColumns = bookInner >= d(740) ? 2 : 1; var bookCard = (bookInner - (bookColumns - 1) * d(8)) / bookColumns;
+                        for (var t = 0; y < Height; t++)
+                        {
+                            if (t % 2 == 0) { bar(bookX, y, d(90), d(18), d(5)); bar(bookX + d(110), y + d(4), d(150), d(11), d(4)); y += d(48); }
+                            bar(bookX, y, d(110), d(14), d(4)); bar(book.Right - d(48) - d(150), y + d(2), d(150), d(11), d(4)); y += d(30);
+                            for (var c = 0; c < 4 && y < Height; c++)
+                            {
+                                var cardX = bookX + c % bookColumns * (bookCard + d(8));
+                                block(box(cardX, y, bookCard, d(96)), d(12), Card, Edge);
+                                bar(cardX + d(16), y + d(14), bookCard * (.5f - c % 3 * .06f), d(13), d(4)); bar(cardX + bookCard - d(16) - d(64), y + d(12), d(64), d(20), d(6));
+                                bar(cardX + d(16), y + d(42), bookCard * .58f, d(10), d(3)); bar(cardX + d(16), y + d(64), bookCard * .44f, d(10), d(3));
+                                if (c % bookColumns == bookColumns - 1 || c == 3) y += d(104);
+                            }
+                            y += d(20);
+                        }
+                    }
                     break;
                 case Shape.Web:
                     var columnWidth = Math.Min(Width - 2 * gutter, d(960)); var columnX = (Width - columnWidth) / 2; y = d(40);

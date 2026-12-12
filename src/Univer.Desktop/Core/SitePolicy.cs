@@ -55,6 +55,8 @@ namespace Univer.Desktop.Core
         // An empty document has no origin of its own and is not a navigation to decide: it loads untouched, in any frame.
         public static bool EmptyDocument(string url) { return string.Equals(url, "about:blank", StringComparison.Ordinal); }
         public static bool PrintDocument(string url) { return TrustedPath(url, PrintPath); }
+        private static readonly Regex RecordBookPath = Path(@"^/student/recbook(?:/\d+)?/?$");
+        public static bool RecordBook(string url) { return TrustedPath(url, RecordBookPath); }
         public static bool ProtectedDownload(string url) { return TrustedPath(url, ProtectedPath); }
         public static bool DocumentDownload(string url) { return TrustedPath(url, DocumentPath); }
         public static string Language(string url)

@@ -126,6 +126,15 @@ namespace Univer.Desktop.Tests
         [InlineData("/student/umkd/get/1/2/2026/1", false)]
         [InlineData("/student/transcript/download/malware.exe", false)]
         public void PrintDocument_ObservedRoutes_OnlyMatchesHtmlDocuments(string path, bool expected) { Assert.Equal(expected, SitePolicy.PrintDocument(SitePolicy.Origin + path)); }
+        // The record book gets its own placeholder in the viewer and lights its sidebar entry.
+        [Theory]
+        [InlineData("https://univer.kaznu.kz/student/recbook/", true)]
+        [InlineData("https://univer.kaznu.kz/student/recbook/2", true)]
+        [InlineData("https://univer.kaznu.kz/student/recbook/2/3", false)]
+        [InlineData("https://univer.kaznu.kz/student/transcript/", false)]
+        [InlineData("http://univer.kaznu.kz/student/recbook/", false)]
+        [InlineData("https://univer.kaznu.kz.evil/student/recbook/", false)]
+        public void RecordBook_OnlyTheRecordBookOnUniver(string url, bool expected) { Assert.Equal(expected, SitePolicy.RecordBook(url)); }
         // The grade summary is made only from the grades journal itself.
         [Theory]
         [InlineData("https://univer.kaznu.kz/student/attendance/full/", true)]

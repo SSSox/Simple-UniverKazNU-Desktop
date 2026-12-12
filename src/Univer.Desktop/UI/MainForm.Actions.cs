@@ -463,6 +463,7 @@ namespace Univer.Desktop.UI
             if (commandBusy || main == null) return;
             CloseWeb(); CloseDocument(); HideDownloads(); LeaveOffline();
             var target = SitePolicy.Origin + path;
+            if (SitePolicy.PrintDocument(target)) { OpenDocument(target); return; }
             // A repeated click on the section that is already loading would queue another server request.
             if (main.IsLoading && string.Equals(lastGet, target, StringComparison.OrdinalIgnoreCase)) return;
             main.Load(target);

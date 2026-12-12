@@ -32,7 +32,7 @@ namespace Univer.Desktop.UI
         private readonly ModernButton menu = new ModernButton(), back = new ModernButton(), forward = new ModernButton(), refresh = new ModernButton(), mode = new ModernButton(), zoomIn = new ModernButton(), zoomOut = new ModernButton(), find = new ModernButton();
         private FindBar findBar;
         private readonly ModernButton sideHome = new ModernButton(), downloadsButton = new ModernButton(), sideSettings = new ModernButton(), website = new ModernButton();
-        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton();
+        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton(), recbookButton = new ModernButton();
         // A sidebar row: its name (its hint is Name + "Hint"), the page it opens and the part of the site that counts as its own.
         private sealed class Section
         {
@@ -42,7 +42,7 @@ namespace Univer.Desktop.UI
         // The two groups of the sidebar, top to bottom.
         private Section[] portal, tools;
         // Rows of `portal` that close the main and the study groups; the materials group runs to the end.
-        private const int MainEnd = 2, StudyEnd = 7;
+        private const int MainEnd = 2, StudyEnd = 8;
         private System.Collections.Generic.IEnumerable<Section> Sections { get { return portal.Concat(tools); } }
         private readonly ToolTip tips = new ToolTip();
         private readonly ContextMenuStrip viewMenu = new ContextMenuStrip();
@@ -240,6 +240,8 @@ namespace Univer.Desktop.UI
                 new Section(scheduleButton, UiIcon.Calendar, "schedule", "/student/myschedule/", "/student/myschedule"),
                 new Section(journalButton, UiIcon.Journal, "journal", "/student/attendance/full/", "/student/attendance"),
                 new Section(attestationButton, UiIcon.Award, "attestation", "/student/attestation/", "/student/attestation"),
+                // The record book is a print document: it opens in the viewer (NavigateSection).
+                new Section(recbookButton, UiIcon.RecordBook, "recbook", "/student/recbook/", "/student/recbook"),
                 new Section(gpaButton, UiIcon.Calculator, "gpa", "/my/calculatorgpa/", "/my/calculatorgpa"),
                 new Section(planButton, UiIcon.Plan, "plan", "/student/educplan/", "/student/educplan"),
                 new Section(materialsButton, UiIcon.Book, "materials", "/student/umkd/", "/student/umkd"),
@@ -550,9 +552,9 @@ namespace Univer.Desktop.UI
         {
             var address = Active?.Address;
             var path = SitePolicy.Trusted(address) ? new Uri(address).AbsolutePath.TrimEnd('/') : "";
-            var site = document == null && !DownloadsVisible;
-            // The chosen row goes first: the plate then slides to it instead of fading out with the row it leaves.
-            var chosen = !site ? null : portal.FirstOrDefault(s => s.Pages != null && path.StartsWith(s.Pages, StringComparison.OrdinalIgnoreCase)) ?? portal.First(s => s.Name == "home");
+            // The chosen row goes first: the plate then slides to it instead of fading out with the row it leaves. A viewer
+            // lights only its own section (the record book); other documents light none.
+            var chosen = DownloadsVisible || document != null && !SitePolicy.RecordBook(address) ? null : portal.FirstOrDefault(s => s.Pages != null && path.StartsWith(s.Pages, StringComparison.OrdinalIgnoreCase)) ?? (document == null ? portal.First(s => s.Name == "home") : null);
             if (chosen != null) chosen.Button.Selected = true;
             foreach (var section in portal) if (section != chosen) section.Button.Selected = false;
             downloadsButton.Selected = DownloadsVisible;
