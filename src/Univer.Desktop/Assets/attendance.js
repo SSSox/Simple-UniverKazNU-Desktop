@@ -81,6 +81,114 @@
             term.replaceChildren(...nodes);
         }
     }
+    // Grades by date (the plan's grade calendar): every graded or absent cell of every course of the term, one month at a
+    // time, a day's works listed under the month. Read from the page each pass; folded until opened; nothing is kept.
+    var calendarView={open:false,month:'',day:''};
+    function calendarText() {
+        return language==='en'?{title:'Grades by date',months:['January','February','March','April','May','June','July','August','September','October','November','December'],
+            days:['Mo','Tu','We','Th','Fr','Sa','Su'],of:m=>m,grades:n=>n+(n===1?' grade':' grades'),absences:n=>n+(n===1?' absence':' absences'),prev:'Previous month',next:'Next month',missed:'Absent',excused:'Absent, valid reason'}:
+            language==='kz'?{title:'Бағалар күндер бойынша',months:['қаңтар','ақпан','наурыз','сәуір','мамыр','маусым','шілде','тамыз','қыркүйек','қазан','қараша','желтоқсан'],
+            days:['Дс','Сс','Ср','Бс','Жм','Сн','Жс'],of:m=>m,grades:n=>n+' баға',absences:n=>n+' рет қатыспады',prev:'Алдыңғы ай',next:'Келесі ай',missed:'Қатыспады',excused:'Дәлелді себеппен қатыспады'}:
+            {title:'Оценки по датам',months:['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'],
+            days:['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],of:m=>({'январь':'января','февраль':'февраля','март':'марта','апрель':'апреля','май':'мая','июнь':'июня','июль':'июля','август':'августа','сентябрь':'сентября','октябрь':'октября','ноябрь':'ноября','декабрь':'декабря'})[m],
+            grades:n=>n+' '+plural(n,'оценка','оценки','оценок'),absences:n=>n+' '+plural(n,'пропуск','пропуска','пропусков'),prev:'Предыдущий месяц',next:'Следующий месяц',missed:'Пропуск',excused:'Пропуск по уважительной причине'};
+    }
+    function plural(n,one,few,many) { var a=n%10,b=n%100; return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many; }
+    function pad(n) { return (n<10?'0':'')+n; }
+    // «07.10» has no year: the course heading's teaching range («01.09.2026 - 12.12.2026») gives it; without one, the term
+    // around today does (September–December this year or January–August of the next).
+    function fullDate(value,range) {
+        var m=String(value).match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?$/); if (!m) return '';
+        var day=Number(m[1]), month=Number(m[2]); if (day<1||day>31||month<1||month>12) return '';
+        var year=m[3]?Number(m[3].length===2?'20'+m[3]:m[3]):0;
+        if (!year && range) { var key=month*100+day; year=range.from.getFullYear()===range.to.getFullYear()||key>=range.from.getMonth()*100+100+range.from.getDate()?range.from.getFullYear():range.to.getFullYear(); }
+        if (!year) { var now=new Date(), y=now.getFullYear(), autumn=now.getMonth()>=7; year=autumn?(month>=8?y:y+1):(month>=8?y-1:y); }
+        var date=new Date(year,month-1,day); if (date.getMonth()!==month-1) return '';
+        return year+'-'+pad(month)+'-'+pad(day);
+    }
+    function courseRange(group) {
+        var m=group.heading?headingText(group.heading).match(/(\d{2})\.(\d{2})\.(\d{4})\s*[-–]\s*(\d{2})\.(\d{2})\.(\d{4})/):null;
+        return m?{from:new Date(+m[3],m[2]-1,+m[1]),to:new Date(+m[6],m[5]-1,+m[4])}:null;
+    }
+    function calendarItems(groups) {
+        var items=[];
+        groups.forEach(group=>{
+            var range=courseRange(group);
+            group.lessons.forEach(lesson=>lesson.tables.forEach(table=>worksOf(table,lesson.type).forEach(item=>{
+                var key=fullDate(item.date,range); if (key) items.push({key,course:group.name||'',item});
+            })));
+        });
+        return items;
+    }
+    function showCalendar(groups) {
+        var box=state.calendar, t=calendarText(), items=calendarItems(groups);
+        if (box.hidden===!!items.length) box.hidden=!items.length;
+        if (!items.length) { box.dataset.univerShown=''; return; }
+        var months=Array.from(new Set(items.map(i=>i.key.slice(0,7)))).sort();
+        if (months.indexOf(calendarView.month)<0) calendarView.month=months[months.length-1];
+        var inMonth=items.filter(i=>i.key.slice(0,7)===calendarView.month), days=Array.from(new Set(inMonth.map(i=>i.key))).sort();
+        if (days.indexOf(calendarView.day)<0) calendarView.day=days[days.length-1];
+        var graded=items.filter(i=>!i.item.absent).length, away=items.length-graded;
+        var signature=language+'|'+calendarView.open+'|'+calendarView.month+'|'+calendarView.day+'|'+items.map(i=>i.key+i.course+i.item.label+i.item.value).join(';');
+        if (box.dataset.univerShown===signature) return;
+        var focused=box.contains(document.activeElement)?(document.activeElement.dataset.day||document.activeElement.dataset.move||document.activeElement.className):'';
+        box.dataset.univerShown=signature;
+        var nodes=[], toggle=document.createElement('button'); toggle.type='button'; toggle.className='univer-app-calendar-toggle'; toggle.setAttribute('aria-expanded',String(calendarView.open));
+        var title=document.createElement('span'); title.className='univer-app-calendar-title'; title.textContent=t.title;
+        var meta=document.createElement('span'); meta.className='univer-app-calendar-count'; meta.textContent=[t.grades(graded),away?t.absences(away):''].filter(Boolean).join(' · ');
+        toggle.append(title,meta); toggle.addEventListener('click',()=>{ calendarView.open=!calendarView.open; showCalendar(model()); });
+        nodes.push(toggle);
+        if (calendarView.open) {
+            var body=document.createElement('div'); body.className='univer-app-calendar-body';
+            var year=Number(calendarView.month.slice(0,4)), month=Number(calendarView.month.slice(5,7));
+            var head=document.createElement('div'); head.className='univer-app-calendar-head';
+            var at=months.indexOf(calendarView.month);
+            var move=(step,label,glyph)=>{ var b=document.createElement('button'); b.type='button'; b.className='univer-app-calendar-move'; b.dataset.move=step>0?'next':'prev'; b.setAttribute('aria-label',label); b.title=label; b.textContent=glyph; b.disabled=!months[at+step];
+                b.addEventListener('click',()=>{ if (!months[at+step]) return; calendarView.month=months[at+step]; calendarView.day=''; showCalendar(model()); }); return b; };
+            var name=document.createElement('b'); name.className='univer-app-calendar-month'; name.setAttribute('aria-live','polite'); name.textContent=t.months[month-1].charAt(0).toLocaleUpperCase()+t.months[month-1].slice(1)+' '+year;
+            head.append(move(-1,t.prev,'‹'),name,move(1,t.next,'›'));
+            var grid=document.createElement('div'); grid.className='univer-app-calendar-grid';
+            t.days.forEach(d=>{ var n=document.createElement('span'); n.className='univer-app-calendar-weekday'; n.setAttribute('aria-hidden','true'); n.textContent=d; grid.appendChild(n); });
+            var first=(new Date(year,month-1,1).getDay()+6)%7, count=new Date(year,month,0).getDate();
+            for (var i=0;i<first;i++) { var gap=document.createElement('span'); gap.className='univer-app-calendar-gap'; grid.appendChild(gap); }
+            for (var d=1;d<=count;d++) {
+                var key=calendarView.month+'-'+pad(d), here=inMonth.filter(x=>x.key===key);
+                if (!here.length) { var plain=document.createElement('span'); plain.className='univer-app-calendar-day'; plain.textContent=d; plain.setAttribute('aria-hidden','true'); grid.appendChild(plain); continue; }
+                var g=here.filter(x=>!x.item.absent).length, a=here.length-g;
+                var cell=document.createElement('button'); cell.type='button'; cell.className='univer-app-calendar-day'; cell.dataset.day=key; cell.setAttribute('aria-pressed',String(key===calendarView.day));
+                cell.setAttribute('aria-label',d+' '+t.of(t.months[month-1])+': '+[g?t.grades(g):'',a?t.absences(a):''].filter(Boolean).join(', '));
+                var number=document.createElement('span'); number.textContent=d; cell.appendChild(number);
+                var marks=document.createElement('span'); marks.className='univer-app-calendar-marks'; marks.setAttribute('aria-hidden','true');
+                if (g) { var dot=document.createElement('i'); dot.dataset.kind='grade'; dot.textContent=String(g); marks.appendChild(dot); }
+                if (a) { var miss=document.createElement('i'); miss.dataset.kind='absent'; miss.textContent='н'; marks.appendChild(miss); }
+                cell.appendChild(marks);
+                cell.addEventListener('click',(k=>()=>{ calendarView.day=k; showCalendar(model()); })(key));
+                grid.appendChild(cell);
+            }
+            grid.addEventListener('keydown',event=>{
+                if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||!event.target.matches('button[data-day]')) return;
+                event.preventDefault(); var buttons=Array.from(grid.querySelectorAll('button[data-day]')), index=buttons.indexOf(event.target);
+                index=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(event.key==='ArrowRight'?1:-1)));
+                buttons[index].focus(); buttons[index].click();
+            });
+            var list=document.createElement('div'); list.className='univer-app-calendar-list';
+            var chosen=Number(calendarView.day.slice(8,10)), heading=document.createElement('p'); heading.className='univer-app-calendar-date';
+            heading.textContent=chosen+' '+t.of(t.months[month-1]);
+            var rows=document.createElement('ul'), order=['lecture','seminar','sro'];
+            inMonth.filter(x=>x.key===calendarView.day).sort((p,q)=>p.course.localeCompare(q.course)||order.indexOf(p.item.type)-order.indexOf(q.item.type)).forEach(x=>{
+                var li=document.createElement('li'); li.className='univer-app-calendar-work'; if (x.item.absent) li.dataset.absent=x.item.absent;
+                var what=document.createElement('span'); what.className='univer-app-calendar-what';
+                var course=document.createElement('b'); course.textContent=x.course; var work=document.createElement('span'); work.textContent=workName(x.item); if (x.item.label) work.title=x.item.label;
+                what.append(course,work);
+                var score=document.createElement('span'); score.className='univer-app-calendar-score'; score.textContent=x.item.absent?(x.item.absent==='excused'?t.excused:t.missed):x.item.value;
+                li.append(what,score); rows.appendChild(li);
+            });
+            list.append(heading,rows);
+            body.append(head,grid,list); nodes.push(body);
+        }
+        box.replaceChildren(...nodes);
+        if (focused) { var back=box.querySelector(focused.includes('-')&&/^\d{4}-/.test(focused)?'button[data-day="'+focused+'"]':focused==='next'||focused==='prev'?'button[data-move="'+focused+'"]':'.univer-app-calendar-toggle'); (back&&!back.disabled?back:box.querySelector('.univer-app-calendar-toggle'))?.focus({preventScroll:true}); }
+    }
     function missed(group,type) { return group.lessons.filter(l=>!type||l.type===type).reduce((sum,lesson)=>sum+lesson.tables.reduce((n,table)=>n+tableAbsences(table).missed,0),0); }
     function excused(group,type) { return group.lessons.filter(l=>!type||l.type===type).reduce((sum,lesson)=>sum+lesson.tables.reduce((n,table)=>n+tableAbsences(table).excused,0),0); }
     function cell(cls,text) { var node=document.createElement('span'); node.className=cls; node.setAttribute('role','cell'); if (text!=null) node.textContent=text; return node; }
@@ -895,6 +1003,7 @@
             var tools=document.createElement('div');tools.className='univer-app-attendance-tools';
             var limit=document.createElement('p');limit.className='univer-app-attendance-limit';limit.dataset.univerBand='low';limit.setAttribute('role','status');limit.hidden=true;
             var term=document.createElement('p');term.className='univer-app-attendance-term';term.hidden=true;
+            var calendar=document.createElement('section');calendar.className='univer-app-calendar';calendar.hidden=true;
             var courses=document.createElement('nav');courses.className='univer-app-attendance-courses';
             var courseCaption=document.createElement('p');courseCaption.className='univer-app-attendance-course-caption';
             var courseList=document.createElement('div');courseList.className='univer-app-attendance-course-list';
@@ -922,12 +1031,12 @@
             actions.append(goalBox,report);
             // The class-type switch and the summary's button share one row: filters on the left, the action on the right.
             var filterRow=document.createElement('div');filterRow.className='univer-app-attendance-filter-row';filterRow.append(bar,actions);
-            tools.append(term,limit,courses,caption,filterRow,note,summaryList);
+            tools.append(term,calendar,limit,courses,caption,filterRow,note,summaryList);
             insertAfterCell(groups[0].heading||groups[0].lessons[0].cell,tools,true);
             // The filter bar has its own lifetime; summary rebuilds must not remove it.
-            var host=owned.pop(); state={bar,host,limit,term,caption,note,courses,courseCaption,courseList,allCourse,courseButtons:new Map(),overview:summaryList,report:actions,reportLabel,goal:goalBox,goalLanguage:language,signature:null};
+            var host=owned.pop(); state={bar,host,limit,term,calendar,caption,note,courses,courseCaption,courseList,allCourse,courseButtons:new Map(),overview:summaryList,report:actions,reportLabel,goal:goalBox,goalLanguage:language,signature:null};
         }
-        if (state.signature!==signature) { state.signature=signature; render(groups); showLimit(groups); }
+        if (state.signature!==signature) { state.signature=signature; render(groups); showLimit(groups); showCalendar(groups); }
     }
     function release() {
         tableFacts=new WeakMap(); plans.clear(); planQueue=[]; planBusy=false; planEpoch++;
@@ -936,6 +1045,7 @@
         stopClosing(); resetVisibility(); owned.forEach(node=>{window.__univerMotionUI?.stop(node);node.remove();}); owned=[];
         labels.forEach((record,link)=>{record.caption.remove();record.attrs.forEach(a=>{if(a[1]===null)link.removeAttribute(a[0]);else link.setAttribute(a[0],a[1]);});}); labels.clear();
         state?.host.remove(); state=null;
+        calendarView={open:false,month:'',day:''};
     }
     // Another goal: the totals and an open summary count what is left to it.
     common.onGoal(()=>{ if (state&&state.host.isConnected) render(model()); });

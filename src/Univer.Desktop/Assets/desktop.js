@@ -1461,6 +1461,44 @@
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-term[hidden] { display:none!important; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-attendance-term-title { margin-right:2px; color:var(--u-ink); font-size:13px; font-weight:600; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-attendance-term .univer-app-absence>b { font-size:14px; }
+:root:root:root:root:root.univer-mobile #l4 section.univer-app-calendar { margin:0 0 12px!important; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface); text-align:start; font-variant-numeric:tabular-nums; }
+:root:root:root:root:root.univer-mobile #l4 section.univer-app-calendar[hidden] { display:none!important; }
+:root:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar button { box-shadow:none!important; cursor:pointer; font-family:inherit; }
+:root:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar button:focus-visible { outline:2px solid var(--u-brand)!important; outline-offset:2px; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-toggle { display:flex!important; align-items:center; gap:4px 12px; flex-wrap:wrap; width:100%!important; height:auto!important; min-height:var(--u-control)!important; margin:0!important; padding:8px 16px 8px 40px!important; position:relative; border:0!important; border-radius:12px!important; background:transparent!important; color:var(--u-ink)!important; text-align:start; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-toggle::before { content:''; position:absolute; left:18px; top:50%; width:7px; height:7px; border-right:1.5px solid var(--u-muted); border-bottom:1.5px solid var(--u-muted); transform:translateY(-70%) rotate(45deg); transition:transform .2s ease; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-toggle[aria-expanded=false]::before { transform:translateY(-50%) rotate(-45deg); }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-toggle:hover { background:var(--u-surface-2)!important; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-title { font-size:14px; font-weight:600; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-count { color:var(--u-muted); font-size:13px; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-body { display:grid; grid-template-columns:minmax(0,320px) minmax(0,1fr); gap:16px 24px; padding:4px 16px 16px; border-top:1px solid var(--u-line); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-head { grid-column:1; display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:12px; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-month { color:var(--u-ink); font-size:14px; font-weight:600; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-move { width:var(--u-control)!important; height:var(--u-control)!important; min-height:var(--u-control)!important; margin:0!important; padding:0!important; border:1px solid var(--u-line)!important; border-radius:8px!important; background:var(--u-surface)!important; color:var(--u-text)!important; font-size:18px!important; line-height:1!important; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-move:hover:not(:disabled) { background:var(--u-surface-2)!important; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-move:disabled { opacity:.4; cursor:default; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-grid { grid-column:1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-weekday { padding:4px 0; color:var(--u-muted); font-size:12px; text-align:center; }
+:root:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-day { display:flex!important; flex-direction:column; align-items:center; justify-content:center; gap:0; width:auto!important; height:var(--u-control)!important; min-height:var(--u-control)!important; margin:0!important; padding:0!important; border:1px solid transparent!important; border-radius:8px!important; background:transparent!important; color:var(--u-muted)!important; font-size:13px!important; font-weight:400!important; line-height:1.1!important; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-day { border-color:var(--u-line)!important; background:var(--u-surface-2)!important; color:var(--u-ink)!important; font-weight:600!important; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-day:hover { border-color:var(--u-brand-line)!important; }
+:root:root:root:root:root:root.univer-mobile #l4 button.univer-app-calendar-day[aria-pressed=true] { border-color:var(--u-brand-line)!important; background:var(--u-brand-soft)!important; }
+:root:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-day>span { display:block!important; width:auto!important; min-width:0!important; max-width:none!important; margin:0!important; padding:0!important; white-space:nowrap!important; word-break:normal!important; overflow-wrap:normal!important; }
+:root:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-day>.univer-app-calendar-marks { display:flex!important; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-marks { display:flex; gap:3px; font-size:10px; font-weight:600; line-height:1.2; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-marks i { font-style:normal; color:var(--u-muted); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-marks i[data-kind=absent] { color:var(--univer-band-low-ink); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-list { grid-column:2; grid-row:1 / span 2; min-width:0; padding-top:12px; }
+:root:root:root:root:root.univer-mobile #l4 p.univer-app-calendar-date { margin:0 0 8px!important; color:var(--u-ink); font-size:14px!important; font-weight:600; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-list ul { display:flex; flex-direction:column; gap:4px; margin:0!important; padding:0!important; list-style:none; }
+:root:root:root:root:root.univer-mobile #l4 li.univer-app-calendar-work { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0!important; padding:8px 12px!important; border:1px solid var(--u-line); border-radius:8px; background:var(--u-surface); list-style:none; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-what { display:flex; flex-direction:column; min-width:0; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-what b { color:var(--u-ink); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-what span { color:var(--u-muted); font-size:13px; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-score { flex:none; color:var(--u-ink); font-size:15px; font-weight:600; }
+:root:root:root:root:root.univer-mobile #l4 li.univer-app-calendar-work[data-absent] .univer-app-calendar-score { color:var(--univer-band-low-ink); font-size:13px; }
+@media (max-width:719px) { :root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-body { grid-template-columns:minmax(0,1fr); } :root:root:root:root:root.univer-mobile #l4 .univer-app-calendar-list { grid-column:1; grid-row:auto; } }
+@media print { .univer-app-calendar { display:none!important; } }
 /* Grades by class (attendance.js workList): in an open course's card, one list per control period with its total; a row
    starts with the class kind and number, the date small beside it, the syllabus topic under it, the score on the right.
    The site's grid waits behind «Показать сетку журнала»; pointing at a row lights its cell there. */
