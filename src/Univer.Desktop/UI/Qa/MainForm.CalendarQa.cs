@@ -89,5 +89,55 @@ namespace Univer.Desktop.UI
                 Size = size;
             }
         }
+        // The debts page as the site lays out its study panels; rows made up.
+        private static string DebtsFixture()
+        {
+            Func<string, string> panel = inner => "<table class='mt'><tr class='mid'><td class='lt'></td>" + inner + "<td class='rt'></td></tr></table>";
+            return "<table class='wrappertable'><tr id='l4'><td><table class='inner'><tr><td class='left'></td><td class='center'>" +
+                panel("<td class='ct'>Академические задолженности</td>") +
+                panel("<td class='tt'><table class='inner'><tr><th>№</th><th>Дисциплина</th><th>Кред.</th><th>Букв.</th><th>Стоимость</th></tr>" +
+                    "<tr><td>1</td><td>Психология</td><td>3</td><td>FX</td><td>99 000</td></tr><tr><td>2</td><td>Физика</td><td>5</td><td>F</td><td>165 000</td></tr></table></td>") +
+                "</td><td class='right'></td></tr></table></td></tr></table>";
+        }
+        // Debts: the sidebar entry opens /student/fail/, the three debt pages share a switch and the debts page counts its list.
+        private async Task DebtsQaAsync(string qa, List<string> results)
+        {
+            var theme = prefs.Theme; var size = Size;
+            if (main.ResourceRequestHandlerFactory == null) main.ResourceRequestHandlerFactory = new ResourceRequestHandlerFactory();
+            var pages = (ResourceRequestHandlerFactory)main.ResourceRequestHandlerFactory;
+            pages.RegisterHandler(SitePolicy.Origin + "/student/fail/", ResourceHandler.GetByteArray("<!doctype html><html><head><meta charset='utf-8'></head><body>" + DebtsFixture() + "</body></html>", System.Text.Encoding.UTF8), "text/html", false);
+            const string read = "(function(){var n=document.querySelector('nav.univer-app-debt-nav'),s=document.querySelector('.univer-app-debt-summary');return n&&s?Array.from(n.querySelectorAll('a')).map(function(a){return a.textContent+(a.getAttribute('aria-current')?'*':'')}).join(',')+'|'+s.textContent:''})()";
+            Func<Task<string>> open = async () =>
+            {
+                NavigateSection("/student/fail/"); await WaitQaPresentationAsync();
+                return await WaitForAsync(read, 8000);
+            };
+            var looks = FitsAndReads("#l4 td.center", ".univer-app-debt-nav a,.univer-app-debt-summary");
+            try
+            {
+                prefs.Readable = true; Size = new System.Drawing.Size(1360, 900); await Task.Delay(300);
+                Check(debtsButton.Visible && debtsButton.Text == Strings.Get("debts", prefs.Language), "the sidebar lists the debts", results);
+                var seen = await open();
+                QaTrace("debts " + seen);
+                Check(seen == "Задолженности*,Пересдача FX,Договоры|Задолженностей: 2 · 8 кредитов", "the debts page has the switch and counts two debts of 8 credits (" + seen + ")", results);
+                Check(debtsButton.Selected, "the sidebar lights the debts entry on its page", results);
+                var start = await AutomationController.EvaluateAsync(main, "(function(){var n=document.querySelector('nav.univer-app-debt-nav a').getBoundingClientRect(),h=document.querySelector('.univer-app-debt-summary').getBoundingClientRect();return Math.abs(n.left-h.left)<=24?'start':Math.round(n.left)+'/'+Math.round(h.left)+'/'+(function(s){return s.marginLeft+' '+s.marginRight+' '+s.position+' '+s.left+' '+s.transform+' '+s.width})(getComputedStyle(document.querySelector('nav.univer-app-debt-nav')))})()");
+                Check(start == "start", "the switch starts at the column's edge with the count (" + start + ")", results);
+                await LookQaAsync(qa, "debts", "light", looks, results);
+                Size = MinimumSize; await open(); await LookQaAsync(qa, "debts", "narrow", looks, results);
+                Size = size;
+                prefs.Theme = ThemeChoice.Dark; ApplyTheme(); await RefreshDocumentScriptsAsync();
+                await open(); await LookQaAsync(qa, "debts", "dark", looks, results);
+                prefs.Readable = false; await ApplyPresentationAsync();
+                Check(await WaitForAsync("!document.querySelector('.univer-app-debt-nav,.univer-app-debt-summary')?'restored':''", 3000) == "restored", "Original view removes the debts switch and count", results);
+                prefs.Readable = true; await ApplyPresentationAsync();
+            }
+            finally
+            {
+                pages.UnregisterHandler(SitePolicy.Origin + "/student/fail/");
+                if (prefs.Theme != theme) { prefs.Theme = theme; ApplyTheme(); await RefreshDocumentScriptsAsync(); }
+                Size = size;
+            }
+        }
     }
 }

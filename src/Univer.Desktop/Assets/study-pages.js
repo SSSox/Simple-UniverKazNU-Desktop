@@ -684,6 +684,51 @@
         }
     }
     function icon(svg, color) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" + (color || 'black') + "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + svg + '</svg>') + '")'; }
+    // Debts, FX retakes and contracts (the plan's «задолженности, оплата, пересдачи FX»): the three pages get one switch
+    // between them, and the debts page says in one line how many debts its list holds. Read from the page; nothing kept.
+    var DEBT_PAGES = [['fail', '/student/fail/'], ['fx', '/student/failfx/'], ['contracts', '/student/contract/list/']];
+    var debtNav = null, debtSummary = null;
+    function debtText() {
+        return language === 'en' ? {nav:'Debts and payment', fail:'Debts', fx:'FX retakes', contracts:'Contracts', none:'No debts', some:function (n, c) { return 'Debts: ' + n + (c ? ' · ' + c + (c === 1 ? ' credit' : ' credits') : ''); }} :
+            language === 'kz' ? {nav:'Қарыздар және төлем', fail:'Қарыздар', fx:'FX қайта тапсыру', contracts:'Шарттар', none:'Академиялық қарыз жоқ', some:function (n, c) { return 'Академиялық қарыздар: ' + n + (c ? ' · ' + c + ' кредит' : ''); }} :
+            {nav:'Задолженности и оплата', fail:'Задолженности', fx:'Пересдача FX', contracts:'Договоры', none:'Задолженностей нет', some:function (n, c) { var a = c % 10, b = c % 100; return 'Задолженностей: ' + n + (c ? ' · ' + c + ' ' + (c % 1 ? 'кредита' : a === 1 && b !== 11 ? 'кредит' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'кредита' : 'кредитов') : ''); }};
+    }
+    function debtPage() { var p = location.pathname.toLowerCase().replace(/\/+$/, '') + '/'; var found = DEBT_PAGES.find(function (d) { return d[1] === p; }); return found ? found[0] : ''; }
+    function debts() {
+        var page = debtPage(), anchor = page && (document.querySelector('#l4 td.center') || document.querySelector('#l4>td'));
+        if (!anchor) { debtNav?.remove(); debtNav = null; debtSummary?.remove(); debtSummary = null; return; }
+        var t = debtText(), key = language + page;
+        if (!debtNav || !debtNav.isConnected || debtNav.__univerKey !== key) {
+            debtNav?.remove(); debtNav = document.createElement('nav'); debtNav.className = 'univer-app-debt-nav'; debtNav.__univerKey = key; debtNav.setAttribute('aria-label', t.nav);
+            DEBT_PAGES.forEach(function (d) {
+                var a = document.createElement('a'); a.href = d[1]; a.textContent = t[d[0]];
+                if (d[0] === page) a.setAttribute('aria-current', 'page');
+                debtNav.appendChild(a);
+            });
+            anchor.prepend(debtNav);
+        }
+        // The debts list: the table whose heading names the course, its letter and its state. A row with a cell under every
+        // heading is a debt; «Нет данных» across the table is none.
+        var said = '';
+        if (page === 'fail') document.querySelectorAll('#l4 table.inner').forEach(function (table) {
+            if (said) return;
+            var rows = ownRows(table), head = rows.find(function (r) { return r.cells.length > 2 && Array.from(r.cells).every(function (c) { return c.tagName === 'TH'; }); });
+            var labels = head ? Array.from(head.cells, clean) : [];
+            if (!labels.some(function (l) { return /дисципл|пән|discipline/i.test(l); }) || !labels.some(function (l) { return /^(букв|әріп|letter)/i.test(l); })) return;
+            var credit = labels.findIndex(function (l) { return /^(кред|credit)/i.test(l); }), count = 0, credits = 0;
+            rows.forEach(function (r) {
+                if (r === head || r.cells.length !== labels.length || Array.from(r.cells).some(function (c) { return c.tagName !== 'TD'; })) return;
+                count++; var n = credit >= 0 ? Number(clean(r.cells[credit]).replace(',', '.')) : NaN; if (isFinite(n)) credits += n;
+            });
+            said = count ? t.some(count, Math.round(credits * 100) / 100) : t.none;
+            var box = table.closest('table.mt') || table;
+            if (debtSummary && debtSummary.isConnected && debtSummary.textContent === said && debtSummary.nextElementSibling === box) return;
+            debtSummary?.remove(); debtSummary = null;
+            var p = document.createElement('p'); p.className = 'univer-app-debt-summary'; p.setAttribute('role', 'status'); p.dataset.univerDebts = String(count); p.textContent = said;
+            box.before(p); debtSummary = p;
+        });
+        if (!said) { debtSummary?.remove(); debtSummary = null; }
+    }
     function css() {
         var doc = icon("<path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5M9 13h6M9 17h4'/>", '#1b5fa6');
         var note = icon("<circle cx='12' cy='12' r='9'/><path d='M12 7.5v5.5M12 16.5v.5'/>");
@@ -856,6 +901,14 @@
  :root.univer-mobile :is(td,th).univer-app-contacts>.input-row>.input-field[data-univer-contact-label]::before { content:attr(data-univer-contact-label); display:block; color:var(--u-muted,#5b6b7c); font-size:12px; font-weight:600; line-height:1.4; }
  :root.univer-mobile :is(td,th).univer-app-contacts>.input-row>.input-field:first-child { font-weight:600; }
 }
+:root.univer-mobile #l4 td.center>nav.univer-app-debt-nav { display:flex; flex-wrap:wrap; gap:8px; width:100%; box-sizing:border-box; margin-top:16px!important; margin-bottom:16px!important; padding:0; }
+:root.univer-mobile nav.univer-app-debt-nav a { display:inline-flex; align-items:center; min-height:var(--u-control,36px); padding:0 14px; border:1px solid var(--u-line); border-radius:8px; background:var(--u-surface); color:var(--u-muted)!important; font-size:14px; font-weight:500; text-decoration:none!important; }
+:root.univer-mobile nav.univer-app-debt-nav a:hover { background:var(--u-surface-2); color:var(--u-ink)!important; }
+:root.univer-mobile nav.univer-app-debt-nav a[aria-current=page] { border-color:var(--u-brand-line,var(--u-line)); background:var(--u-brand-soft); color:var(--u-ink)!important; font-weight:600; }
+:root.univer-mobile nav.univer-app-debt-nav a:focus-visible { outline:2px solid var(--u-brand); outline-offset:1px; }
+:root.univer-mobile p.univer-app-debt-summary { margin:0 0 12px!important; padding:10px 16px!important; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface); color:var(--u-ink); font-size:14px!important; font-weight:600; line-height:1.4!important; text-align:start; }
+:root.univer-mobile p.univer-app-debt-summary:not([data-univer-debts="0"]) { border-color:var(--univer-band-low-line,var(--u-line)); background:var(--univer-band-low-soft,var(--u-surface)); color:var(--univer-band-low-ink,var(--u-ink)); }
+@media print { .univer-app-debt-nav { display:none!important; } }
 @media print { .univer-app-copy, .univer-app-copy-status, .univer-app-contact-none { display:none!important; } a.univer-app-contact-link { color:inherit!important; text-decoration:none!important; } }
 `;
     }
@@ -864,7 +917,7 @@
         if (document.readyState === 'loading' || !/^\/(student|ssc|my)(\/|$)/i.test(location.pathname)) return;
         enabled = true;
         if (!style || !style.isConnected) { style = document.createElement('style'); style.id = 'univer-pages-style'; style.textContent = css(); (document.head || document.documentElement).appendChild(style); }
-        grades(); notes(); captions(); documents(); crumbs(); periods(); memos(); courses(); outside(); folds(); freshFiles(); contacts();
+        grades(); notes(); captions(); documents(); crumbs(); periods(); memos(); courses(); outside(); folds(); freshFiles(); contacts(); debts();
         owns.forEach(function (record) {
             if (record.tag && record.tag.textContent !== ownText()) record.tag.textContent = ownText();
             if (record.status && record.status.textContent !== ownPendingText()) record.status.textContent = ownPendingText();
@@ -887,6 +940,7 @@
         links.forEach(function (link) { var parent = link.parentNode; if (parent) { link.replaceWith(...link.childNodes); parent.normalize(); } }); links = [];
         hinted.forEach(function (link) { link.removeAttribute('title'); }); hinted.clear();
         freshMarks.forEach(function (mark) { mark.remove(); }); freshMarks = [];
+        debtNav?.remove(); debtNav = null; debtSummary?.remove(); debtSummary = null;
         releaseContacts();
         Array.from(slides.keys()).forEach(stopSlide);
         owns.forEach(unmarkOwn); owns.clear();
