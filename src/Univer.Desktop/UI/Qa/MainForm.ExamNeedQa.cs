@@ -62,16 +62,16 @@ namespace Univer.Desktop.UI
                 await AutomationController.EvaluateAsync(main, clear);
                 var seen = await open();
                 QaTrace("exam-need " + seen);
-                Check(seen == "1:17 из 100|67 из 100|не набрать",
+                Check(seen == "1:50 из 100|67 из 100|не набрать",
                     "the course with РК1 63 and РК2 82 and a 40 % exam in its own syllabus needs 17 for 50 and 67 for 70, 90 is out of reach; the course without РК2 shows nothing", results);
                 await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-goal button[data-goal=good]').click();return 'goal'})()");
-                Check(await AutomationController.EvaluateAsync(main, read) == "1:17 из 100|67 из 100*|не набрать", "the chosen goal's mark stands out", results);
+                Check(await AutomationController.EvaluateAsync(main, read) == "1:50 из 100|67 из 100*|не набрать", "the chosen goal's mark stands out", results);
                 await look("light");
                 // The summary sheet carries the same line.
                 var sheet = await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-attendance-report').click();var s=document.getElementById('univer-app-report'),e=s&&s.shadowRoot.querySelector('.exam');" +
                     "var out=e?Array.from(e.querySelectorAll('.need')).map(function(n){return n.lastChild.textContent+(n.classList.contains('goal')?'*':'')}).join('|'):'none';if(window.__univerReportV1)window.__univerReportV1.close();return out})()");
                 QaTrace("exam-need sheet " + sheet);
-                Check(sheet == "17 из 100|67 из 100*|не набрать", "the grade summary sheet shows what the exam needs", results);
+                Check(sheet == "50 из 100|67 из 100*|не набрать", "the grade summary sheet shows what the exam needs", results);
                 Size = MinimumSize; await open(); await look("narrow");
                 Size = size;
                 prefs.Theme = ThemeChoice.Dark; ApplyTheme(); await RefreshDocumentScriptsAsync();

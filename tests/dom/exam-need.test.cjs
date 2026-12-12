@@ -16,7 +16,7 @@ const total100=(t1,t2,w,x)=>(t1+t2)*(100-w)*5+x*w*100;
 // A small seeded generator, so a failure names a case that can be run again.
 function random(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 
-test('for any РК1, РК2, share and mark the answer is within 0…100 and is the least exam score that reaches the mark',()=>{
+test('for any РК1, РК2, share and mark the answer is within 50…100: the least exam score that reaches the mark, never below the exam\'s own 50',()=>{
  const {c,close}=common(),next=random(20261213);
  for (let i=0;i<4000;i++) {
   const t1=1+Math.floor(next()*1000),t2=1+Math.floor(next()*1000); // tenths: 0.1 … 100.0
@@ -25,10 +25,12 @@ test('for any РК1, РК2, share and mark the answer is within 0…100 and is t
   assert.deepEqual(Array.from(items,x=>x.mark),[50,70,90]);
   items.forEach(item=>{
    const goal=item.mark*10000, reached=x=>total100(t1,t2,w,x)>=goal, at=`rk1=${rk1} rk2=${rk2} w=${w} mark=${item.mark}`;
-   if (item.state==='reached') { assert.equal(item.need,0,at); assert.ok(reached(0),at); }
-   else if (item.state==='out') { assert.equal(item.need,null,at); assert.ok(!reached(100),at); }
+   if (item.state==='out') { assert.equal(item.need,null,at); assert.ok(!reached(100),at); return; }
+   assert.ok(item.need>=50&&item.need<=100&&Number.isInteger(item.need),'within 50…100: '+at);
+   // Below 50 the formula alone would do: the answer is the exam's own 50.
+   if (item.state==='floor') { assert.equal(item.need,50,at); assert.ok(reached(49),at); }
    else {
-    assert.equal(item.state,'need',at); assert.ok(item.need>=1&&item.need<=100&&Number.isInteger(item.need),at);
+    assert.equal(item.state,'need',at);
     assert.ok(reached(item.need),'the answer reaches the mark: '+at); assert.ok(!reached(item.need-1),'one point less does not: '+at);
    }
   });
@@ -38,12 +40,13 @@ test('for any РК1, РК2, share and mark the answer is within 0…100 and is t
 
 test('the site\'s own weights: 40 % exam reproduces the grades page sum, and the bands follow the marks',()=>{
  const {c,close}=common();
- // 63 and 82 make 43.5 before the exam (the site shows 44): 50 needs 16.25 → 17, 70 needs 66.25 → 67, 90 needs 116.25: out.
+ // 63 and 82 make 43.5 before the exam (the site shows 44): 50 needs 16.25 → 17, but the exam itself needs 50; 70 needs 66.25 → 67, 90 needs 116.25: out.
  assert.deepEqual(JSON.parse(JSON.stringify(c.examNeed('63','82',40))),[
-  {mark:50,band:'fair',need:17,state:'need'},{mark:70,band:'good',need:67,state:'need'},{mark:90,band:'top',need:null,state:'out'}]);
- // Full РК marks alone give 60: the satisfactory mark is already there.
- assert.equal(c.examNeed('100','100',40)[0].state,'reached');
- assert.equal(c.examSays(c.examNeed('100','100',40)[0],'ru'),'уже набрано');
+  {mark:50,band:'fair',need:50,state:'floor'},{mark:70,band:'good',need:67,state:'need'},{mark:90,band:'top',need:null,state:'out'}]);
+ // Full РК marks alone give 60: the satisfactory mark still asks the exam's own 50, never "already there".
+ assert.deepEqual(JSON.parse(JSON.stringify(c.examNeed('100','100',40).map(x=>[x.need,x.state]))),[[50,'floor'],[50,'floor'],[75,'need']]);
+ assert.equal(c.examSays(c.examNeed('100','100',40)[0],'ru'),'50 из 100');
+ ['ru','kz','en'].forEach(lang=>assert.match(c.examHow(40,lang),/50/));
  assert.equal(c.examSays(c.examNeed('63','82',40)[1],'kz'),'100-ден 67');
  assert.equal(c.examSays(c.examNeed('63','82',40)[2],'en'),'out of reach');
  assert.match(c.examHow(35,'ru'),/по 32,5 %, экзамен — 35 %/);
@@ -88,7 +91,7 @@ test('the course card shows what the exam needs for each mark, the chosen goal s
  const blocks=p.d.querySelectorAll('.univer-app-exam-need');
  assert.equal(blocks.length,1,'only the course with both РК');
  assert.equal(blocks[0].getAttribute('aria-label'),'Сколько нужно на экзамене');
- assert.deepEqual(rows(p),[['Удовлетворительно · 50','17 из 100',''],['Хорошо · 70','67 из 100',''],['Отлично · 90','не набрать','']]);
+ assert.deepEqual(rows(p),[['Удовлетворительно · 50','50 из 100',''],['Хорошо · 70','67 из 100',''],['Отлично · 90','не набрать','']]);
  assert.match(blocks[0].querySelector('.univer-app-exam-need-how').textContent,/РК1 и РК2 — по 30 %, экзамен — 40 %/);
  assert.ok(p.asked.includes('exam:История Казахстана')&&!p.asked.includes('exam:Философия'));
  p.d.querySelector('.univer-app-goal button[data-goal=good]').click();
@@ -99,7 +102,7 @@ test('the course card shows what the exam needs for each mark, the chosen goal s
  assert.ok(sheet,'the sheet opened');
  const line=sheet.querySelector('.exam');
  assert.ok(line,'the sheet shows the exam line');
- assert.deepEqual(Array.from(line.querySelectorAll('.need'),n=>[n.textContent,n.classList.contains('goal')]),[['Удовлетворительно · 5017 из 100',false],['Хорошо · 7067 из 100',true],['Отлично · 90не набрать',false]]);
+ assert.deepEqual(Array.from(line.querySelectorAll('.need'),n=>[n.textContent,n.classList.contains('goal')]),[['Удовлетворительно · 5050 из 100',false],['Хорошо · 7067 из 100',true],['Отлично · 90не набрать',false]]);
  p.close();
 });
 
@@ -111,10 +114,10 @@ test('no share in the syllabus, another formula or an exam already scored: no ca
 
 test('the calculator speaks Kazakh and English',async()=>{
  let p=await page(journal(),{lang:'kz'});
- assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 17','100-ден 67','жету мүмкін емес']); p.close();
+ assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 50','100-ден 67','жету мүмкін емес']); p.close();
  p=await page(journal(),{lang:'en'});
  assert.deepEqual(rows(p).map(r=>r[0]),['Satisfactory · 50','Good · 70','Excellent · 90']); p.close();
  // A Kazakh page names the periods АБ1/АБ2 and the exam Емтих.
  p=await page(journal('([АБ1 + АБ2 + Емтих] (100))','<b>АБ1 (100): </b>63 <b>АБ2 (100): </b>82'),{lang:'kz'});
- assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 17','100-ден 67','жету мүмкін емес']); p.close();
+ assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 50','100-ден 67','жету мүмкін емес']); p.close();
 });
