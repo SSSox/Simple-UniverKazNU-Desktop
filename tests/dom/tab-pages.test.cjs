@@ -423,3 +423,21 @@ test('the header holds three tabs: news (the site\'s «Главная»), Бак
     p.close();
   }
 });
+
+test('a Bachelor cell with the Wi-Fi pair and an Office 365 pair shows both accounts, each password hidden until shown', async () => {
+  const p=page('<table class="mt"><tr class="top"><td class="ct"><h3>Личные данные</h3></td></tr>'+
+    '<tr class="mid"><td class="lt"></td><td class="tt" id="source"><div class="inner"><table class="inner"><tr><td>Доступ к Wi-Fi, print.kaznu.kz и Office 365. Логин для Wi-Fi: fixture_wifi<br>Пароль: fixture-pass1</td></tr>'+
+    '<tr><td>Логин и пароль для входа в портал Office 365: fixture@example.org<br>Пароль: fixture-pass2</td></tr></table></div></td><td class="rt"></td></tr></table>', 'https://univer.kaznu.kz/student/bachelor/');
+  let copied; Object.defineProperty(p.w.navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});
+  apply(p); apply(p);
+  const panel=p.d.querySelector('#source>.univer-app-credentials'); assert.ok(panel);
+  assert.equal(panel.getAttribute('aria-label'),'Доступ к Wi-Fi, print.kaznu.kz и Office 365','the heading holds no value');
+  assert.deepEqual(Array.from(panel.querySelectorAll('.univer-app-credential-account'),n=>n.textContent),['Office 365']);
+  assert.deepEqual(Array.from(panel.querySelectorAll('.univer-app-credential-value'),n=>n.textContent),['fixture_wifi','••••••••','fixture@example.org','••••••••']);
+  assert.doesNotMatch(panel.textContent,/fixture-pass/);
+  const shows=panel.querySelectorAll('.univer-app-credential-show'); assert.equal(shows.length,2);
+  shows[1].click(); assert.match(panel.textContent,/fixture-pass2/); assert.doesNotMatch(panel.textContent,/fixture-pass1/);
+  panel.querySelectorAll('.univer-app-credential-copy')[1].click(); await Promise.resolve(); assert.equal(copied,'fixture-pass1');
+  assert.equal(p.w.localStorage.length,0,'nothing kept');
+  apply(p,false); assert.equal(p.d.querySelector('.univer-app-credentials'),null); p.close();
+});

@@ -139,5 +139,43 @@ namespace Univer.Desktop.UI
                 Size = size;
             }
         }
+        // Sign-in pairs on Бакалавр: the Wi-Fi pair and an Office 365 pair in one cell (shape seen live on Android, 13 Dec 2026);
+        // values made up. Both passwords stay hidden until shown; nothing is kept.
+        private async Task CredentialsQaAsync(string qa, List<string> results)
+        {
+            var theme = prefs.Theme; var size = Size;
+            const string fixture = "<table class='wrappertable'><tr id='l4'><td><table class='inner'><tr><td class='left'></td><td class='center'><table class='mt'><tr class='top'><td class='lt'></td><td class='ct'>Личные данные</td><td class='rt'></td></tr>" +
+                "<tr class='mid'><td class='lt'></td><td class='tt' id='source'><div class='inner'><table class='inner'><tr><td>Доступ к Wi-Fi, print.kaznu.kz и Office 365. Логин для Wi-Fi: fixture_wifi<br>Пароль: fixture-pass1</td></tr>" +
+                "<tr><td>Логин для Office 365: fixture@example.org<br>Пароль: fixture-pass2</td></tr></table></div></td><td class='rt'></td></tr></table></td><td class='right'></td></tr></table></td></tr></table>";
+            const string read = "(function(){var p=document.querySelector('#source .univer-app-credentials');if(!p)return '';p.scrollIntoView({block:'center',behavior:'instant'});return Array.from(p.querySelectorAll('.univer-app-credential-account')).map(function(n){return n.textContent}).join(',')+'|'+p.querySelectorAll('.univer-app-credential-hidden').length+'|'+(/fixture-pass/.test(p.textContent)?'shown':'hidden')+'|'+(Array.from(p.querySelectorAll('.univer-app-credential-hidden')).every(function(n){return n.getBoundingClientRect().height<=26})?'one line':'wraps')})()";
+            Func<Task<string>> open = async () =>
+            {
+                main.LoadHtml(fixture, SitePolicy.Origin + "/student/bachelor/"); await WaitQaPresentationAsync();
+                return await WaitForAsync(read, 8000);
+            };
+            var looks = FitsAndReads("#source .univer-app-credentials", ".univer-app-credential-label,.univer-app-credential-value,.univer-app-credential-account,.univer-app-credential-button");
+            try
+            {
+                prefs.Readable = true; Size = new System.Drawing.Size(1360, 900); await Task.Delay(300);
+                var seen = await open();
+                QaTrace("credentials " + seen);
+                Check(seen == "Office 365|2|hidden|one line", "the Wi-Fi and Office 365 accounts are both shown with their passwords hidden on one line (" + seen + ")", results);
+                await LookQaAsync(qa, "credentials", "light", looks, results);
+                Size = MinimumSize; await open(); await LookQaAsync(qa, "credentials", "narrow", looks, results);
+                Size = size;
+                prefs.Theme = ThemeChoice.Dark; ApplyTheme(); await RefreshDocumentScriptsAsync();
+                await open(); await LookQaAsync(qa, "credentials", "dark", looks, results);
+                var kept = await AutomationController.EvaluateAsync(main, "(function(){for(var i=0;i<localStorage.length;i++){var v=localStorage.getItem(localStorage.key(i))||'';if(/fixture-pass|fixture_wifi/.test(v))return 'kept'}return 'none'})()");
+                Check(kept == "none", "no sign-in value is kept in the page's storage", results);
+                prefs.Readable = false; await ApplyPresentationAsync();
+                Check(await WaitForAsync("!document.querySelector('.univer-app-credentials')?'restored':''", 3000) == "restored", "Original view takes the sign-in panel away", results);
+                prefs.Readable = true; await ApplyPresentationAsync();
+            }
+            finally
+            {
+                if (prefs.Theme != theme) { prefs.Theme = theme; ApplyTheme(); await RefreshDocumentScriptsAsync(); }
+                Size = size;
+            }
+        }
     }
 }

@@ -108,9 +108,11 @@
 :root.univer-mobile .univer-app-credentials>h3 { display:flex; align-items:center; gap:12px; margin:0 0 12px!important; color:var(--u-ink,#16283b)!important; font-size:16px!important; font-weight:600; }
 :root.univer-mobile .univer-app-credentials>h3>.univer-app-link-icon { width:32px; height:32px; border-radius:8px; }
 :root.univer-mobile .univer-app-credential { display:grid; grid-template-columns:110px minmax(0,1fr) auto; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--u-line,#dfe5ec); }
+:root.univer-mobile .univer-app-credentials>p.univer-app-credential-account { margin:12px 0 0!important; padding:10px 0 2px!important; border-top:1px solid var(--u-line,#dfe5ec); color:var(--u-ink,#16283b)!important; font-size:14px!important; font-weight:600; line-height:1.4!important; }
+:root.univer-mobile .univer-app-credentials>p.univer-app-credential-account+.univer-app-credential { border-top:0; }
 :root.univer-mobile .univer-app-credential-label { color:var(--u-muted,#5b6b7c); font-size:13px; }
 :root.univer-mobile .univer-app-credential-value { color:var(--u-ink,#16283b); font-size:15px; font-weight:500; font-variant-numeric:tabular-nums;  overflow-wrap:anywhere; }
-:root.univer-mobile .univer-app-credential-hidden { letter-spacing:.18em; color:var(--u-muted,#5b6b7c); }
+:root.univer-mobile .univer-app-credential-hidden { white-space:nowrap; overflow:hidden; letter-spacing:.18em; color:var(--u-muted,#5b6b7c); }
 :root.univer-mobile .univer-app-credential-actions { display:flex; gap:8px; }
 :root.univer-mobile .univer-app-credential-button { min-height:34px; padding:0 14px!important; border:1px solid var(--u-line,#dfe5ec)!important; border-radius:8px!important; background:#fff!important; color:var(--u-ink,#16283b)!important; font-size:13px!important; font-weight:500; cursor:pointer; }
 :root.univer-mobile .univer-app-credential-button:hover { background:var(--u-surface-2,#f3f6f9)!important; }
@@ -932,15 +934,30 @@
         for (var n = walk.nextNode(); n; n = walk.nextNode()) parts.push(n.nodeType === 3 ? n.nodeValue : /^(BR|TD|TH|TR|P|DIV)$/.test(n.nodeName) ? ' ' : '');
         var text = parts.join('').replace(/\s+/g, ' ').trim();
         if (!/парол|password|құпия/i.test(text) || !/логин|login|print\.kaznu|wi-?fi/i.test(text)) return null;
-        var login = text.match(/(?:логин|login)\s*:\s*(\S+)/i), secret = text.match(/(?:пароль|password|құпия\s*сөз)\s*:\s*(\S+)/i);
-        if (!login || !secret) return null;
-        return {heading:text.slice(0, text.search(/(?:логин|login)\s*:/i)).replace(/[\s.:]+$/, ''), login:login[1], secret:secret[1]};
+        // Every login/password pair, in order: a cell may hold the Wi-Fi pair and then an Office 365 one (seen live on Android,
+        // 13 Dec 2026). A pair's login is the value after the last colon before its password; its label names the account,
+        // and the heading is the text before the first label, so it never holds a value.
+        var accounts = [], from = 0, start = -1, secret = /(?:пароль|password|құпия\s*сөз)\s*:\s*(\S+)/gi, m;
+        while ((m = secret.exec(text))) {
+            var before = from, pair = /([^:]*):\s*(\S+)\s*$/.exec(text.slice(from, m.index)); from = secret.lastIndex;
+            var at = !pair ? -1 : pair[1].search(/логин|login/i) >= 0 ? pair[1].search(/логин|login/i) : pair[1].search(/office/i);
+            if (at < 0) continue;
+            if (start < 0) start = before + pair.index + at;
+            var name = /office\s*365/i.test(pair[1].slice(at)) ? 'Office 365' : '';
+            // Only the first (Wi-Fi) pair goes unnamed; a further unnamed pair is not a known account and stays out.
+            if (!name && accounts.length) continue;
+            accounts.push({name:name, login:pair[2], secret:m[1]});
+        }
+        if (!accounts.length || accounts[0].name) return null;
+        return {heading:text.slice(0, start).replace(/[\s.:]+$/, ''), accounts:accounts};
     }
     // The panel keeps the values only in its own closures: nothing is logged or stored.
     function credentialPanel(found, withTitle) {
         var panel = own(document.createElement('section')); panel.className = 'univer-app-credentials'; panel.setAttribute('aria-label', found.heading);
         if (withTitle) { var head = document.createElement('h3'); head.append(glyphIcon(glyphs.wifi, tints.green), document.createTextNode(found.heading)); panel.appendChild(head); }
-        [[hubText().login, found.login, false], [hubText().password, found.secret, true]].forEach(function (item) {
+        found.accounts.forEach(function (account) {
+        if (account.name) { var name = document.createElement('p'); name.className = 'univer-app-credential-account'; name.textContent = account.name; panel.appendChild(name); }
+        [[hubText().login, account.login, false], [hubText().password, account.secret, true]].forEach(function (item) {
             var row = document.createElement('div'); row.className = 'univer-app-credential';
             var label = document.createElement('span'); label.className = 'univer-app-credential-label'; label.textContent = item[0];
             var value = document.createElement('span'); value.className = 'univer-app-credential-value';
@@ -966,6 +983,7 @@
             });
             actions.appendChild(copy); paint(); labels();
             row.append(label, value, actions); panel.appendChild(row);
+        });
         });
         return panel;
     }
