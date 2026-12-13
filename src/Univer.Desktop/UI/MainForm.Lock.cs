@@ -243,7 +243,7 @@ namespace Univer.Desktop.UI
             lockDialogOpen = true;
             try
             {
-                using (var dialog = new PinDialog(PinDialogMode.Create, prefs.Language, null))
+                using (var dialog = new PinDialog(PinDialogMode.Create, prefs.Language, null, SidebarZoom))
                 { if (dialog.ShowDialog(owner) != DialogResult.OK || closing) return false; pin = dialog.NewPin; }
             }
             finally { lockDialogOpen = false; }
@@ -262,7 +262,7 @@ namespace Univer.Desktop.UI
             lockDialogOpen = true;
             try
             {
-                using (var dialog = new PinDialog(PinDialogMode.Change, prefs.Language, guess => Task.Run(() => pinGuard.Guess(guess))))
+                using (var dialog = new PinDialog(PinDialogMode.Change, prefs.Language, guess => Task.Run(() => pinGuard.Guess(guess)), SidebarZoom))
                 {
                     var answer = dialog.ShowDialog(owner);
                     ended = answer == DialogResult.Abort; if (answer == DialogResult.OK) pin = dialog.NewPin;
@@ -288,7 +288,7 @@ namespace Univer.Desktop.UI
             var held = Unsealed; var restored = false;
             Action<Credentials> restore = sealedAccount => { var plain = sealedAccount ?? held; if (plain != null) { storage.SaveCredentials(new Credentials { Login = plain.Login, Password = plain.Password }); restored = true; } };
             lockDialogOpen = true;
-            try { using (var dialog = new PinDialog(PinDialogMode.Disable, prefs.Language, guess => Task.Run(() => pinGuard.Disable(guess, restore)))) answer = dialog.ShowDialog(owner); }
+            try { using (var dialog = new PinDialog(PinDialogMode.Disable, prefs.Language, guess => Task.Run(() => pinGuard.Disable(guess, restore)), SidebarZoom)) answer = dialog.ShowDialog(owner); }
             finally { lockDialogOpen = false; }
             // The password is back in the plain file even when the PIN record could not then be removed: the next unlock
             // seals it again.

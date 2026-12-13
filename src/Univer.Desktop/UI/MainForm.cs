@@ -482,7 +482,7 @@ namespace Univer.Desktop.UI
             var message = messages.Current; var lang = prefs.Language;
             UpdateHeading();
             if (message == null) { feedback.Render(null, "", "", "", "", ""); toast.Render(null, "", "", "", "", ""); return; }
-            var heading = Strings.Get("message" + message.Tone.ToString(), lang);
+            var heading = Strings.Get(UiStatus.Heading(message), lang);
             var text = Strings.Get(message.Key, lang);
             if (message.Key == "httpError" || message.Key == "networkError") text += " (" + failureCode + ")";
             if (recoverAt.HasValue && (message.Action == MessageAction.Retry || message.Key == "elementsMissing")) text += " " + Strings.Get("autoRetry", lang);

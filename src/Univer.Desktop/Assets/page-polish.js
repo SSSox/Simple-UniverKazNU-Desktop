@@ -110,7 +110,7 @@
             mark(cell, cell.querySelector('table') ? 'up-lead' : 'up-note');
         });
     }
-    var ALERT_SKIP = '#tools,details,a,button,label,select,option,.univer-app-info,.univer-app-callout,.univer-app-cards,.univer-app-grade,.igpa-ui,.up-note,.up-alert,.up-tip,.up-facts';
+    var ALERT_SKIP = '#tools,details,a,button,label,select,option,.univer-app-info,.univer-app-callout,.univer-app-cards,.univer-app-grade,.univer-app-absence,.igpa-ui,.up-note,.up-alert,.up-tip,.up-facts';
     // Whole red or green sentences become a warning or a tip box; a coloured word inside a sentence stays as it is.
     function alerts() {
         var marks = [], planned = new Set(), tones = new Map(), parentLens = new Map();

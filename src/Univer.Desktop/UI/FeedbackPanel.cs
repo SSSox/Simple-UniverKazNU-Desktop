@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -25,7 +26,7 @@ namespace Univer.Desktop.UI
         {
             DoubleBuffered = true; Dock = DockStyle.Top; Padding = new Padding(16, 12, 16, 12); AccessibleRole = AccessibleRole.Alert;
             title.Font = Theme.Strong(Theme.Body); title.ForeColor = Theme.Ink; body.Font = Theme.Font(Theme.Meta); body.ForeColor = Theme.Ink;
-            title.AutoSize = false; body.AutoSize = false; actions.WrapContents = false; actions.BackColor = Color.Transparent;
+            title.AutoSize = false; body.AutoSize = false; actions.WrapContents = true; actions.BackColor = Color.Transparent;
             actions.Controls.Add(Primary); actions.Controls.Add(Secondary); actions.Controls.Add(Offline); Controls.Add(title); Controls.Add(body); Controls.Add(actions); Controls.Add(Dismiss);
             Resize += (s, e) => Arrange();
         }
@@ -45,15 +46,19 @@ namespace Univer.Desktop.UI
             tone = message.Tone; title.Text = heading; body.Text = text;
             BackColor = tone == MessageTone.Error ? Theme.Current.ErrorFill : tone == MessageTone.Warning ? Theme.Current.WarningFill : tone == MessageTone.Success ? Theme.Current.SuccessFill : Theme.Current.InfoFill;
             title.BackColor = body.BackColor = actions.BackColor = BackColor; Primary.Text = action; Primary.AccessibleName = action; Primary.Visible = message.Action != MessageAction.None;
-            Primary.Width = Math.Max(148, TextRenderer.MeasureText(action, Primary.Font).Width + 28);
-            Secondary.Width = Math.Max(130, TextRenderer.MeasureText(secondary, Secondary.Font).Width + 28);
             Secondary.Text = secondary; Secondary.AccessibleName = secondary; Secondary.Visible = secondary.Length > 0;
-            Offline.Width = Math.Max(140, TextRenderer.MeasureText(offline, Offline.Font).Width + 28);
             Offline.Text = offline; Offline.AccessibleName = offline; Offline.Visible = offline.Length > 0;
-            Dismiss.Visible = message.CanDismiss; Dismiss.AccessibleName = dismiss; Dismiss.BackColor = BackColor; Arrange(); Invalidate();
+            Dismiss.Visible = message.CanDismiss; Dismiss.AccessibleName = dismiss; Dismiss.BackColor = BackColor; SizeButtons(); Arrange(); Invalidate();
             if (changed) MotionSurface.Reveal(this);
             // The banner does not take focus, so a new problem or result is announced to screen readers as an alert.
             if (changed) { AccessibleName = heading + ". " + text; AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1); }
+        }
+        // Each button as wide as its words at the current DPI and zoom; set on every render, also while the window is hidden.
+        private void SizeButtons()
+        {
+            Func<int, int> px = value => (int)Math.Round(value * Unit);
+            foreach (var button in new[] { Primary, Secondary, Offline })
+                button.Width = Math.Max(px(button == Primary ? 148 : button == Secondary ? 130 : 140), TextRenderer.MeasureText(button.Text, button.Font).Width + px(28));
         }
         private void Arrange()
         {
@@ -63,11 +68,17 @@ namespace Univer.Desktop.UI
             title.Bounds = new Rectangle(px(44), px(12), available, px(24));
             var bodyHeight = TextRenderer.MeasureText(body.Text, body.Font, new Size(available, int.MaxValue), TextFormatFlags.WordBreak).Height + 4;
             body.Bounds = new Rectangle(px(44), px(36), available, bodyHeight);
-            var hasActions = Primary.Visible || Secondary.Visible || Offline.Visible;
             Primary.Height = Secondary.Height = Offline.Height = px(28);
-            actions.Bounds = new Rectangle(px(44), px(44) + bodyHeight, available, hasActions ? px(40) : 0);
+            // Three buttons do not fit a narrow window, a larger zoom or the longer Kazakh and English words: the last
+            // goes on to a second row instead of being cut off.
+            SizeButtons();
+            var widths = new List<int>();
+            foreach (var button in new[] { Primary, Secondary, Offline }) if (button.Visible) widths.Add(button.Width + button.Margin.Horizontal);
+            var rows = FlowRows.Count(widths, available);
+            var actionsHeight = rows == 0 ? 0 : px(40) + (rows - 1) * (px(28) + Primary.Margin.Vertical);
+            actions.Bounds = new Rectangle(px(44), px(44) + bodyHeight, available, actionsHeight);
             Dismiss.Bounds = new Rectangle(Width - px(40), px(8), px(32), px(32));
-            Height = px(52) + bodyHeight + (hasActions ? px(40) : 0);
+            Height = px(52) + bodyHeight + actionsHeight;
         }
         protected override void OnPaint(PaintEventArgs e)
         {

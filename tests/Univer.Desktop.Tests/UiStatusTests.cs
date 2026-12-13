@@ -30,6 +30,21 @@ namespace Univer.Desktop.Tests
             var reset = UiStatus.Describe("sessionReset");
             Assert.Equal(MessageAction.None, reset.Action); Assert.True(reset.CanDismiss);
         }
+        [Theory]
+        [InlineData("sessionReset", "messageInfo")]
+        [InlineData("manualSignIn", "messageInfo")]
+        [InlineData("downloadCanceled", "downloads")]
+        [InlineData("downloadBusy", "downloads")]
+        [InlineData("downloadAllStopped", "downloads")]
+        [InlineData("downloadGone", "downloads")]
+        [InlineData("trayHint", "appTitle")]
+        [InlineData("downloadFailed", "messageWarning")]
+        [InlineData("networkError", "messageError")]
+        public void OnlySignInMessagesAreHeadedAsSignIn(string key, string heading)
+        {
+            Assert.Equal(heading, UiStatus.Heading(UiStatus.Describe(key)));
+            foreach (var lang in new[] { "ru", "kz", "en" }) Assert.NotEqual(heading, Univer.Desktop.UI.Strings.Get(heading, lang));
+        }
         [Fact]
         public void DownloadSignInNoticeSurvivesPollingAndIsReplacedByOutcome()
         {

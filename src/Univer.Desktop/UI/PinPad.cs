@@ -171,6 +171,8 @@ namespace Univer.Desktop.UI
         // The height the pad needs at its width: heading, dots, message line, pad and the extra action.
         public int Wanted { get { return sz(30 + 2 + 20 + 16 + 24 + 10 + 36 + 6) + sz(40) * 4 + sz(8) * 3 + sz(12) + sz(32); } }
         public int WantedWidth { get { return sz(72) * 3 + sz(8) * 2 + sz(48); } }
+        // The same sizes before any scaling, for a window that is scaled as a whole.
+        public const int DesignHeight = 30 + 2 + 20 + 16 + 24 + 10 + 36 + 6 + 40 * 4 + 8 * 3 + 12 + 32, DesignWidth = 72 * 3 + 8 * 2 + 48;
         private void PaintDots(Graphics g)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;

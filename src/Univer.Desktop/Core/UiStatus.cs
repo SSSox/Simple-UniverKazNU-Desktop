@@ -126,6 +126,14 @@ namespace Univer.Desktop.Core
             var working = key == "signingIn" || key == "confirming";
             return new UiMessage(key, working ? MessageTone.Working : MessageTone.Info, MessageAction.None, working ? 55 : 45, !working);
         }
+        // The text key of a message's heading. «Вход в Univer» is only for what is about signing in: a download's answer
+        // or the tray hint under it read as if sign-in had started again.
+        public static string Heading(UiMessage message)
+        {
+            if (message.Tone != MessageTone.Info) return "message" + message.Tone;
+            if (message.Key.StartsWith("download", StringComparison.Ordinal)) return "downloads";
+            return message.Key == "trayHint" ? "appTitle" : "messageInfo";
+        }
         private static string Channel(string key)
         {
             if (key == "storageError") return "storage";

@@ -40,6 +40,18 @@ function page(path, capable = true, html = fixture) {
   return { w, d, $: id => d.getElementById(id), body: () => d.getElementById('l4').innerHTML, close: () => w.close() };
 }
 
+test('the journal\'s red absence pill is not turned into a warning box', () => {
+  // «Без уважительной причины» is exactly the shortest text an alert takes, and its span has no class of its own.
+  const html = '<table class="wrappertable"><tr id="l4"><td class="ct"><div class="univer-app-attendance-summary">' +
+    '<span class="univer-app-absence" data-kind="unexcused" style="color:red"><span id="name">Без уважительной причины</span><b>1</b></span>' +
+    '</div><p id="warn" style="color:red">Срок оплаты истекает в конце текущего месяца.</p></td></tr></table>';
+  const p = page('/student/attendance/full/', true, html);
+  p.w.__univerPolishV1.apply('ru');
+  assert.equal(p.$('name').className, '');
+  assert.ok(p.$('warn').classList.contains('up-alert'));
+  p.close();
+});
+
 test('notes, alerts, arrows, files and buttons are marked, and a coloured word inside a sentence is left alone', () => {
   const p = page('/student/contract/');
   p.w.__univerPolishV1.apply('ru');

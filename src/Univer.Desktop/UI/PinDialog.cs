@@ -23,14 +23,15 @@ namespace Univer.Desktop.UI
         // Ten wrong current PINs: the host ends the saved account.
         public bool Wiped { get; private set; }
         internal PinPad PadForQa { get { return pad; } }
-        public PinDialog(PinDialogMode mode, string language, Func<string, Task<PinResult>> verify)
+        public PinDialog(PinDialogMode mode, string language, Func<string, Task<PinResult>> verify, float zoom = 1f)
         {
             this.mode = mode; this.language = language; this.verify = verify; verified = mode == PinDialogMode.Create;
             Text = Strings.Get(mode == PinDialogMode.Disable ? "securityDisableTitle" : mode == PinDialogMode.Change ? "securityChange" : "offerPinSet", language);
             Font = Theme.Font(Theme.Body); ForeColor = Theme.Ink; BackColor = Theme.Surface; Theme.Window(this);
             AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-            pad = new PinPad(v => v) { Dock = DockStyle.Fill };
+            // The pad lays its own parts out, so the form's scaling never reaches them: it gets the DPI and the app's zoom itself.
+            pad = new PinPad(v => (int)Math.Round(v * Theme.DpiScale * zoom)) { Dock = DockStyle.Fill };
             var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 8) }; body.Controls.Add(pad);
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(24, 12, 24, 12), BackColor = Theme.Surface };
             footer.Paint += (s, e) => { using (var pen = new Pen(Theme.Current.Line)) e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0); };
@@ -38,7 +39,13 @@ namespace Univer.Desktop.UI
             cancel.Text = cancel.AccessibleName = Strings.Get("lockCancel", language); cancel.Click += (s, e) => Close();
             footer.Controls.Add(cancel); Controls.Add(body); Controls.Add(footer);
             CancelButton = cancel;
-            ClientSize = new Size(pad.WantedWidth + 48, pad.Wanted - 44 + 28 + 16 + 56);
+            // Design sizes at 96 DPI: the form scales them with the DPI, then with the zoom, like the settings window.
+            ClientSize = new Size(PinPad.DesignWidth + 48, PinPad.DesignHeight - 44 + 28 + 16 + 56);
+            if (Math.Abs(zoom - 1) > .01f)
+            {
+                var wanted = new Size((int)Math.Round(ClientSize.Width * zoom), (int)Math.Round(ClientSize.Height * zoom));
+                Scale(new SizeF(zoom, zoom)); ClientSize = wanted; UiZoom.ApplyFonts(this, zoom);
+            }
             pad.Completed += async pin => await StepAsync(pin);
             FormClosing += (s, e) => { if (checking && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
             Shown += (s, e) => { cancel.SnapWidth(); pad.Focus(); };
