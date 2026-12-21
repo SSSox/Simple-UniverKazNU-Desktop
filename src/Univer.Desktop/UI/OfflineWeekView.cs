@@ -505,7 +505,9 @@ namespace Univer.Desktop.UI
             }
             private int CourseCard(LastGradeCourse course, int left, int top, int width, StringBuilder words)
             {
-                var pad = D(16); var labelWidth = D(92); var gap = D(8);
+                // The marks of a course come as chips in one flow, as on the home page: РК1, РК2, then the exam and the total
+                // once the exam has a mark. Each chip is its label over its value; a chip too wide for the card is a fault of the layout.
+                var pad = D(16); var gap = D(8); var chipPad = D(10);
                 var inner = width - pad * 2;
                 var steps = new List<PaintStep>();
                 var title = course.Name; var titleHeight = Measure(title, strongFont, inner);
@@ -514,24 +516,31 @@ namespace Univer.Desktop.UI
                 steps.Add(Step(titleBox.Top, titleBox.Bottom, g => TextRenderer.DrawText(g, title, strongFont, titleBox, Theme.Ink, Wrap)));
                 var line = new StringBuilder(title).Append(':');
                 y += titleHeight + D(10);
+                var x = left + pad; var rowTop = y; var rowBottom = y;
                 foreach (var score in course.Scores)
                 {
-                    var lineTop = y; var label = score.Label; var value = LastGrades.Score(score);
-                    var valueWidth = inner - labelWidth;
-                    var labelHeight = TextRenderer.MeasureText(label, bodyFont, Size.Empty, Line).Height;
-                    if (label.Length > 0 && TextRenderer.MeasureText(label, bodyFont, Size.Empty, Line).Width > labelWidth - gap) Fits = false;
-                    var valueHeight = Measure(value, strongFont, valueWidth);
-                    var rowTop = lineTop + D(10);
-                    var rowHeight = Math.Max(labelHeight, valueHeight);
-                    steps.Add(Step(lineTop, rowTop + rowHeight, g =>
+                    var label = score.Label; var value = LastGrades.Score(score);
+                    var labelSize = TextRenderer.MeasureText(label, bodyFont, Size.Empty, Line);
+                    var valueSize = TextRenderer.MeasureText(value, strongFont, Size.Empty, Line);
+                    var chipWidth = Math.Max(labelSize.Width, valueSize.Width) + chipPad * 2;
+                    var chipHeight = labelSize.Height + valueSize.Height + D(8);
+                    if (chipWidth > inner) Fits = false;
+                    if (x > left + pad && x + chipWidth > left + pad + inner) { x = left + pad; rowTop = rowBottom + gap; }
+                    var chip = new Rectangle(x, rowTop, Math.Min(chipWidth, inner), chipHeight);
+                    var labelBox = new Rectangle(chip.X + chipPad, chip.Y + D(4), chip.Width - chipPad * 2, labelSize.Height);
+                    var valueBox = new Rectangle(chip.X + chipPad, labelBox.Bottom, chip.Width - chipPad * 2, valueSize.Height);
+                    steps.Add(Step(chip.Top, chip.Bottom, g =>
                     {
-                        using (var pen = new Pen(Theme.Border)) g.DrawLine(pen, left + pad, lineTop, left + width - pad, lineTop);
-                        TextRenderer.DrawText(g, label, bodyFont, new Rectangle(left + pad, rowTop, labelWidth, labelHeight), Theme.Muted, Line);
-                        TextRenderer.DrawText(g, value, strongFont, new Rectangle(left + pad + labelWidth, rowTop, valueWidth, valueHeight), Theme.Ink, Wrap);
+                        using (var path = Theme.Rounded(new RectangleF(chip.X + .5f, chip.Y + .5f, chip.Width - 1, chip.Height - 1), D(8)))
+                        using (var fill = new SolidBrush(Theme.Background)) using (var pen = new Pen(Theme.Border))
+                        { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(fill, path); g.DrawPath(pen, path); g.SmoothingMode = SmoothingMode.None; }
+                        TextRenderer.DrawText(g, label, bodyFont, labelBox, Theme.Muted, Line);
+                        TextRenderer.DrawText(g, value, strongFont, valueBox, Theme.Ink, Line);
                     }));
+                    x += chip.Width + gap; rowBottom = Math.Max(rowBottom, rowTop + chipHeight);
                     line.Append(' ').Append(label).Append(' ').Append(value);
-                    y = rowTop + rowHeight + D(10);
                 }
+                y = rowBottom + D(10);
                 words.AppendLine(line.ToString());
                 var card = new Rectangle(left, top, width, y + D(4) - top);
                 paint.Add(Step(card.Top, card.Bottom, g =>

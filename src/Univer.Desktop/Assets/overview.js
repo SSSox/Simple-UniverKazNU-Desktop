@@ -6,18 +6,18 @@
     'use strict';
     if (location.origin !== 'https://univer.kaznu.kz' || window.__univerOverviewV1) return;
     var common = window.__univerCommonV1, clean = common.clean;
-    var language = 'ru', active = false, owned = [], loads = new Map(), generation = 0, scheduleTimer, scheduleVisibility;
+    var language = 'ru', active = false, owned = [], loads = new Map(), inflight = new Set(), controllers = new Set(), generation = 0, scheduleTimer, scheduleVisibility;
     function text() {
         return language === 'en' ? {room:'Room', today:'Today', grades:'Grades', requests:'My requests', loading:'Loading…', failed:'Could not load. Open the page itself.', stale:'Saved {0}. Could not refresh.', noClasses:'No classes today', classesToday:'Classes today', weekLabel:'Study week',
-                allSchedule:'Full schedule', allGrades:'All grades', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
+                allSchedule:'Full schedule', noMoreClasses:'No classes until the next semester', examsAhead:'Exams and consultations', allGrades:'All grades', exam:'Exam', total:'Total', letter:'letter', allRequests:'All requests', noRequests:'No requests yet', now:'Now', next:'Next', done:'Finished', noGrades:'No grades yet', showAll:'Show all', collapse:'Show less', nextClasses:'Next classes', open:'Open request', upNow:'Class in progress', upNext:'Next class', then:'Then', last:'Last class today',
                 work:'Independent work this week', workRead:'Read from the schedule on {0}', points:'max score: ', recent:'Latest grades', recentNote:'Topics come from your syllabus by class number.', outOf:'of',
                 days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']} :
             language === 'kz' ? {room:'Дәрісхана', today:'Бүгін', grades:'Үлгерім', requests:'Менің өтінімдерім', loading:'Жүктелуде…', failed:'Жүктеу мүмкін болмады. Бетті ашыңыз.', stale:'{0} сақталған. Жаңарту мүмкін болмады.', noClasses:'Бүгін сабақ жоқ', classesToday:'Бүгінгі сабақтар', weekLabel:'Оқу аптасы',
-                allSchedule:'Толық кесте', allGrades:'Барлық бағалар', allRequests:'Барлық өтінімдер', noRequests:'Өтінімдер әлі жоқ', now:'Қазір', next:'Келесі', done:'Аяқталды', noGrades:'Бағалар әлі жоқ', showAll:'Барлығын көрсету', collapse:'Жасыру', nextClasses:'Келесі сабақтар', open:'Өтінімді ашу', upNow:'Сабақ жүріп жатыр', upNext:'Келесі сабақ', then:'Содан кейін', last:'Бүгінгі соңғы сабақ',
+                allSchedule:'Толық кесте', noMoreClasses:'Келесі семестрге дейін сабақ жоқ', examsAhead:'Емтихандар мен кеңестер', allGrades:'Барлық бағалар', exam:'Емтихан', total:'Қорытынды', letter:'әріп', allRequests:'Барлық өтінімдер', noRequests:'Өтінімдер әлі жоқ', now:'Қазір', next:'Келесі', done:'Аяқталды', noGrades:'Бағалар әлі жоқ', showAll:'Барлығын көрсету', collapse:'Жасыру', nextClasses:'Келесі сабақтар', open:'Өтінімді ашу', upNow:'Сабақ жүріп жатыр', upNext:'Келесі сабақ', then:'Содан кейін', last:'Бүгінгі соңғы сабақ',
                 work:'Осы аптадағы БӨЖ', workRead:'Кестеден оқылды: {0}', points:'ең жоғары балл: ', recent:'Соңғы бағалар', recentNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды.', outOf:'/',
                 days:['Жексенбі','Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі']} :
             {room:'Ауд.', today:'Сегодня', grades:'Успеваемость', requests:'Мои заявки', loading:'Загрузка…', failed:'Не удалось загрузить. Откройте страницу целиком.', stale:'Сохранено {0}. Обновить не удалось.', noClasses:'Сегодня пар нет', classesToday:'Пар сегодня', weekLabel:'Учебная неделя',
-                allSchedule:'Всё расписание', allGrades:'Вся успеваемость', allRequests:'Все заявки', noRequests:'Заявок пока нет', now:'Идёт', next:'Следующая', done:'Прошла', noGrades:'Оценок пока нет', showAll:'Показать все', collapse:'Свернуть', nextClasses:'Ближайшие пары', open:'Открыть заявку', upNow:'Идёт пара', upNext:'Следующая пара', then:'Затем', last:'Это последняя пара сегодня',
+                allSchedule:'Всё расписание', noMoreClasses:'Пар нет до следующего семестра', examsAhead:'Экзамены и консультации', allGrades:'Вся успеваемость', exam:'Экзамен', total:'Итог', letter:'буква', allRequests:'Все заявки', noRequests:'Заявок пока нет', now:'Идёт', next:'Следующая', done:'Прошла', noGrades:'Оценок пока нет', showAll:'Показать все', collapse:'Свернуть', nextClasses:'Ближайшие пары', open:'Открыть заявку', upNow:'Идёт пара', upNext:'Следующая пара', then:'Затем', last:'Это последняя пара сегодня',
                 work:'СРО на этой неделе', workRead:'Прочитано в расписании {0}', points:'макс. балл: ', recent:'Последние оценки', recentNote:'Темы взяты из вашего силлабуса по номеру занятия.', outOf:'из',
                 days:['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота']};
     }
@@ -41,15 +41,18 @@
     function element(tag, cls, content) { var e = document.createElement(tag); if (cls) e.className = cls; if (content != null) e.textContent = content; return e; }
     async function read(url) {
         var abort = new AbortController(), timeout = setTimeout(function () { abort.abort(); }, 12000);
+        var late = new Promise(function (_, reject) { abort.signal.addEventListener('abort', function () { reject(new Error('read cancelled')); }, {once:true}); });
+        late.catch(function () { }); // fetch may throw before the race starts
+        controllers.add(abort);
         try {
-            var response = await fetch(url, {credentials:'same-origin', cache:'no-store', signal:abort.signal});
+            var response = await Promise.race([fetch(url, {credentials:'same-origin', cache:'no-store', redirect:'error', signal:abort.signal}), late]);
             var final = new URL(response.url, location.origin);
             if (response.status !== 200 || final.origin !== location.origin || /^\/user\/login/i.test(final.pathname)) throw new Error('Unavailable');
-            var html = await common.boundedText(response, 4 * 1024 * 1024);
+            var html = await Promise.race([common.boundedText(response, 4 * 1024 * 1024), late]);
             var doc = new DOMParser().parseFromString(html, 'text/html');
             if (doc.querySelector('#login_frm')) throw new Error('Session expired');
             return doc;
-        } finally { clearTimeout(timeout); abort.abort(); }
+        } finally { clearTimeout(timeout); abort.abort(); controllers.delete(abort); }
     }
     // A failed read (timeout, network) is forgotten so the next render tries again instead of reusing the rejection.
     // A read is shared only in the same language: after a language switch the rebuilt panel asks the site again (it
@@ -58,9 +61,11 @@
         var load = loads.get(key);
         if (!load || load.language !== language) {
             var promise = read(url);
-            load = {promise:promise, language:language};
+            load = {promise:promise, language:language, key:key};
             loads.set(key, load);
-            promise.catch(function () { if (loads.get(key) === load) loads.delete(key); });
+            inflight.add(load);
+            var done = function () { inflight.delete(load); };
+            promise.then(done, function () { done(); if (loads.get(key) === load) loads.delete(key); });
         }
         return load.promise;
     }
@@ -110,8 +115,13 @@
     function isCourses(part) {
         return Date.now() - part.at < AGE && Array.isArray(part.list) && part.list.length <= 80 && part.list.every(function (c) {
             return c && words(c.name) && words(c.token, 2000) && Array.isArray(c.scores) && c.scores.length <= 8 &&
-                c.scores.every(function (s) { return s && words(s.label, 40) && words(s.max, 40) && words(s.value, 40); });
+                c.scores.every(function (s) { return s && words(s.label, 40) && words(s.max, 40) && words(s.value, 40); }) && isFinalMark(c.final);
         });
+    }
+    // A course's graded exam as the attestation page gives it: the exam, the site's own total and its letter.
+    var SCORE = /^\d{1,3}(?:[.,]\d{1,2})?$/, LETTER = /^(?:[A-D][+-]?|FX?)$/;
+    function isFinalMark(final) {
+        return final === undefined || !!final && typeof final === 'object' && SCORE.test(final.exam) && SCORE.test(final.total) && (final.letter === '' || LETTER.test(final.letter));
     }
     // The week's independent work as the schedule page listed it (syllabus-tasks.js): only the week it showed, only while
     // that week was the current one, consultations left out. The site's own scripts can write this storage too, so every
@@ -250,6 +260,8 @@
         return found;
     }
     // Course headings carry the teaching dates; the bold "РК1 (100): 51 …" cell after each is its total.
+    // The exam mark and the final mark: shown beside РК1/РК2 only once the exam has a mark (an empty exam cell is not a mark).
+    function isFinal(score) { return /^(экз|exam|емтихан|итог|total)/i.test(score.label); }
     function courseScores(doc) {
         var courses = [], current = null;
         doc.querySelectorAll('#l4 .ct').forEach(function (cell) {
@@ -257,6 +269,10 @@
             if (/\d{2}\.\d{2}\.\d{4}\s*[-–]\s*\d{2}\.\d{2}\.\d{4}/.test(value)) {
                 current = {name:(value.match(/^(.*?)\s*(?:\(\[|\d{2}\.\d{2}\.\d{4})/)?.[1] || value).trim(), token:value.normalize('NFC').toLocaleLowerCase(), scores:[]}; courses.push(current);
             } else if (current && !current.scores.length && cell.querySelector('b,strong') && /(?:РК|RK|МБ|АБ)\s*[12]/i.test(value)) current.scores = scores(value);
+            // The exam and the final mark may sit in a cell of their own after the period totals: they join the course once.
+            else if (current && cell.querySelector('b,strong') && /(?:Экз|Exam|Емтихан|Итог|Total)/i.test(value)) {
+                scores(value).filter(isFinal).forEach(function (score) { if (!current.scores.some(function (k) { return k.label === score.label; })) current.scores.push(score); });
+            }
         });
         return courses.filter(function (c) { return c.name; });
     }
@@ -353,19 +369,50 @@
         once(load || name, url).then(function (doc) {
             // The record keeps the language this panel was asked in, and a released page keeps nothing.
             if (epoch !== generation) return;
-            var list = parse(doc);
-            keep(name, {list:list}, valid, lang);
-            if (JSON.stringify(list) !== shown) settled(box.body, function () { render(box.body, list); });
-        }, function () { if (epoch !== generation) return; if (shown) stale(box.body, old.at); else fail(box.body); });
+            // A reader may read one more page before it answers (the grades ask the attestation for the exam marks).
+            return Promise.resolve(parse(doc)).then(function (list) {
+                if (epoch !== generation) return;
+                keep(name, {list:list}, valid, lang);
+                if (JSON.stringify(list) !== shown) settled(box.body, function () { render(box.body, list); });
+            });
+        }, function () { if (epoch !== generation) return; if (shown) stale(box.body, old.at); else fail(box.body); }).catch(function () { });
     }
-    function renderToday(body, lessons, upcoming) {
+    // The classes of a period that ended before today are over for good: they are not shown.
+    function endedPeriod(lesson, now) {
+        var dates = ((lesson && lesson.parts && lesson.parts.period) || '').match(/\d{2}\.\d{2}\.\d{4}/g);
+        if (!dates || dates.length < 2) return false;
+        var last = dates[dates.length - 1].split('.');
+        return new Date(+last[2], +last[1] - 1, +last[0]).getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    }
+    // Once the classes are over: the exams and consultations still to come, or the plain word that there are no classes
+    // until the next semester (when nothing else is planned either).
+    function renderComing(body, items, now) {
+        if (!items || !items.length) { body.appendChild(element('p', 'univer-app-overview-empty', text().noMoreClasses)); return; }
+        body.appendChild(element('p', 'univer-app-overview-next-day', text().examsAhead));
+        var list = element('ol', 'univer-app-overview-lessons');
+        items.forEach(function (item) {
+            var li = element('li', ''), time = element('time', ''), main = element('div', 'univer-app-overview-lesson-main');
+            var day = new Date(item.at.getFullYear(), item.at.getMonth(), item.at.getDate());
+            time.append(element('b', '', dayName(day)), element('span', '', clock(item.at.getHours() * 60 + item.at.getMinutes())));
+            main.append(element('span', 'univer-app-lesson-name', item.subject));
+            if (item.place) main.appendChild(element('span', 'univer-app-lesson-facts', text().room + ' ' + item.place));
+            li.append(time, main); list.appendChild(li);
+        });
+        body.appendChild(list); var more = limit(list, 4); if (more) body.appendChild(more);
+    }
+    function renderToday(body, lessons, upcoming, extras) {
         body.replaceChildren();
         var now = new Date(), at = now.getHours() * 60 + now.getMinutes(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         body.appendChild(element('p', 'univer-app-overview-caption', dayName(now)));
-        if (!lessons || !lessons.length || lessons.every(function (l) { return l.end <= at; })) {
-            var finished = lessons && lessons.length;
+        lessons = (lessons || []).filter(function (l) { return !endedPeriod(l, now); });
+        if (upcoming) {
+            var coming = upcoming.lessons.filter(function (l) { return !endedPeriod(l, now); });
+            upcoming = coming.length ? {date: upcoming.date, lessons: coming} : null;
+        }
+        if (!lessons.length || lessons.every(function (l) { return l.end <= at; })) {
+            var finished = lessons.length;
             body.appendChild(element('p', 'univer-app-overview-empty', finished ? (language === 'en' ? 'Today’s classes have finished' : language === 'kz' ? 'Бүгінгі сабақтар аяқталды' : 'Сегодняшние пары закончились') : text().noClasses));
-            if (!upcoming) return;
+            if (!upcoming) { renderComing(body, extras, now); return; }
             // A day off still answers "what is next": the first classes after it, with their day.
             body.appendChild(element('p', 'univer-app-overview-next-day', text().nextClasses + ' · ' + dayName(upcoming.date)));
             lessons = upcoming.lessons; at = -1; day = new Date(upcoming.date.getFullYear(), upcoming.date.getMonth(), upcoming.date.getDate()).getTime();
@@ -442,15 +489,88 @@
         body.appendChild(list); var more = limit(list, 5); if (more) body.appendChild(more);
         if (topics) body.appendChild(element('p', 'univer-app-overview-stale', t.recentNote));
     }
+    /* The exam and the course total. The journal's totals name РК1 and РК2; the exam's mark, the site's own «Сумма» and
+       its letter stand on /student/attestation/ (columns by heading: Дисциплина, РК1, РК2, ПА* or Экз, Сумма, Букв.; seen
+       live on Android, 22 Dec 2026). Once a course has both midterms the attestation is read (one GET per visit) and a
+       course whose exam column is above 0 gets final {exam, total, letter}. A failed read keeps the last visit's. */
+    function amount(value) { var t = String(value == null ? '' : value).replace(/\*/g, '').trim().replace(',', '.'); return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : NaN; }
+    function shownScore(n) { return String(Math.round(n * 100) / 100).replace('.', language === 'en' ? '.' : ','); }
+    function midterm(scores, digit) {
+        var end = digit === 1 ? /1$/ : /2$/, found = scores.find(function (s) { return end.test(s.label) && !isFinal(s); });
+        var value = found ? amount(found.value) : NaN;
+        return value > 0 && value <= 100 && (!found.max || amount(found.max) === 100) ? value : NaN;
+    }
+    function bothMidterms(course) { return midterm(course.scores, 1) > 0 && midterm(course.scores, 2) > 0; }
+    function nameKey(value) { return String(value || '').normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); }
+    function attestationRows(doc) {
+        var kinds = [['name', /дисципл|пән|discipline|course/i], ['letter', /^(букв|әріп|letter)/i], ['total', /^(сумма|жиыны|барлығы|total|sum)/i],
+            ['exam', /^(па|экз|қб|емт|гэк|мек|gak|final|exam)/i], ['first', /\D1\*?$/], ['second', /\D2\*?$/]], found = [];
+        Array.from(doc.querySelectorAll('table')).slice(0, 60).some(function (table) {
+            if (table.querySelector('table')) return false;
+            var rows = Array.from(table.rows).slice(0, 200), head = rows.find(function (r) { return r.cells.length > 2 && Array.from(r.cells).every(function (c) { return c.tagName === 'TH'; }); });
+            if (!head) return false;
+            var at = {};
+            Array.from(head.cells).forEach(function (cell, i) { var label = clean(cell), kind = kinds.find(function (k) { return at[k[0]] === undefined && k[1].test(label); }); if (kind) at[kind[0]] = i; });
+            if (at.name === undefined || at.exam === undefined) return false;
+            rows.slice(rows.indexOf(head) + 1).forEach(function (r) {
+                if (r.cells.length !== head.cells.length || r.querySelector('th')) return;
+                var cell = function (key) { return at[key] === undefined ? '' : clean(r.cells[at[key]]).replace(/\*/g, ''); };
+                if (cell('name')) found.push({key:nameKey(cell('name')), exam:amount(cell('exam')), total:amount(cell('total')), letter:cell('letter').toUpperCase(), first:amount(cell('first')), second:amount(cell('second'))});
+            });
+            return true;
+        });
+        return found;
+    }
+    // The attestation row of a journal course: the same name, else one name holding the other with the same midterms
+    // («Физика» inside «Физика II» is another course unless its РК1 and РК2 agree).
+    function finalOf(course, rows) {
+        var key = nameKey(course.name), a = midterm(course.scores, 1), b = midterm(course.scores, 2); if (key.length < 3) return null;
+        var row = rows.find(function (r) { return r.key === key; }) ||
+            rows.find(function (r) { return Math.min(r.key.length, key.length) >= 6 && (r.key.indexOf(key) >= 0 || key.indexOf(r.key) >= 0) && a > 0 && b > 0 && r.first === a && r.second === b; });
+        if (!row || !(row.exam > 0 && row.exam <= 100) || !(row.total >= 0 && row.total <= 100)) return null;
+        return {exam:shownScore(row.exam), total:shownScore(row.total), letter:LETTER.test(row.letter) ? row.letter : ''};
+    }
+    async function gradeList(doc) {
+        var courses = courseScores(doc), rows = null;
+        if (!courses.some(bothMidterms)) return courses;
+        try { rows = attestationRows(await once('attestation', '/student/attestation/')); }
+        catch (_) {
+            var old = saved('grades', isCourses);
+            if (old) courses.forEach(function (c) { var was = old.list.find(function (o) { return o.token === c.token && o.final; }); if (was) c.final = was.final; });
+            return courses;
+        }
+        courses.forEach(function (c) { var final = bothMidterms(c) ? finalOf(c, rows) : null; if (final) c.final = final; });
+        return courses;
+    }
     function renderGrades(body, courses) {
         body.replaceChildren();
-        var graded = courses.filter(function (c) { return c.scores.length; });
-        if (!graded.length) { body.appendChild(element('p', 'univer-app-overview-empty', text().noGrades)); return; }
+        var t = text(), marked = function (score) { return !isFinal(score) || !!score.value; };
+        var graded = courses.filter(function (c) { return c.scores.some(marked) || c.final; });
+        if (!graded.length) { body.appendChild(element('p', 'univer-app-overview-empty', t.noGrades)); return; }
+        // The exam and the final mark: the attestation's when it was read, else what the journal itself lists.
+        var finalsOf = function (course) {
+            if (course.final) return [{label:t.exam, max:'100', value:course.final.exam, kind:'exam'}, {label:t.total, max:'100', value:course.final.total, kind:'total', letter:course.final.letter}];
+            return course.scores.filter(function (s) { return isFinal(s) && s.value; }).map(function (s) { return {label:s.label, max:s.max, value:s.value, kind:/^(итог|total)/i.test(s.label) ? 'total' : 'exam'}; });
+        };
+        var periodsOf = function (course) { return course.scores.filter(function (s) { return !isFinal(s); }); };
+        var shown = function (score) { return score.label + ' ' + String(score.value).replace('.', language === 'en' ? '.' : ','); };
         var list = element('ul', 'univer-app-overview-courses');
         graded.forEach(function (course) {
-            var li = element('li', ''), name = courseLink(course.name, course.token), chips = element('span', 'univer-app-overview-scores');
-            course.scores.forEach(function (score) { chips.appendChild(common.scoreChip(score, language, true)); });
-            li.append(name, chips); list.appendChild(li);
+            var li = element('li', ''), main = element('div', 'univer-app-overview-course-main'), chips = element('span', 'univer-app-overview-scores');
+            var periods = periodsOf(course), finals = finalsOf(course), total = finals.find(function (s) { return s.kind === 'total'; });
+            main.appendChild(courseLink(course.name, course.token));
+            if (total) {
+                // A finished course: one chip says the final mark and its letter; what it is made of stands under the name.
+                var chip = common.scoreChip(total, language, true); chip.classList.add('univer-app-overview-score-final', 'univer-app-overview-score-total');
+                if (total.letter) { chip.appendChild(element('span', 'univer-app-overview-score-letter', total.letter)); chip.setAttribute('aria-label', (chip.getAttribute('aria-label') || shown(total)) + ', ' + t.letter + ' ' + total.letter); }
+                chips.appendChild(chip);
+                var parts = periods.filter(marked).concat(finals.filter(function (s) { return s !== total; }));
+                if (parts.length) main.appendChild(element('span', 'univer-app-overview-course-parts', parts.map(shown).join(' · ')));
+            } else periods.concat(finals).forEach(function (score) {
+                var chip = common.scoreChip(score, language, true); if (score.kind) chip.classList.add('univer-app-overview-score-final');
+                chips.appendChild(chip);
+            });
+            li.append(main, chips); list.appendChild(li);
         });
         body.appendChild(list); var more = limit(list, 5); if (more) body.appendChild(more);
     }
@@ -554,14 +674,14 @@
         function countClasses(lessons) { if (card) card.count.textContent = text().classesToday + ': ' + (lessons || []).length; }
         function showWeek(number) { if (card) card.week.textContent = number ? text().weekLabel + ' ' + number : ''; }
         var epoch = generation, lang = language, signature = '', updating = false, loadedDay = new Date().toDateString(), scheduleDoc = null, keptDoc = null, keptMark = '', live = false;
-        function show(lessons, upcoming, now, instant) {
+        function show(lessons, upcoming, now, instant, extras) {
             var at = now.getHours() * 60 + now.getMinutes();
             countClasses(lessons);
-            var key = now.toDateString() + JSON.stringify([lessons, upcoming, (lessons || []).map(function (l) { return at < l.start ? 'next' : at < l.end ? 'now' : 'done'; })]);
+            var key = now.toDateString() + JSON.stringify([lessons, upcoming, extras || [], (lessons || []).map(function (l) { return at < l.start ? 'next' : at < l.end ? 'now' : 'done'; })]);
             if (key === signature) { tickCounts(today.body); return; }
             signature = key;
             var expanded = today.body.querySelector('button[aria-expanded=true]'), focused = today.body.contains(document.activeElement);
-            if (instant) renderToday(today.body, lessons, upcoming); else settled(today.body, function () { renderToday(today.body, lessons, upcoming); });
+            if (instant) renderToday(today.body, lessons, upcoming, extras); else settled(today.body, function () { renderToday(today.body, lessons, upcoming, extras); });
             var more = today.body.querySelector('button');
             if (expanded && more) more.click();
             if (focused && more) more.focus();
@@ -602,12 +722,23 @@
                         try { scheduleDoc = await once('schedule-day:' + now.toDateString(), '/student/myschedule/'); loadedDay = now.toDateString(); }
                         catch (_) { if (epoch === generation && signature !== 'unavailable') { signature = 'unavailable'; fail(today.body); } return; }
                     }
-                    var lessons = lessonsToday(scheduleDoc, now), upcoming = null;
-                    if (over(lessons, now.getHours() * 60 + now.getMinutes())) { try { upcoming = await nextClasses(scheduleDoc, now); } catch (_) { upcoming = null; } }
+                    // Classes of a period that ended are left out before anything is decided from them.
+                    var lessons = (lessonsToday(scheduleDoc, now) || []).filter(function (l) { return !endedPeriod(l, now); }), upcoming = null, extras = [];
+                    if (over(lessons, now.getHours() * 60 + now.getMinutes())) {
+                        try {
+                            upcoming = await nextClasses(scheduleDoc, now);
+                            if (upcoming) {
+                                upcoming.lessons = upcoming.lessons.filter(function (l) { return !endedPeriod(l, now); });
+                                if (!upcoming.lessons.length) upcoming = null;
+                            }
+                        } catch (_) { upcoming = null; }
+                        // Classes over: only the exams and consultations still to come are shown, or that there are none.
+                        if (!upcoming) extras = await comingExams(now);
+                    }
                     if (epoch !== generation) return;
                     keepWeek(scheduleDoc, now, upcoming);
                     showWeek(currentWeekNumber(scheduleDoc, now));
-                    show(lessons, upcoming, now, false); live = true;
+                    show(lessons, upcoming, now, false, extras); live = true;
                 } finally { updating = false; }
             }
             await update();
@@ -621,7 +752,7 @@
                 document.addEventListener('visibilitychange', scheduleVisibility);
             }
         }, function () { if (epoch === generation) fail(today.body); });
-        listed(grades, 'grades', '/student/attendance/full/', isCourses, courseScores, renderGrades);
+        listed(grades, 'grades', '/student/attendance/full/', isCourses, gradeList, renderGrades);
         listed(recent, 'recent', '/student/attendance/full/', isRecent, recentWorks, renderRecent, 'grades');
     }
     function desk() {
@@ -668,15 +799,18 @@
         var value = option.value, url = new URL(value, location.origin);
         if (!EXPORT_VALUE.test(value) || url.origin !== location.origin) throw new Error('Address');
         var abort = new AbortController(), timeout = setTimeout(function () { abort.abort(); }, 15000);
+        var late = new Promise(function (_, reject) { abort.signal.addEventListener('abort', function () { reject(new Error('read cancelled')); }, {once:true}); });
+        late.catch(function () { }); // fetch may throw before the race starts
+        controllers.add(abort);
         try {
-            var response = await fetch(url.href, {credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: abort.signal});
+            var response = await Promise.race([fetch(url.href, {credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: abort.signal}), late]);
             var final = new URL(response.url, location.origin);
             if (response.status !== 200 || final.origin !== location.origin || final.pathname !== url.pathname) throw new Error('Unavailable');
-            var html = await common.boundedText(response, 4 * 1024 * 1024);
+            var html = await Promise.race([common.boundedText(response, 4 * 1024 * 1024), late]);
             var doc = new DOMParser().parseFromString(html, 'text/html');
             if (doc.querySelector('#login_frm') || !doc.getElementById('weekSelect') || !doc.querySelector('table.schedule')) throw new Error('Unread');
             return weekDays(doc);
-        } finally { clearTimeout(timeout); abort.abort(); }
+        } finally { clearTimeout(timeout); abort.abort(); controllers.delete(abort); }
     }
     async function prepare(kind, token) {
         var select = document.getElementById('weekSelect'), options = select ? Array.from(select.options) : [];
@@ -745,32 +879,61 @@
         var m = /корп[^:]*:\s*([^|]*?)\s*\|\s*ауд[^:]*:\s*(.*)$/i.exec(text);
         return m ? [m[1], m[2]].filter(Boolean).join(' · ') : text;
     }
+    // The exam or midterm page's rows: every dated row, consultations marked (`consult`), or null when the page has no list.
+    function examPage(doc, midterm) {
+        var list = doc.getElementById('scheduleList'); if (!list) return null;
+        var columns = examColumns(list), rows = examRows(list), current = null, items = [];
+        rows.forEach(function (row) {
+            var cells = Array.prototype.slice.call(row.cells);
+            if (cells.length === 1 && cells[0].tagName === 'TH') { current = examWhen(clean(cells[0])) || current; return; }
+            if (cells.length < 4 || cells.some(function (c) { return c.tagName === 'TH'; })) return;
+            var at = examWhen(row.id) || current; if (!at) return;
+            var cell = function (i) { return i >= 0 && cells[i] ? clean(cells[i]) : ''; };
+            var notes = cells[columns.kind] ? Array.prototype.map.call(cells[columns.kind].querySelectorAll('i,em'), clean).join(' ') : '';
+            var kindText = cell(columns.kind).replace(notes, '').trim();
+            var subject = cell(columns.name).slice(0, 200); if (!subject) return;
+            items.push({at: at, subject: subject, place: examPlace(cell(columns.place)).slice(0, 200), consult: /^(консультац|кеңес|consult)/i.test(kindText)});
+        });
+        return {items: items, rows: rows, kind: midterm ? 'midterm' : 'exam'};
+    }
     function exams() {
         try {
             var midterm = /^\/student\/mymidterm\/schedule\/?$/i.test(location.pathname);
             if (!midterm && !/^\/student\/myexam\/schedule\/?$/i.test(location.pathname)) return '';
-            var list = document.getElementById('scheduleList'); if (!list) return '';
-            var columns = examColumns(list), rows = examRows(list), current = null, items = [], two = function (n) { return String(n).padStart(2, '0'); };
-            rows.forEach(function (row) {
-                var cells = Array.prototype.slice.call(row.cells);
-                if (cells.length === 1 && cells[0].tagName === 'TH') { current = examWhen(clean(cells[0])) || current; return; }
-                if (cells.length < 4 || cells.some(function (c) { return c.tagName === 'TH'; })) return;
-                var at = examWhen(row.id) || current; if (!at) return;
-                var cell = function (i) { return i >= 0 && cells[i] ? clean(cells[i]) : ''; };
-                var notes = cells[columns.kind] ? Array.prototype.map.call(cells[columns.kind].querySelectorAll('i,em'), clean).join(' ') : '';
-                var kindText = cell(columns.kind).replace(notes, '').trim();
-                if (/^(консультац|кеңес|consult)/i.test(kindText)) return;
-                var subject = cell(columns.name).slice(0, 200); if (!subject) return;
-                items.push({at: at, subject: subject, place: examPlace(cell(columns.place)).slice(0, 200)});
-            });
-            var kind = midterm ? 'midterm' : 'exam';
+            var page = examPage(document, midterm); if (!page) return '';
+            // Consultations are not exams: they stay out of the reminders.
+            var items = page.items.filter(function (item) { return !item.consult; }), rows = page.rows, kind = page.kind;
             if (!items.length && !(rows.length === 1 && rows[0].cells.length === 1 && rows[0].cells[0].tagName !== 'TH' && !examWhen(clean(rows[0])))) return '';
-            var now = Date.now();
+            var now = Date.now(), two = function (n) { return String(n).padStart(2, '0'); };
             return JSON.stringify({v: 1, kind: kind, items: items.filter(function (item) { return item.at.getTime() > now; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 60).map(function (item) {
                 var d = item.at;
                 return {kind: kind, subject: item.subject, start: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + ':' + two(d.getMinutes()), place: item.place};
             })});
         } catch (_) { return ''; }
+    }
+    // The schedule page: when every class in the shown week belongs to a period that has ended, a note stands above the
+    // table with the exams and consultations still to come (or that there are no classes until the next semester).
+    // The site's own table is left as it is.
+    function scheduleNotice() {
+        var table = document.querySelector('table.schedule'); if (!table || table.previousElementSibling?.classList.contains('univer-app-schedule-ended')) return;
+        var now = new Date(), week = [];
+        for (var column = 1; column < columns(document); column++) week = week.concat(lessonsOn(document, column) || []);
+        if (!week.length || !week.every(function (l) { return endedPeriod(l, now); })) return;
+        var box = element('section', 'univer-app-schedule-ended'); box.setAttribute('aria-label', text().noMoreClasses);
+        table.before(box);
+        comingExams(now).then(function (items) {
+            if (!box.isConnected) return;
+            renderComing(box, items, now);
+        }, function () { if (box.isConnected) renderComing(box, [], now); });
+    }
+    // Exams and consultations still to come, from both schedule pages (GET, read once per visit), for the day panel once the
+    // classes are over. Dated from today on, the soonest first.
+    async function comingExams(now) {
+        var from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), found = [];
+        for (var page of [['exam-page', '/student/myexam/schedule/', false], ['midterm-page', '/student/mymidterm/schedule/', true]]) {
+            try { var read = examPage(await once(page[0], page[1]), page[2]); if (read) found = found.concat(read.items); } catch (_) {}
+        }
+        return found.filter(function (item) { return item.at.getTime() >= from; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 30);
     }
     window.__univerOverviewV1 = {
         apply: function (lang) {
@@ -778,8 +941,9 @@
             active = true;
             if (/^\/student\/bachelor\/?$/i.test(location.pathname)) bachelor();
             else if (/^\/ssc\/?$/i.test(location.pathname)) desk();
+            else if (/^\/student\/myschedule\/?$/i.test(location.pathname)) scheduleNotice();
         },
-        release: function () { active = false; generation++; clearInterval(scheduleTimer); if (scheduleVisibility) { document.removeEventListener('visibilitychange', scheduleVisibility); scheduleVisibility = null; } owned.forEach(function (node) { window.__univerMotionUI?.stop(node); node.remove(); }); owned = []; },
+        release: function () { active = false; generation++; inflight.forEach(function (load) { if (loads.get(load.key) === load) loads.delete(load.key); }); inflight.clear(); controllers.forEach(function (abort) { abort.abort(); }); controllers.clear(); clearInterval(scheduleTimer); if (scheduleVisibility) { document.removeEventListener('visibilitychange', scheduleVisibility); scheduleVisibility = null; } owned.forEach(function (node) { window.__univerMotionUI?.stop(node); node.remove(); }); owned = []; },
         // The schedule page's list of this week's independent work, kept for the home page (syllabus-tasks.js).
         keepWork: function (lang, part) {
             if (['ru', 'kz', 'en'].indexOf(lang) < 0 || !part || !Array.isArray(part.list)) return;
@@ -824,6 +988,6 @@
         // Test hooks: the same readers on a supplied document.
         // A site page read once per visit (GET, same origin), shared with the tab-page helpers.
         page: function (url) { return once(url, url); },
-        lessonsToday: lessonsToday, courseScores: courseScores, requests: requests, nextClasses: nextClasses, renderToday: renderToday
+        lessonsToday: lessonsToday, courseScores: courseScores, requests: requests, nextClasses: nextClasses, renderToday: renderToday, renderGrades: renderGrades, gradeList: gradeList, attestationRows: attestationRows
     };
 })();

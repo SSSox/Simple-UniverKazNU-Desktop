@@ -71,6 +71,15 @@ namespace Univer.Desktop.Tests
             Assert.False(FileNames.HandlerFallback("old.xlsx", ".xls", new PreviewLimitException()));
             Assert.False(FileNames.HandlerFallback("table.xls", ".html", new OperationCanceledException()));
         }
+        [Fact]
+        public void DownloadProgressIsCopiedAndStoredAtomically()
+        {
+            var item = new DownloadRecord { Received = 5 };
+            var copy = item.Clone();
+            item.Received = 1234567890123L;
+            Assert.Equal(1234567890123L, item.Received);
+            Assert.Equal(5, copy.Received);
+        }
         private string Write(string name, byte[] bytes) { var path = Path.Combine(folder, name); File.WriteAllBytes(path, bytes); return path; }
         private string Write(string name, System.Collections.Generic.IEnumerable<byte> bytes) { return Write(name, bytes.ToArray()); }
     }

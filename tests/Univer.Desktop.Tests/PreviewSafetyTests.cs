@@ -104,6 +104,30 @@ namespace Univer.Desktop.Tests
         public void CancelledDocumentStopsBeforeConversion()
         { Assert.Throws<OperationCanceledException>(() => Render("<w:p/>", new CancellationToken(true))); }
         [Fact]
+        public void DocumentPolicyBlocksFormsPluginsFramesAndBaseChanges()
+        {
+            var policy = PreviewRoutes.DocumentPolicy;
+            Assert.Contains("default-src 'none'", policy);
+            Assert.Contains("img-src 'self' data:", policy);
+            Assert.Contains("style-src 'unsafe-inline'", policy);
+            Assert.Contains("form-action 'none'", policy);
+            Assert.Contains("base-uri 'none'", policy);
+            Assert.Contains("object-src 'none'", policy);
+            Assert.Contains("frame-ancestors 'none'", policy);
+        }
+        [Theory]
+        [InlineData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html?file=file/x.pdf", true)]
+        [InlineData("chrome-extension://MHJFBMDGCFJBBPAEOJOFOHOEFGIEHJAI/index.html", true)]
+        [InlineData("chrome-extension://abcdefghijklmnopabcdefghijklmnop/index.html", false)]
+        [InlineData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai.evil/index.html", false)]
+        [InlineData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai@evil.test/index.html", false)]
+        [InlineData("chrome-extension://evil.test@mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", false)]
+        [InlineData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai:8080/index.html", false)]
+        [InlineData("https://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", false)]
+        [InlineData("chrome://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", false)]
+        public void OnlyChromiumsBuiltInPdfViewerExtensionIsAllowed(string url, bool expected)
+        { Assert.Equal(expected, PreviewRoutes.BuiltInViewer(url)); }
+        [Fact]
         public void TextReadsOnlyThePrefixAndOneLookaheadByte()
         {
             using (var stream = new GeneratedTextStream(1L << 30))

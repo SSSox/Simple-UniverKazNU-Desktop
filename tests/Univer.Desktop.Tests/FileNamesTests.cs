@@ -70,6 +70,32 @@ namespace Univer.Desktop.Tests
             }
             finally { File.Delete(path); }
         }
+        [Fact]
+        public void Resolve_ZipSniffingFallsBackToZipAboveThePreviewLimits()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "Univer.Desktop.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var many = Path.Combine(folder, "many.zip");
+                using (var stream = File.Create(many)) using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+                    for (var i = 0; i <= OfficePackage.ArchiveEntryLimit; i++) archive.CreateEntry(i == 0 ? "word/document.xml" : "entry" + i);
+                var bytes = File.ReadAllBytes(many);
+                Assert.Equal("Univer-document.zip", FileNames.Resolve(null, null, null, "application/octet-stream", bytes, bytes.Length, many));
+                var huge = Path.Combine(folder, "huge.zip");
+                using (var stream = File.Create(huge))
+                {
+                    stream.Write(new byte[] { 0x50, 0x4b, 3, 4 }, 0, 4);
+                    stream.SetLength(OfficePackage.ArchiveFileLimit + 1);
+                }
+                Assert.Equal("Univer-document.zip", FileNames.Resolve(null, null, null, "application/octet-stream", new byte[] { 0x50, 0x4b, 3, 4 }, 4, huge));
+            }
+            finally
+            {
+                foreach (var file in Directory.GetFiles(folder)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(folder, true);
+            }
+        }
         [Theory]
         [InlineData(null, "Лекция 1. Введение", "application/octet-stream", "%PDF-1.4 fixture", "Лекция 1. Введение.pdf")]
         [InlineData(null, "Тема 2. Основы", "application/msword", "fixture", "Тема 2. Основы.doc")]

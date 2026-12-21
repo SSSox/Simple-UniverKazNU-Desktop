@@ -22,7 +22,7 @@ namespace Univer.Desktop.UI
             var root = Path.Combine(storage.Root, "updates-entry-qa"); Directory.CreateDirectory(root);
             var application = Path.Combine(root, "application.txt"); File.WriteAllText(application, "Unsigned fixture.");
             Func<string, long, UpdateService> service = (available, checkedAt) =>
-                new UpdateService(new UpdateClient(new UpdatesQaTransport(setup, checksum)), Path.Combine(root, "updates"), application, AppInfo.Version, AppInfo.Flavor, AppInfo.Architecture, true, available, null, checkedAt);
+                new UpdateService(new UpdateClient(new UpdatesQaTransport(setup, checksum)), Path.Combine(root, "updates"), application, AppInfo.Version, AppInfo.Flavor, AppInfo.Architecture, true, available, null, checkedAt, QaSignature);
             var original = updates; var wasReady = updatesReady;
             try
             {

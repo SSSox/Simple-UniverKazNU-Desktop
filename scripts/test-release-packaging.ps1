@@ -6,7 +6,7 @@ $qaRoot = Join-Path $projectRoot ('build\release-packaging-' + [Guid]::NewGuid()
 $fixture = Join-Path $qaRoot 'project'
 $sourceOutput = [IO.Path]::GetFullPath($OutputRoot)
 New-Item -ItemType Directory -Path "$fixture\scripts","$fixture\src\Univer.Desktop\Assets","$fixture\docs\android-source","$fixture\licenses","$fixture\installer" -Force | Out-Null
-foreach ($script in @('build.ps1','build-installer.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination "$fixture\scripts" }
+foreach ($script in @('build.ps1','build-installer.ps1','sign-release.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination "$fixture\scripts" }
 Copy-Item -LiteralPath (Join-Path $projectRoot '.gitignore') -Destination $fixture
 [IO.File]::WriteAllText("$fixture\src\Univer.Desktop\Univer.Desktop.csproj", "<Project><PropertyGroup><Version>$version</Version></PropertyGroup></Project>")
 [IO.File]::WriteAllText("$fixture\installer\prerequisites.json", '[]')
@@ -109,19 +109,44 @@ $installerDist = "$fixture\installer-artifacts"
 New-Item -ItemType Directory -Path $installerDist | Out-Null
 Copy-Item -LiteralPath $manifestPath -Destination $installerDist
 foreach ($entry in $manifest) { Copy-Item -LiteralPath (Join-Path $dist $entry.Zip) -Destination $installerDist }
-& $installer -BrowserFlavor Modern -Platform X64 -ArtifactRoot $installerDist | Out-Null
+& $installer -BrowserFlavor Modern -Platform X64 -ArtifactRoot $installerDist -NoSign | Out-Null
+if (@(Get-ChildItem -LiteralPath $installerDist -Filter '*.sig').Count) { throw '-NoSign still wrote an update signature.' }
 $installerManifestPath = Join-Path $installerDist "Univer-Desktop-$version-installers.json"
 $installerManifest = @(Get-Content -LiteralPath $installerManifestPath -Raw | ConvertFrom-Json)
 if ($installerManifest.Count -ne 1 -or !(Get-Content -LiteralPath $installerManifestPath -Raw).TrimStart().StartsWith('[')) { throw 'A single-variant installer manifest must be an array.' }
 $installerManifest[0] | Add-Member -NotePropertyName VerificationNote -NotePropertyValue 'Preserve installer metadata.'
 [IO.File]::WriteAllText($installerManifestPath, (ConvertTo-Json -InputObject @($installerManifest)))
-& $installer -BrowserFlavor modern -Platform x86 -ArtifactRoot $installerDist | Out-Null
+# Without -NoSign a build signs every installer in the folder with the release key (a synthetic one here).
+$testKey = "$qaRoot\release-key.xml"
+$rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider 2048
+try { $rsa.PersistKeyInCsp = $false; [IO.File]::WriteAllText($testKey, $rsa.ToXmlString($true)) } finally { $rsa.Dispose() }
+$savedKey = $env:UNIVER_RELEASE_KEY
+$env:UNIVER_RELEASE_KEY = $testKey
+try { & $installer -BrowserFlavor modern -Platform x86 -ArtifactRoot $installerDist | Out-Null } finally { $env:UNIVER_RELEASE_KEY = $savedKey }
+$verifier = New-Object System.Security.Cryptography.RSACryptoServiceProvider
+try {
+    $verifier.FromXmlString((Get-Content -LiteralPath $testKey -Raw))
+    foreach ($setup in @(Get-ChildItem -LiteralPath $installerDist -Filter '*-setup.exe')) {
+        $sig = "$($setup.FullName).sig"
+        if (!(Test-Path -LiteralPath $sig)) { throw "Local installer build left $($setup.Name) unsigned." }
+        $digest = [System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($setup.FullName))
+        if (!$verifier.VerifyHash($digest, [System.Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256'), [IO.File]::ReadAllBytes($sig))) { throw "Invalid update signature: $($setup.Name)" }
+    }
+} finally { $verifier.Dispose() }
 $installerManifest = @(Get-Content -LiteralPath $installerManifestPath -Raw | ConvertFrom-Json)
 if ($installerManifest.Count -ne 2 -or $installerManifest[0].VerificationNote -ne 'Preserve installer metadata.') { throw 'A partial installer build lost earlier variants or metadata.' }
 foreach ($entry in $installerManifest) { if ($entry.SHA256 -ne (Get-FileHash -LiteralPath (Join-Path $installerDist $entry.Installer)).Hash) { throw 'Installer manifest checksum does not describe the generated file.' } }
 
-[IO.File]::WriteAllText("$build\modern\x64\credentials.dpapi", 'Synthetic private-data sentinel.')
-Assert-Failure { & $builder -SkipBuild -BrowserFlavor Modern -Platform x64 -OutputRoot $build -ArtifactRoot "$fixture\private-output" } 'Local account or browser data found'
+foreach ($sentinel in @('credentials.dpapi','notices.json','schedule.json','exams.json','grades.json','last-grades.json','page-shapes.json','credentials.remove','startup-modern-x64.jit','WebProfile\data','report-AGY.md','report-OPENCODE.md','.security-review\scan.txt')) {
+    $sentinelPath = Join-Path "$build\modern\x64" $sentinel
+    New-Item -ItemType Directory -Path (Split-Path $sentinelPath) -Force | Out-Null
+    [IO.File]::WriteAllText($sentinelPath, 'Synthetic private-data sentinel.')
+    try { Assert-Failure { & $builder -SkipBuild -BrowserFlavor Modern -Platform x64 -OutputRoot $build -ArtifactRoot "$fixture\private-output" } 'Local account or browser data found' }
+    finally {
+        Remove-Item -LiteralPath $sentinelPath -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "$build\modern\x64\WebProfile","$build\modern\x64\.security-review" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 # Verify real Git rules without initializing the user's project or reading account data.
 & git -C $fixture init --quiet

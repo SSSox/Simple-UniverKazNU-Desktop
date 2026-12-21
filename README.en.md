@@ -17,7 +17,7 @@ A desktop app for the [Univer KazNU](https://univer.kaznu.kz/) student portal wi
 ### The portal, easier to use
 
 - **Saved sign-in.** Your login and password are stored encrypted on this computer; when the session ends, the app signs in again by itself.
-- **Reading mode for the site:** readable tables and cards, one header instead of three bars, an "All sections" panel with search, pinned links on the home page. "View → Original layout" shows the site as it is.
+- **Reading mode for the site:** readable tables and cards (a wide table shrinks to the window's width; pinch on the touchpad or Ctrl+wheel zooms it, and a double click opens it over the whole window), one header instead of three bars, an "All sections" panel with search, pinned links on the home page. "View → Original layout" shows the site as it is.
 - **Site notifications** about questionnaires and tests in the bell on the toolbar; questionnaires you have already answered are not counted, and once all are answered the menu shows no red number.
 - **Ctrl+F search** on site pages and in open files, news with search and filters.
 - Light and dark theme, zoom, printing, running from the notification area (tray). You can have it start with Windows, straight into the tray without a window (Settings → App; off by default).
@@ -83,12 +83,12 @@ Ready-made files are on the [Releases](../../releases) page. Every version comes
 | --- | --- | --- | --- |
 | Windows 10 / 11, 64-bit | Modern x64 | `Univer-Desktop-<version>-modern-x64-setup.exe` | `Univer-Desktop-<version>-modern-x64.zip` |
 | Windows 10, 32-bit | Modern x86 | `Univer-Desktop-<version>-modern-x86-setup.exe` | `Univer-Desktop-<version>-modern-x86.zip` |
-| Windows 7 SP1 / 8 / 8.1, 64-bit | Legacy x64 | `Univer-Desktop-<version>-legacy-x64-setup.exe` | `Univer-Desktop-<version>-legacy-x64.zip` |
-| Windows 7 SP1 / 8 / 8.1, 32-bit | Legacy x86 | `Univer-Desktop-<version>-legacy-x86-setup.exe` | `Univer-Desktop-<version>-legacy-x86.zip` |
+| Windows 7 SP1 / 8.1, 64-bit | Legacy x64 | `Univer-Desktop-<version>-legacy-x64-setup.exe` | `Univer-Desktop-<version>-legacy-x64.zip` |
+| Windows 7 SP1 / 8.1, 32-bit | Legacy x86 | `Univer-Desktop-<version>-legacy-x86-setup.exe` | `Univer-Desktop-<version>-legacy-x86.zip` |
 
 You can see whether your Windows is 32- or 64-bit in "Settings → System → About → System type". If unsure, take Modern x64 on Windows 10/11.
 
-**Modern or Legacy.** Modern runs on current Chromium 152 (CefSharp 152.0.150) and is meant for Windows 10 and 11. Legacy exists only for Windows 7 SP1, 8 and 8.1: Chromium 110 and later do not run on these systems, so Legacy uses Chromium 109 (CefSharp 109.1.110). **Chromium 109 has known vulnerabilities and gets no more updates** ([GHSA-f87w-3j5w-v58p](https://github.com/advisories/GHSA-f87w-3j5w-v58p)). The app reminds you of this at startup and in its settings. Do not use Legacy on Windows 10/11.
+**Modern or Legacy.** Modern runs on current Chromium 152 (CefSharp 152.0.150) and is meant for Windows 10 and 11. Legacy exists only for Windows 7 SP1 and 8.1: Chromium 110 and later do not run on these systems, so Legacy uses Chromium 109 (CefSharp 109.1.110). **Chromium 109 has known vulnerabilities and gets no more updates** ([GHSA-f87w-3j5w-v58p](https://github.com/advisories/GHSA-f87w-3j5w-v58p) and the CefSharp advisories). In Legacy, links to other sites always open in the system browser and the assistant frame is not embedded, so the outdated engine renders only Univer's own pages. The app reminds you of this at startup and in its settings. Do not use Legacy on Windows 10/11.
 
 **Installer or portable.** The installer puts the app into the current user's profile, creates shortcuts and an uninstall entry in the Windows app list, and offers to download missing Microsoft components. The portable archive installs nothing: unpack it into any folder and run it from there. Both have the same features.
 
@@ -110,7 +110,7 @@ Get-FileHash .\Univer-Desktop-<version>-modern-x64-setup.exe
 
 The `Hash` value must match the line in `.sha256`. If it does not, do not run the file.
 
-The files are **not signed** with a publisher certificate, so Windows SmartScreen may show "Windows protected your PC" or "Unknown publisher". Run only a file whose checksum matched: "More info → Run anyway".
+The files are **not signed** with a publisher certificate, so Windows SmartScreen may show "Windows protected your PC" or "Unknown publisher". Run only a file whose checksum matched: "More info → Run anyway". Every installer also has a detached `.sig` file: the app checks it with its built-in release public key before installing an update, so a release without a valid signature is refused by the updater.
 
 ## Installation
 
@@ -119,7 +119,7 @@ The files are **not signed** with a publisher certificate, so Windows SmartScree
 3. If the computer lacks the required .NET Framework or Visual C++ Redistributable, the installer lists them and asks whether to download them. The files come only from official Microsoft addresses, are checked against a pinned SHA-256 and run after you confirm; Windows may ask for administrator rights to install them. If a restart is needed afterwards, restart Windows and run the Univer installer again.
 4. A shortcut is created in the Start menu; a desktop shortcut can be enabled during installation.
 
-The installer checks the system before copying files: Modern installs on Windows 10 and later, Legacy on Windows 7 SP1 and later, x64 only on 64-bit Windows. ARM64 is not supported.
+The installer checks the system before copying files: Modern installs on Windows 10 and later, Legacy on Windows 7 SP1 and 8.1 (Windows 8.0 is not supported: .NET Framework 4.6.2 is not available for it), x64 only on 64-bit Windows. ARM64 is not supported.
 
 **Silent installation** (the Microsoft components must already be installed): `Univer-Desktop-<version>-modern-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /TASKS=""`.
 
@@ -136,13 +136,13 @@ Sign-in data and settings are kept in your Windows profile (`%LOCALAPPDATA%\Univ
 | Variant | .NET Framework | Visual C++ Redistributable |
 | --- | --- | --- |
 | Modern x64 / x86 | 4.6.2 or later (usually already present on Windows 10/11) | 2015–2022 (14.44 or later): [x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) / [x86](https://aka.ms/vs/17/release/vc_redist.x86.exe) |
-| Legacy x64 / x86 | [4.5.2](https://www.microsoft.com/en-us/download/details.aspx?id=42642) or later (on Windows 8.0 only 4.5.2: 4.8 does not support it) | 2015–2019 (14.29 or later): [x64](https://aka.ms/vs/16/release/vc_redist.x64.exe) / [x86](https://aka.ms/vs/16/release/vc_redist.x86.exe) |
+| Legacy x64 / x86 | [4.6.2](https://www.microsoft.com/en-us/download/details.aspx?id=53344) or later | 2015–2019 (14.29 or later): [x64](https://aka.ms/vs/16/release/vc_redist.x64.exe) / [x86](https://aka.ms/vs/16/release/vc_redist.x86.exe) |
 
 The Visual C++ package must match the variant, not only Windows: Modern x86 needs the x86 package even on 64-bit Windows. Old Windows 7/8 may need the TLS 1.2, SHA-2 and root certificate updates for HTTPS; the app does not turn off certificate checks to work around their absence.
 
 ## Updating and uninstalling
 
-The installed app checks GitHub by itself at every start, and while it stays open at most once every 6 hours. When a new version is out, a window offers Later and Install and a "Don't show again" checkbox, which hides the window for that version only. The check always runs; its result and the same buttons are in Settings → Updates. After Install, Univer downloads the installer of its variant, verifies the SHA-256, closes, installs the new version and opens again.
+The installed app checks GitHub by itself at every start, and while it stays open at most once every 6 hours. When a new version is out, a window offers Later and Install and a "Don't show again" checkbox, which hides the window for that version only. The check always runs; its result and the same buttons are in Settings → Updates. After Install, Univer downloads the installer of its variant, verifies the SHA-256 and the release signature (`.sig`), closes, installs the new version and opens again.
 
 You can also update by hand: close Univer (in the tray too) and run the installer of the new version of **the same variant** over the old one. Sign-in, settings and the downloads list are kept. The installer does not let you install an older version over a newer one. Modern, Legacy, x64 and x86 go into different folders and do not interfere with each other, but two variants cannot run at the same time.
 

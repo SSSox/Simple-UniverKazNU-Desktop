@@ -41,6 +41,11 @@ namespace Univer.Desktop.Tests
         [InlineData("https://univer.kaznu.kz/%2Fuser/logout", true)]
         [InlineData("https://univer.kaznu.kz/%5cuser/logout", true)]
         [InlineData("https://univer.kaznu.kz/student/%2e%2e/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/student/..;/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/student/..%20/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/student/..../user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/student/.%2e/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/student/%EF%BC%8E%EF%BC%8E/user/logout", true)]
         [InlineData("https://univer.kaznu.kz/%2e/lang/change/en/", true)]
         [InlineData("https://univer.kaznu.kz/%2575ser/logout", true)]
         [InlineData("https://univer.kaznu.kz/student/%61ttentionStudents/12/", true)]
@@ -86,6 +91,11 @@ namespace Univer.Desktop.Tests
         [InlineData("https://univer.kaznu.kz/user/login/", true)]
         [InlineData("https://univer.kaznu.kz/user/loginMoodle", false)]
         [InlineData("https://univer.kaznu.kz.evil.test/user/login", false)]
+        [InlineData("https://univer.kaznu.kz//user/login", true)]
+        [InlineData("https://univer.kaznu.kz/%75ser/login", true)]
+        [InlineData("https://univer.kaznu.kz/user/login;x", true)]
+        [InlineData("https://univer.kaznu.kz/user/LOGIN", true)]
+        [InlineData("https://univer.kaznu.kz/student/..;/user/login", true)]
         public void LoginPage_OnlyTheSitesOwnForm(string url, bool expected) { Assert.Equal(expected, SitePolicy.LoginPage(url)); }
         [Theory]
         [InlineData("https://univer.kaznu.kz/user/logout", true, false, true)]
@@ -94,8 +104,70 @@ namespace Univer.Desktop.Tests
         [InlineData("https://univer.kaznu.kz/user/logout", false, false, false)]
         [InlineData("https://univer.kaznu.kz/user/login", true, false, false)]
         [InlineData("https://evil.test/user/logout", true, false, false)]
+        [InlineData("https://univer.kaznu.kz//user/logout", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/%75ser/logout", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/user/logout;x", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/user/LOGOUT", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/student/..;/user/logout", true, false, true)]
         public void UserLogout_OnlyUsersOwnClickPausesSignIn(string url, bool gesture, bool redirect, bool expected)
         { Assert.Equal(expected, SitePolicy.UserLogout(url, gesture, redirect)); }
+        [Theory]
+        [InlineData("https://univer.kaznu.kz/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/user/logout/", true)]
+        [InlineData("https://univer.kaznu.kz//user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/%75ser/logout", true)]
+        [InlineData("https://univer.kaznu.kz/user/logout;x", true)]
+        [InlineData("https://univer.kaznu.kz/user/LOGOUT", true)]
+        [InlineData("https://univer.kaznu.kz/student/..;/user/logout", true)]
+        [InlineData("https://univer.kaznu.kz/user/logoutx", false)]
+        [InlineData("https://univer.kaznu.kz/user/login", false)]
+        [InlineData("https://evil.test/user/logout", false)]
+        public void Logout_ReadsThePathAsTheServerDoes(string url, bool expected)
+        { Assert.Equal(expected, SitePolicy.Logout(url)); }
+        [Fact]
+        public void ReadPath_DecodesValidUtf8AndKeepsInvalidBytesSingle()
+        {
+            Assert.Equal("/Лекция.pdf", SitePolicy.ReadPath("/%D0%9B%D0%B5%D0%BA%D1%86%D0%B8%D1%8F.pdf"));
+            Assert.Equal("/\u00FF\u00FE", SitePolicy.ReadPath("/%FF%FE"));
+            Assert.Equal("/\u00FFЛ", SitePolicy.ReadPath("/%FF%D0%9B"));
+            Assert.Equal("/student", SitePolicy.ReadPath("/student/x/%EF%BC%8E%EF%BC%8E"));
+            Assert.Equal("/", SitePolicy.ReadPath("/student/%EF%BC%8E%EF%BC%8E"));
+            Assert.Equal("/user/logout", SitePolicy.ReadPath("/student/..../user/logout"));
+            Assert.Equal("/user/logout", SitePolicy.ReadPath("/student/..;/user/logout"));
+            Assert.Equal("/user/logout", SitePolicy.ReadPath("/student/..%20/user/logout"));
+        }
+        // Random mixes of dots, encodings, trailing spaces and ;parameters still name the parent segment.
+        [Fact]
+        public void ReadPath_RandomParentSegmentSpellingsStillResolve()
+        {
+            var random = new Random(20261221);
+            var dotSpellings = new[] { ".", "%2e", "%2E", "%EF%BC%8E" };
+            var tails = new[] { "", ";x", "%20", ";", "..", "%20;y", ";\u0041", "....", "%EF%BC%8E" };
+            for (var round = 0; round < 300; round++)
+            {
+                var parents = 1 + random.Next(3);
+                var path = "/student";
+                for (var i = 0; i < parents; i++)
+                {
+                    var dots = 2 + random.Next(3);
+                    var segment = new System.Text.StringBuilder();
+                    for (var d = 0; d < dots; d++) segment.Append(dotSpellings[random.Next(dotSpellings.Length)]);
+                    segment.Append(tails[random.Next(tails.Length)]);
+                    if (segment.ToString() == "..") segment.Append("%20");
+                    path += "/" + segment;
+                }
+                path += "/user/" + (random.Next(2) == 0 ? "logout" : "LOGOUT");
+                var url = SitePolicy.Origin + path;
+                Assert.True(SitePolicy.AccountPage(url), url);
+                Assert.True(SitePolicy.Logout(url), url);
+            }
+            for (var round = 0; round < 100; round++)
+            {
+                var name = "userfiles" + random.Next(100);
+                var url = SitePolicy.Origin + "/student/" + name + "/user/logout";
+                Assert.False(SitePolicy.AccountPage(url), url);
+            }
+        }
         [Theory]
         [InlineData("/lang/change/ru/", "ru")]
         [InlineData("/lang/change/kz/", "kz")]

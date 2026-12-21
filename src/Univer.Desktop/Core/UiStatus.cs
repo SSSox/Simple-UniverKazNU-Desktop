@@ -123,6 +123,7 @@ namespace Univer.Desktop.Core
             if (key == "lockFailed" || key == "autostartFailed") return new UiMessage(key, MessageTone.Warning, MessageAction.None, 70, true);
             // The account ended after ten wrong PINs (or an unreadable PIN): sign in again from Settings.
             if (key == "lockWiped" || key == "lockUnavailable") return new UiMessage(key, MessageTone.Warning, MessageAction.Settings, 88, true);
+            if (key == "lockForgetFailed" || key == "lockSealFailed") return new UiMessage(key, MessageTone.Warning, MessageAction.None, 88, true);
             var working = key == "signingIn" || key == "confirming";
             return new UiMessage(key, working ? MessageTone.Working : MessageTone.Info, MessageAction.None, working ? 55 : 45, !working);
         }
@@ -155,7 +156,7 @@ namespace Univer.Desktop.Core
             if (key == "noticesNew") return "notices";
             if (key == "manualSignIn" || key == "credentialsUnreadable" || key == "sessionReset") return "account";
             if (key == "saving" || key == "settingsSaved" || key == "lockOn" || key == "lockChanged" || key == "lockOff" || key == "lockFailed" || key == "autostartFailed") return "settings";
-            if (key == "lockWiped" || key == "lockUnavailable") return "account";
+            if (key == "lockWiped" || key == "lockUnavailable" || key == "lockForgetFailed" || key == "lockSealFailed") return "account";
             return "automation";
         }
     }

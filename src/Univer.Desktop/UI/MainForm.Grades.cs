@@ -159,7 +159,23 @@ namespace Univer.Desktop.UI
         {
             gradesClearPending = true;
             gradeWatch = new GradeWatch(); gradesDueAt = long.MinValue; gradeAgent = null;
-            try { await storage.RemoveGradesAsync(); gradesClearPending = false; }
+            try
+            {
+                if (!prefs.GradesClearPending)
+                {
+                    prefs.GradesClearPending = true;
+                    try { await storage.SavePreferencesAsync(prefs); }
+                    catch (Exception) { prefs.GradesClearPending = false; throw; }
+                }
+                await storage.RemoveGradesAsync();
+                gradesClearPending = false;
+                if (prefs.GradesClearPending)
+                {
+                    prefs.GradesClearPending = false;
+                    try { await storage.SavePreferencesAsync(prefs); }
+                    catch (Exception) { prefs.GradesClearPending = true; throw; }
+                }
+            }
             catch (Exception) { gradesClearPending = true; }
         }
     }

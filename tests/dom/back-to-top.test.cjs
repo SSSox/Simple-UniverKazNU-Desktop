@@ -29,7 +29,7 @@ function page(body, controls = [], height = 6000, view = { width: 1000, height: 
 }
 const site = '<div id="site"><p>Новости</p></div>';
 
-test('the button waits until the page is well down, then shows a little above the bottom right corner with its label', () => {
+test('the button waits until the page is well down, then shows a little above the bottom right corner as a round arrow named by its label', () => {
   const p = page(site);
   p.top.configure(true, 'ru');
   assert.ok(p.host(), 'the host is added once reading mode is on');
@@ -39,16 +39,17 @@ test('the button waits until the page is well down, then shows a little above th
   p.scroll(2000); p.top.refresh();
   const b = p.button();
   assert.equal(b.classList.contains('on'), true);
-  assert.equal(b.textContent, 'Наверх');
+  assert.equal(b.textContent, '', 'no words on the button');
+  assert.equal(b.getAttribute('aria-label'), 'Наверх'); assert.equal(b.title, 'Наверх');
   assert.equal(b.type, 'button');
-  // The arrow is real SVG built node by node (the stores refuse HTML text), drawn before the label.
+  // The arrow is real SVG built node by node (the stores refuse HTML text).
   const svg = b.firstChild;
   assert.equal(svg.namespaceURI, 'http://www.w3.org/2000/svg');
   assert.equal(svg.getAttribute('stroke'), 'currentColor');
   assert.deepEqual(Array.from(svg.children, path => path.getAttribute('d')), ['m5 12 7-7 7 7', 'M12 19V5']);
-  assert.equal(b.lastChild.tagName, 'SPAN');
+  assert.equal(b.children.length, 1);
   const css = b.parentNode.querySelector('style').textContent;
-  assert.match(css, /\.top\{position:fixed;[^}]*right:24px;bottom:56px;/);
+  assert.match(css, /\.top\{position:fixed;[^}]*right:24px;bottom:56px;[^}]*width:44px;height:44px;[^}]*border-radius:50%;/);
   assert.doesNotMatch(css, /bottom \.2s/, 'nothing animates a move: the button has one place');
   p.scroll(600); p.top.refresh();
   assert.equal(b.classList.contains('on'), false, 'back near the top it hides');
@@ -58,7 +59,7 @@ test('the button waits until the page is well down, then shows a little above th
 test('labels follow the app language', () => {
   for (const [lang, words] of [['kz', 'Жоғарыға'], ['en', 'Back to top'], ['xx', 'Наверх']]) {
     const p = page(site); p.top.configure(true, lang); p.scroll(2000); p.top.refresh();
-    assert.equal(p.button().textContent, words, lang); p.w.close();
+    assert.equal(p.button().getAttribute('aria-label'), words, lang); p.w.close();
   }
 });
 
@@ -66,7 +67,7 @@ test('the button never moves: a control under its place gets room beside the pag
   // «Подать заявку» at the right edge, far down the page: it would pass under the button.
   const p = page(site, [{ left: 860, top: 3000, width: 110, height: 32 }]);
   p.top.configure(true, 'ru');
-  assert.equal(p.room(), '160', 'the page is told to make room as soon as it is set up');
+  assert.equal(p.room(), '144', 'the page is told to make room as soon as it is set up');
   for (const depth of [1000, 2000, 2600, 5200]) {
     p.scroll(depth); p.top.refresh();
     const b = p.button();
@@ -75,7 +76,7 @@ test('the button never moves: a control under its place gets room beside the pag
   assert.equal(p.button().classList.contains('on'), true);
   // The narrower column moves the control away; the room stays for the rest of the page instead of flipping back.
   p.nodes[0].remove(); p.top.refresh();
-  assert.equal(p.room(), '160');
+  assert.equal(p.room(), '144');
   p.w.close();
 });
 
@@ -96,7 +97,7 @@ test('room is made only for a small control the button could actually cover', ()
   // The same check after the page was scrolled: rectangles are read against the scroll position.
   const q = page(site, [{ left: 860, top: 3000, width: 110, height: 32 }]);
   q.scroll(2500); q.top.configure(true, 'ru');
-  assert.equal(q.room(), '160');
+  assert.equal(q.room(), '144');
   q.w.close();
 });
 
@@ -104,7 +105,7 @@ test('a control the button passes on the way back up gets room too: the button s
   // Below 2.2 screens the button never appears on the way down, but scrolling back from far down it stays until 0.9.
   const p = page(site, [{ left: 860, top: 1470, width: 110, height: 32 }]);
   p.top.configure(true, 'ru');
-  assert.equal(p.room(), '160');
+  assert.equal(p.room(), '144');
   p.w.close();
 });
 
@@ -114,10 +115,10 @@ test('a zoomed window still makes room; one too narrow to spare it keeps its col
   assert.equal(short.room(), null, 'a 250 px tall window never shows the button');
   assert.equal(short.button().classList.contains('on'), false);
   short.w.close();
-  // A 552 px page: 160 px of room leaves 392 px, so the page makes room.
+  // A 552 px page: 144 px of room leaves 408 px, so the page makes room.
   const zoomed = page(site, [{ left: 420, top: 3000, width: 100, height: 32 }], 6000, { width: 552, height: 400 });
   zoomed.top.configure(true, 'ru');
-  assert.equal(zoomed.room(), '160');
+  assert.equal(zoomed.room(), '144');
   zoomed.w.close();
   // 480 px wide: the room would leave 320 px of page. The column stays, and the button stays away instead of covering.
   const narrow = page(site, [{ left: 360, top: 3000, width: 100, height: 32 }], 6000, { width: 480, height: 800 });
@@ -141,7 +142,7 @@ test('a resized window gives the room once it can spare it, and drops it again w
   assert.equal(p.room(), null);
   assert.equal(p.button().classList.contains('on'), false, 'too narrow for the room: no button over the control');
   resize(1000); await wait(400);
-  assert.equal(p.room(), '160', 'the wider window makes room at once');
+  assert.equal(p.room(), '144', 'the wider window makes room at once');
   assert.equal(p.button().classList.contains('on'), true, 'and the button is back');
   resize(480); await wait(400);
   assert.equal(p.room(), null);
@@ -157,7 +158,7 @@ test('a room given up is checked again at once, and a clock set back does not st
   // The window narrows with no resize event yet, within a second of the last check: the control under the button is seen now.
   const p = page(site, [{ left: 360, top: 3000, width: 100, height: 32 }, { left: 860, top: 3200, width: 110, height: 32 }]);
   p.top.configure(true, 'ru'); p.scroll(3000); p.top.configure(true, 'ru');
-  assert.equal(p.room(), '160');
+  assert.equal(p.room(), '144');
   Object.defineProperty(p.w, 'innerWidth', { configurable: true, value: 480 });
   p.top.configure(true, 'ru');
   assert.equal(p.room(), null);
@@ -169,7 +170,7 @@ test('a room given up is checked again at once, and a clock set back does not st
   const now = q.w.Date.now; q.w.Date.now = () => now() - 60000;
   add(q, { left: 860, top: 3000, width: 110, height: 32 });
   q.top.configure(true, 'ru');
-  assert.equal(q.room(), '160');
+  assert.equal(q.room(), '144');
   q.w.close();
 });
 
@@ -189,7 +190,7 @@ test('a page that has not changed since a check found nothing is not measured ag
   const late = p.d.createElement('a'); late.href = '/ssc/apply/late'; late.textContent = 'Подать заявку'; p.d.getElementById('l4').appendChild(late);
   late.getBoundingClientRect = () => ({ left: 860, width: 110, height: 32, right: 970, top: 3000 - p.w.scrollY, bottom: 3032 - p.w.scrollY });
   at += 1500; p.top.configure(true, 'ru');
-  assert.equal(p.room(), '160');
+  assert.equal(p.room(), '144');
   p.w.close();
   // A resize asks again even when nothing else changed.
   const q = page(site, [{ left: 16, top: 3000, width: 100, height: 32 }]);
@@ -312,7 +313,7 @@ test('Original removes the button and the room and leaves the site nodes as they
   const p = page(site, [{ left: 860, top: 3000, width: 110, height: 32 }]);
   const before = Array.from(p.d.body.childNodes);
   p.top.configure(true, 'ru'); p.scroll(2000); p.top.refresh();
-  assert.equal(p.room(), '160');
+  assert.equal(p.room(), '144');
   p.top.configure(false, 'ru');
   assert.equal(p.host(), null);
   assert.equal(p.room(), null);
@@ -336,7 +337,7 @@ test('a page that replaced its body gets the button back on the next check', () 
 test('both home pages take the room without a control under the button, and only while the window can spare it', () => {
   const home = page(site); home.d.documentElement.classList.add('univer-app-home');
   home.top.configure(true, 'ru');
-  assert.equal(home.room(), '160', 'no control is needed on a home page');
+  assert.equal(home.room(), '144', 'no control is needed on a home page');
   home.top.configure(true, 'en'); home.top.refresh();
   assert.ok(home.room(), 'the language only changes the step');
   home.w.close();
@@ -346,7 +347,7 @@ test('both home pages take the room without a control under the button, and only
   // The class may arrive after the first check (shortcuts.js runs later): the next poll gives the room.
   const late = page(site); late.top.configure(true, 'ru');
   late.d.documentElement.classList.add('univer-app-home'); late.top.refresh();
-  assert.equal(late.room(), '160');
+  assert.equal(late.room(), '144');
   late.w.close();
   // Too narrow to spare the room: both keep the full column, and the button still shows over a page with nothing under it.
   const narrow = page(site, [], 6000, { width: 480, height: 800 }); narrow.d.documentElement.classList.add('univer-app-home');
@@ -387,13 +388,13 @@ test('home routes add side room without narrowing their tile grid as the window 
       assert.equal(p.button().classList.contains('on'), false, 'stable while the button is hidden');
       previous = column;
     }
-    assert.equal(p.room(), '160');
+    assert.equal(p.room(), '144');
     p.w.close();
   }
 });
 
 test('home pages request the room when their shared column starts to make space for it', () => {
-  for (const [width, room] of [[760, null], [800, '160'], [1000, '160']]) {
+  for (const [width, room] of [[760, null], [800, '144'], [1000, '144']]) {
     const p = page(site, [], 6000, { width, height: 800 }); p.d.documentElement.classList.add('univer-app-home');
     p.top.configure(true, 'ru');
     assert.equal(p.room(), room, width + ' px');
@@ -401,7 +402,7 @@ test('home pages request the room when their shared column starts to make space 
   }
   // Other pages keep their right-only room down to a phone's column beside it.
   const other = page(site, [{ left: 860, top: 3000, width: 110, height: 32 }], 6000, { width: 1000, height: 800 }); other.top.configure(true, 'ru');
-  assert.equal(other.room(), '160');
+  assert.equal(other.room(), '144');
   other.w.close();
 });
 
@@ -417,7 +418,7 @@ test('the home frame holds the same centred column on both sides at every width,
   for (const m of desktop.matchAll(/([^{}\n]*\[data-univer-top-room\][^{}\n]*#l4 td\.center) \{/g)) assert.ok(home > weight(m[1]), m[1].trim() + ' ' + weight(m[1]) + ' >= ' + home);
 });
 
-test('beside the site\'s assistant button «Наверх» stands to its left, centred on it, and hides while the assistant is open', () => {
+test('with the site\'s assistant button «Наверх» stands above it, centred on it, and hides while the assistant is open', () => {
   const chat = '<button id="kc-launch" style="position:fixed;right:20px;bottom:20px">AI</button>';
   const p = page(site + chat);
   const launch = p.d.getElementById('kc-launch');
@@ -427,8 +428,8 @@ test('beside the site\'s assistant button «Наверх» stands to its left, c
   p.top.configure(true, 'ru'); p.scroll(2000); p.top.refresh();
   const b = p.button();
   assert.equal(b.classList.contains('on'), true);
-  assert.equal(b.style.right, (1000 - 920 + 12) + 'px', 'left of the assistant button with a 12 px gap');
-  assert.equal(b.style.bottom, (800 - 780 + (60 - 40) / 2) + 'px', 'its middle on the assistant button\'s middle');
+  assert.equal(b.style.right, (1000 - 980 + (60 - 44) / 2) + 'px', 'its middle over the assistant button\'s middle');
+  assert.equal(b.style.bottom, (800 - 720 + 12) + 'px', 'above the assistant button with a 12 px gap');
   // The assistant window open over the corner: the button waits.
   const frame = p.d.createElement('iframe'); frame.src = 'https://aichatbot.kaznu.kz/student?embed=1'; p.d.body.appendChild(frame);
   frame.getClientRects = () => [1];
@@ -440,14 +441,14 @@ test('beside the site\'s assistant button «Наверх» stands to its left, c
   p.w.close();
 });
 
-test('a control only under the docked place (not the usual one) gets a room wide enough for both buttons', () => {
+test('a control under the docked place (above the assistant button) gets the room', () => {
   const chat = '<button id="kc-launch" style="position:fixed">AI</button>';
-  const p = page(site + chat, [{ left: 1190, top: 3000, width: 70, height: 36 }], 6000, { width: 1400, height: 800 });
+  const p = page(site + chat, [{ left: 1300, top: 3000, width: 70, height: 36 }], 6000, { width: 1400, height: 800 });
   const launch = p.d.getElementById('kc-launch');
   launch.getBoundingClientRect = () => ({ left: 1320, top: 720, width: 60, height: 60, right: 1380, bottom: 780 });
   launch.getClientRects = () => [1];
   p.top.configure(true, 'ru'); p.top.refresh();
   const room = +p.room();
-  assert.ok(room >= 1400 - 1320 + 12 + 120 && room <= 320 && room % 16 === 0, 'room ' + room);
+  assert.equal(room, 144, 'the docked button is as wide as the usual one: the least room');
   p.w.close();
 });

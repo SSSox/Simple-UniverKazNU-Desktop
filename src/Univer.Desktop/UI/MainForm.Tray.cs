@@ -15,6 +15,7 @@ namespace Univer.Desktop.UI
         private NotifyIcon trayIcon;
         private ContextMenuStrip trayMenu;
         private bool exitRequested, trayHintShown, closeCommand;
+        private Font trayStrong;
         private Tween trayMotion;
         private int trayMotionGeneration;
         private FormWindowState trayRestoreState = FormWindowState.Normal;
@@ -42,24 +43,50 @@ namespace Univer.Desktop.UI
         private void LocalizeTray()
         {
             if (trayMenu == null) return;
-            var lang = prefs.Language;
             UpdateTrayHint();
-            trayMenu.Items.Clear();
-            var open = new ToolStripMenuItem(Strings.Get("trayOpen", lang)) { Font = Theme.Strong(10) };
+            FillTray(trayMenu);
+        }
+        // The menu: who and what is next (a heading that is not a command), the window, the things to look at, the settings,
+        // then leaving. Each rebuild replaces the icons, so the old bitmaps are released with their items.
+        internal void FillTray(ContextMenuStrip menu)
+        {
+            var lang = prefs.Language;
+            foreach (ToolStripItem old in menu.Items) if (old.Image != null) old.Image.Dispose();
+            menu.Items.Clear();
+            var side = TrayGlyphs.Side;
+            menu.ImageScalingSize = new Size(side, side);
+            menu.ShowImageMargin = true;
+            var ink = Theme.Muted; var accent = Theme.AccentInk;
+            // One strong font for every rebuild of the menu: a new one each time was left to the finalizer.
+            var strong = trayStrong ?? (trayStrong = Theme.Strong(10));
+            var head = new TrayHeader { Mark = Icon, Font = strong };
+            Action name = () =>
+            {
+                var words = (trayHintForQa ?? Strings.Get("appTitle", lang)).Split('\n');
+                head.Title = words[0]; head.Line = words.Length > 1 ? words[1] : "";
+            };
+            name();
+            var open = new ToolStripMenuItem(Strings.Get("trayOpen", lang), TrayGlyphs.Draw("open", accent)) { Font = strong };
             open.Click += (s, e) => RestoreFromTray();
-            var unread = NoticesActive ? Notices.Unread(notices) : 0;
+            var unread = NoticesActive ? Notices.TrayUnread(Notices.Unread(notices), LockShown || LockArmed) : 0;
             // Behind the PIN, like a reminder's click, it only brings the window (and its lock) forward.
-            var schedule = new ToolStripMenuItem(Strings.Get("schedule", lang));
+            var schedule = new ToolStripMenuItem(Strings.Get("schedule", lang), TrayGlyphs.Draw("schedule", ink));
             schedule.Click += (s, e) => { RestoreFromTray(); OpenFromBalloon("schedule"); };
-            var alerts = new ToolStripMenuItem(unread > 0 ? Strings.Get("notices", lang) + " (" + unread + ")" : Strings.Get("notices", lang));
+            var alerts = new BadgeMenuItem(Strings.Get("notices", lang), TrayGlyphs.Draw("notices", ink), unread);
             alerts.Click += (s, e) => { RestoreFromTray(); ShowNotices(); };
-            var files = new ToolStripMenuItem(Strings.Get("downloads", lang)) { ShortcutKeyDisplayString = "Ctrl+J" };
+            var files = new ToolStripMenuItem(Strings.Get("downloads", lang), TrayGlyphs.Draw("downloads", ink)) { ShortcutKeyDisplayString = "Ctrl+J" };
             files.Click += (s, e) => { RestoreFromTray(); ShowDownloads(); };
-            var settings = new ToolStripMenuItem(Strings.Get("settings", lang));
+            var settings = new ToolStripMenuItem(Strings.Get("settings", lang), TrayGlyphs.Draw("settings", ink)) { ShortcutKeyDisplayString = "Ctrl+," };
             settings.Click += (s, e) => { RestoreFromTray(); QueueAsync(() => OpenSettingsAsync()); };
-            var exit = new ToolStripMenuItem(Strings.Get("trayExit", lang));
+            var exit = new ToolStripMenuItem(Strings.Get("trayExit", lang), TrayGlyphs.Draw("exit", ink));
             exit.Click += (s, e) => ExitApplication();
-            trayMenu.Items.AddRange(new ToolStripItem[] { open, schedule, alerts, files, settings, new ToolStripSeparator(), exit });
+            menu.Items.AddRange(new ToolStripItem[] { head, new ToolStripSeparator(), open, schedule, alerts, files, new ToolStripSeparator(), settings, exit });
+            // The theme's colours and spacing for the new items.
+            Theme.Style(menu);
+            foreach (ToolStripItem item in menu.Items) if (item is ToolStripMenuItem && !(item is TrayHeader)) item.Padding = new Padding(0, 6, 0, 6);
+            menu.Padding = new Padding(6, 6, 6, 6);
+            // The next class may have changed since the menu was built: the heading is read again each time it opens.
+            if (!ReferenceEquals(menu.Tag, "tray")) { menu.Tag = "tray"; menu.Opening += (s, e) => { UpdateTrayHint(); var first = menu.Items.Count > 0 ? menu.Items[0] as TrayHeader : null; if (first == null) return; var words = (trayHintForQa ?? "").Split('\n'); first.Title = words[0]; first.Line = words.Length > 1 ? words[1] : ""; menu.PerformLayout(); }; }
         }
         // The icon's tooltip names the next class of the kept week (ClassReminders.TrayText); behind the PIN only when. Every
         // writer of the text comes here: the reminder timer, a new copy of the week, a session change, the PIN, the language.
@@ -155,6 +182,7 @@ namespace Univer.Desktop.UI
             Interlocked.Increment(ref trayMotionGeneration); trayMotion?.Cancel();
             if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
             trayMenu?.Dispose(); trayMenu = null;
+            trayStrong?.Dispose(); trayStrong = null;
         }
         protected override void WndProc(ref Message m)
         {

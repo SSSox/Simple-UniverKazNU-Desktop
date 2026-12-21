@@ -80,6 +80,30 @@ namespace Univer.Desktop.Tests
             Assert.Contains("load failed https://univer.kaznu.kz/", text);
         }
 
+        // A line cut inside a long word used to cost the tail rule ~18 ms (it retried every start of the word), so under
+        // load the 250 ms limit removed the line; the address and e-mail rules did the same. These 150 lines took 5.3 s, now 0.1 s.
+        [Fact]
+        public void ALongCutWordIsDroppedInOnePass()
+        {
+            // A long word, then the cut 9 characters into the next one: every start inside the long word failed at «/».
+            var head = "load failed https://univer.kaznu.kz/";
+            var line = head + new string('b', 4 * DiagnosticFile.MaxLine - head.Length - 1 - 9) + "/" + string.Concat(Enumerable.Repeat("Zqa", 10));
+            Clean(line);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // A long word with no «@» after it, and an address with one long digit-free segment.
+            var word = new string('b', 1150) + " ab";
+            var address = "https://univer.kaznu.kz/" + new string('c', 1150) + "/";
+            for (var i = 0; i < 50; i++)
+            {
+                Assert.NotEqual("<line removed>", Clean(line));
+                Assert.Equal("<token> ab", Clean(word));
+                Assert.Equal("https://univer.kaznu.kz/{id}/", Clean(address));
+            }
+            // An address glued after another is still hidden, as before the change.
+            Assert.Equal("<e-mail><e-mail>", Clean("a@b.co.x@y.org"));
+            Assert.True(clock.ElapsedMilliseconds < 1000, clock.ElapsedMilliseconds + " ms");
+        }
+
         // Old profiles the start-up cleanup had to leave reach the file as a count; a clean start adds no line.
         [Fact]
         public void TheProfilesACleanupLeftReachTheFile()
@@ -208,6 +232,71 @@ namespace Univer.Desktop.Tests
             Assert.DoesNotContain("student.login", text);
             Assert.DoesNotContain("personal text", text);
             Assert.DoesNotContain("secret123", text);
+            Assert.DoesNotContain("870112345678", text);
+        }
+
+        [Fact]
+        public void SavedPasswordAndUnhandledTaskExceptionMessagesAreCleaned()
+        {
+            var password = "Synthetic-Pass-42";
+            var secrets = new[] { "student.login", "DESKTOP-QA7" };
+            var log = new DiagnosticLog(() => secrets, () => new[] { password });
+            var start = new DateTime(2026, 11, 20, 9, 0, 0);
+            log.Add(start, "sign-in failed for student.login with " + password + " on DESKTOP-QA7");
+            log.AddFailure(start.AddSeconds(1), "unhandled",
+                new InvalidOperationException("password " + password + " wrote C:\\Users\\User\\a.pdf for qa.student@example.kz 870112345678"));
+            log.AddFailure(start.AddSeconds(2), "task", new System.IO.IOException("student.login " + password));
+
+            var text = DiagnosticFile.Build(null, log.Items, secrets, start, new[] { password });
+            Assert.Contains("<hidden>", text);
+            Assert.Contains("unhandled InvalidOperationException", text);
+            Assert.Contains("task IOException", text);
+            Assert.DoesNotContain(password, text);
+            Assert.DoesNotContain("student.login", text);
+            Assert.DoesNotContain("DESKTOP-QA7", text);
+            Assert.DoesNotContain("qa.student@example.kz", text);
+            Assert.DoesNotContain("870112345678", text);
+        }
+
+        [Fact]
+        public void EmbeddedShortAndPunctuatedPasswordsAreRemovedBeforeNormalization()
+        {
+            // Six digits between letters would be turned into <number> before a late filter; a short password and one
+            // with punctuation have no whole-word boundary. All must go from the raw message and the exported file.
+            var passwords = new[] { "Zz123456Qq", "q7", "P@ss.w0rd!#" };
+            var secrets = new[] { "student.login", "DESKTOP-QA7" };
+            var start = new DateTime(2026, 11, 20, 9, 0, 0);
+            var log = new DiagnosticLog(() => secrets, () => passwords);
+            log.Add(start, "failed prefixZz123456Qqsuffix xq7y token=P@ss.w0rd!#;");
+            log.AddFailure(start.AddSeconds(1), "unhandled",
+                new InvalidOperationException("call prefixZz123456Qqsuffix xq7y token=P@ss.w0rd!# for 870112345678 qa.student@example.kz"));
+            log.AddFailure(start.AddSeconds(2), "task", new System.IO.IOException("password P@ss.w0rd!# embedded"));
+
+            Assert.All(log.Items, item =>
+            {
+                Assert.DoesNotContain("Zz", item.Text);
+                Assert.DoesNotContain("Qq", item.Text);
+                Assert.DoesNotContain("q7", item.Text);
+                Assert.DoesNotContain("P@ss", item.Text);
+                Assert.DoesNotContain("w0rd", item.Text);
+            });
+            var line = DiagnosticFile.ProcessFailure("unhandled", new InvalidOperationException("call prefixZz123456Qqsuffix"), passwords);
+            Assert.Equal("unhandled InvalidOperationException: call prefix<hidden>suffix", line);
+            var facts = new[]
+            {
+                new KeyValuePair<string, string>("Banner", "prefixZz123456Qqsuffix xq7y P@ss.w0rd!#"),
+                new KeyValuePair<string, string>("Shown page", "https://univer.kaznu.kz/student/attestation/?p=P@ss.w0rd!#&x=q7")
+            };
+            var text = DiagnosticFile.Build(facts, log.Items, secrets, start, passwords);
+            Assert.Contains("<hidden>", text);
+            Assert.Contains("unhandled InvalidOperationException", text);
+            Assert.Contains("task IOException", text);
+            Assert.DoesNotContain("Zz", text);
+            Assert.DoesNotContain("Qq", text);
+            Assert.DoesNotContain("q7", text);
+            Assert.DoesNotContain("P@ss", text);
+            Assert.DoesNotContain("w0rd", text);
+            Assert.DoesNotContain("qa.student@example.kz", text);
             Assert.DoesNotContain("870112345678", text);
         }
     }

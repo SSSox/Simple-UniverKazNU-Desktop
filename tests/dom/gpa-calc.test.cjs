@@ -118,6 +118,19 @@ test('what the student typed before the attestation came back is not overwritten
   assert.equal(records(p)[0].querySelector('input[type=text]').value, '');
   p.close();
 });
+test('an oversized attestation response is refused before its body is read', async () => {
+  const p = page(attestation(done));
+  let reads = 0;
+  p.w.fetch = async (url, options) => {
+    p.asked.push([url, options]);
+    return { ok: true, status: 200, headers: { get: () => String(4 * 1024 * 1024 + 1) },
+      text: async () => { reads++; return attestation(done); }, arrayBuffer: async () => { reads++; return new ArrayBuffer(0); } };
+  };
+  apply(p); await settle();
+  assert.equal(reads, 0);
+  assert.match(p.d.querySelector('.univer-app-gpa-status').textContent, /Не удалось прочитать аттестацию/);
+  p.close();
+});
 
 test('an untrusted click reads nothing, and a sign-in page is said, not filled', async () => {
   const p = page('<form id="login_frm"></form>'); apply(p); await settle();

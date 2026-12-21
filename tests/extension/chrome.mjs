@@ -10,6 +10,8 @@
 //       [--front 5000]         with --together: then bring each tab to the front in turn for this long (a hidden tab
 //                              confirms nothing, so this is how a stale copy behind the sending tab gets its turn)
 //       [--settings <json>]    settings as the popup stores them, e.g. {"confirm":false}
+//       [--light]              light colour scheme even when Windows is dark
+//       [--eval <expression>]  read in the extension's world after the load and any click; printed as "probe"
 //       [--popup]              the settings popup instead of pages: each language in light and dark, then a click on
 //                              «Оригинальный вид» and what it stored
 import { spawn } from 'node:child_process';
@@ -19,7 +21,7 @@ import path from 'node:path';
 import { pages } from './pages.mjs';
 import { start } from './server.mjs';
 
-const options = { ext: '', out: '', chrome: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', port: 8765, live: false, dark: false, width: 1280, height: 900, only: '', settings: '', click: '', together: false, settle: 1800, front: 0, popup: false };
+const options = { ext: '', out: '', chrome: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', port: 8765, live: false, dark: false, width: 1280, height: 900, only: '', settings: '', click: '', together: false, settle: 1800, front: 0, popup: false, eval: '', light: false };
 for (let i = 2; i < process.argv.length; i++) {
     const key = process.argv[i].replace(/^--/, '');
     if (typeof options[key] === 'boolean') options[key] = true;
@@ -104,7 +106,7 @@ async function check(url, index) {
     await send('Runtime.enable', {}, sessionId);
     await send('Log.enable', {}, sessionId);
     await send('Emulation.setDeviceMetricsOverride', { width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    if (options.dark) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, sessionId);
+    if (options.dark || options.light) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: options.dark ? 'dark' : 'light' }] }, sessionId);
     const loaded = new Promise(resolve => {
         const done = message => { if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') { listeners.splice(listeners.indexOf(done), 1); resolve(); } };
         listeners.push(done);
@@ -117,7 +119,7 @@ async function check(url, index) {
     // Only the front tab is visible and the extension acts only in a visible one: each tab in turn is brought forward.
     if (options.front) { await wait(index * options.front); await send('Page.bringToFront', {}, sessionId); await wait(options.front); }
     const evaluate = async (expression, contextId) => {
-        const answer = await send('Runtime.evaluate', contextId ? { expression, contextId, returnByValue: true } : { expression, returnByValue: true }, sessionId);
+        const answer = await send('Runtime.evaluate', contextId ? { expression, contextId, returnByValue: true, awaitPromise: true } : { expression, returnByValue: true, awaitPromise: true }, sessionId);
         return answer.exceptionDetails ? { error: answer.exceptionDetails.text } : answer.result.value;
     };
     const page = await evaluate(`(() => { const root = document.documentElement, style = getComputedStyle(root);
@@ -131,12 +133,14 @@ async function check(url, index) {
         modules: ['__univerCommonV1','__univerMobileV1','__univerPolishV1','__univerReportV1','__univerShortcutsV1','__univerNoticesV1','__univerThemeV1','__univerPaintV1'].filter(n => !!globalThis[n]) })`, isolated[isolated.length - 1].id);
     let clicked = null;
     if (options.click && index === 0) clicked = await click(sessionId, evaluate);
+    // --eval: an expression read in the extension's world (the page's DOM, its modules) after any click, e.g. what is open.
+    const probe = options.eval ? await evaluate(options.eval, isolated.length ? isolated[isolated.length - 1].id : undefined) : undefined;
     const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
     const file = path.join(options.out, new URL(url).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + (options.dark ? '-dark' : '') + (options.together ? '-' + index : '') + '.png');
     fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
     listeners.splice(listeners.indexOf(listener), 1);
     await send('Target.closeTarget', { targetId });
-    return { url, loadMs, page, world: world ? JSON.parse(world) : 'no isolated world', clicked, errors, screenshot: file };
+    return { url, loadMs, page, world: world ? JSON.parse(world) : 'no isolated world', clicked, probe, errors, screenshot: file };
 }
 
 // The popup as the toolbar shows it (360 px wide, as tall as its content), in each language and theme.

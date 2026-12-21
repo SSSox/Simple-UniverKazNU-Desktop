@@ -7,8 +7,8 @@
 #else
   #define FlavorLabel "Legacy"
   #define MinimumWindows "6.1sp1"
-  #define NetKind "net452"
-  #define NetLabel ".NET Framework 4.5.2"
+  #define NetKind "net462"
+  #define NetLabel ".NET Framework 4.6.2"
 #endif
 #ifndef InstallId
   #define InstallId "Univer.Desktop." + Flavor + "." + Arch
@@ -66,9 +66,9 @@ DialogFontSize=9
 
 [CustomMessages]
 #if Flavor == "legacy"
-russian.EditionNotice=Univer Legacy: версия для Windows 7 SP1, 8 и 8.1.%n%nВ этой версии используется устаревший браузер с известными уязвимостями. Для Windows 10 и 11 используйте Univer Modern.%n%nПредупреждение также доступно в настройках приложения.%n%nОбновление и удаление приложения сохраняют данные входа и настройки текущего пользователя Windows.%n%nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz.
-english.EditionNotice=Univer Legacy is for Windows 7 SP1, 8 and 8.1.%n%nThis edition uses an outdated browser with known vulnerabilities. Use Univer Modern on Windows 10 and 11.%n%nThe warning is also available in application settings.%n%nUpdating or uninstalling the application preserves the current Windows user's login data and settings.%n%nUnofficial application, not affiliated with Al-Farabi Kazakh National University. Sign-in and data stay on univer.kaznu.kz.
-kazakh.EditionNotice=Univer Legacy: Windows 7 SP1, 8 және 8.1 жүйелеріне арналған нұсқа.%n%nБұл нұсқада белгілі осалдықтары бар ескірген браузер қолданылады. Windows 10 және 11 үшін Univer Modern пайдаланыңыз.%n%nЕскерту қолданба баптауларында да көрсетіледі.%n%nҚолданбаны жаңарту немесе жою қазіргі Windows пайдаланушысының кіру деректері мен баптауларын сақтайды.%n%nРесми емес қолданба, әл-Фараби атындағы ҚазҰУ-мен байланысы жоқ. Кіру мен деректер univer.kaznu.kz сайтында қалады.
+russian.EditionNotice=Univer Legacy: версия для Windows 7 SP1 и 8.1.%n%nВ этой версии используется устаревший браузер с известными уязвимостями. Для Windows 10 и 11 используйте Univer Modern.%n%nПредупреждение также доступно в настройках приложения.%n%nОбновление и удаление приложения сохраняют данные входа и настройки текущего пользователя Windows.%n%nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz.
+english.EditionNotice=Univer Legacy is for Windows 7 SP1 and 8.1.%n%nThis edition uses an outdated browser with known vulnerabilities. Use Univer Modern on Windows 10 and 11.%n%nThe warning is also available in application settings.%n%nUpdating or uninstalling the application preserves the current Windows user's login data and settings.%n%nUnofficial application, not affiliated with Al-Farabi Kazakh National University. Sign-in and data stay on univer.kaznu.kz.
+kazakh.EditionNotice=Univer Legacy: Windows 7 SP1 және 8.1 жүйелеріне арналған нұсқа.%n%nБұл нұсқада белгілі осалдықтары бар ескірген браузер қолданылады. Windows 10 және 11 үшін Univer Modern пайдаланыңыз.%n%nЕскерту қолданба баптауларында да көрсетіледі.%n%nҚолданбаны жаңарту немесе жою қазіргі Windows пайдаланушысының кіру деректері мен баптауларын сақтайды.%n%nРесми емес қолданба, әл-Фараби атындағы ҚазҰУ-мен байланысы жоқ. Кіру мен деректер univer.kaznu.kz сайтында қалады.
 #else
 russian.EditionNotice=Univer Modern: версия для Windows 10 и 11.%n%nУстановка выполняется для текущего пользователя Windows.%n%nОбновление и удаление приложения сохраняют данные входа и настройки.%n%nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz.
 english.EditionNotice=Univer Modern is for Windows 10 and 11.%n%nSetup installs the application for the current Windows user.%n%nUpdating or uninstalling the application preserves login data and settings.%n%nUnofficial application, not affiliated with Al-Farabi Kazakh National University. Sign-in and data stay on univer.kaznu.kz.
@@ -86,6 +86,7 @@ russian.InstallFailed=Не удалось установить компонен�
 russian.RestartRequired=Для завершения установки компонентов перезагрузите Windows. Затем снова запустите установщик Univer
 russian.InvalidFolder=Эта папка не подходит для установки. Используйте отдельную пустую папку или папку этой версии Univer
 russian.NewerVersion=Уже установлена более новая версия Univer. Используйте её установщик
+russian.Windows8Unsupported=Windows 8 не поддерживается. Установите приложение в Windows 7 SP1, Windows 8.1 или Windows 10/11
 english.DesktopShortcut=Create a desktop shortcut
 english.Launch=Open Univer
 english.Prerequisites=Windows components
@@ -98,6 +99,7 @@ english.InstallFailed=Unable to install component: %1. Code: %2. Install it manu
 english.RestartRequired=Restart Windows to complete component installation, then run Univer setup again
 english.InvalidFolder=Choose a separate empty folder or the installation folder for this edition of Univer
 english.NewerVersion=A newer version of Univer is already installed. Use its installer
+english.Windows8Unsupported=Windows 8 is not supported. Install the application on Windows 7 SP1, Windows 8.1 or Windows 10/11
 kazakh.DesktopShortcut=Жұмыс үстелінде жарлық жасау
 kazakh.Launch=Univer ашу
 kazakh.Prerequisites=Windows компоненттері
@@ -110,6 +112,7 @@ kazakh.InstallFailed=Компонент орнатылмады: %1. Код: %2. 
 kazakh.RestartRequired=Компоненттерді орнатуды аяқтау үшін Windows жүйесін қайта іске қосыңыз. Содан кейін Univer орнатушыны қайта іске қосыңыз
 kazakh.InvalidFolder=Бөлек бос буманы немесе Univer бағдарламасының осы нұсқасы орнатылған буманы таңдаңыз
 kazakh.NewerVersion=Univer бағдарламасының жаңарақ нұсқасы орнатылған. Сол нұсқаның орнатушысын пайдаланыңыз
+kazakh.Windows8Unsupported=Windows 8 қолдау көрсетілмейді. Қолданбаны Windows 7 SP1, Windows 8.1 немесе Windows 10/11 жүйесіне орнатыңыз
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; Flags: unchecked
@@ -148,12 +151,27 @@ begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
+// .NET Framework 4.6.2 does not run on Windows 8.0 (6.2), although MinVersion 6.1sp1 would let it through.
+function UnsupportedWindows8: Boolean;
+var
+  Version: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Version);
+  Result := (Version.Major = 6) and (Version.Minor = 2);
+end;
+
 // The running app starts this update and closes itself; AppMutex would otherwise find it still open.
 function InitializeSetup: Boolean;
 var
   Waited: Integer;
 begin
   Result := True;
+  if UnsupportedWindows8 then begin
+    Log(CustomMessage('Windows8Unsupported'));
+    SuppressibleMsgBox(CustomMessage('Windows8Unsupported'), mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    exit;
+  end;
   if not AppUpdate then exit;
   Waited := 0;
   while CheckForMutexes(ExpandConstant('Local\Univer.Desktop.{username}')) and (Waited < 120) do begin

@@ -98,10 +98,10 @@ namespace Univer.Desktop.Web
         public Action Logout { get; set; }
         // A link in a printed document: closes the viewer and opens the address in the main browser.
         public Action<string> LeaveDocument { get; set; }
-        // A navigation the browser goes ahead with (address, method).
-        public Action<string, string> Navigating { get; set; }
-        // Runs on Chromium's thread before the navigation continues.
-        public Action<string> BeforeNavigate { get; set; }
+        // A navigation the browser goes ahead with (address, method, user gesture, redirect).
+        public Action<string, string, bool, bool> Navigating { get; set; }
+        // Runs on Chromium's thread before the navigation continues (address, method, user gesture, redirect).
+        public Action<string, string, bool, bool> BeforeNavigate { get; set; }
         // The site sent the requested page to its login form, so the session ended (that address), or the user went
         // somewhere else (null).
         public Action<string> LoginRedirect { get; set; }
@@ -124,7 +124,7 @@ namespace Univer.Desktop.Web
             if (!Ready) return true;
             var url = request.Url; var method = request.Method;
             // An empty frame is not content: it carries no origin of its own and no navigation to decide. Checking it
-            // before the frame branch keeps srcdoc/blank frames of the site working without granting them privileges.
+            // before the frame branch keeps about:blank frames of the site working without granting them privileges.
             if (SitePolicy.EmptyDocument(url)) return false;
             if (!frame.IsMain) return !SitePolicy.ChildFrame(url); // Remote frames get no automation or native privileges.
             if (!SitePolicy.Trusted(url))
@@ -162,10 +162,11 @@ namespace Univer.Desktop.Web
             if (viewer && userGesture && method == "GET" && !SitePolicy.PrintDocument(url) && language == null)
             { dispatch(() => LeaveDocument(url)); return true; }
             if (userGesture && !isRedirect && method == "GET" && language != null) dispatch(() => Language(language));
-            // A fast server redirect to Moodle can arrive before the queued UI callback runs, so the hand-off window opens here.
-            if (method == "GET") BeforeNavigate?.Invoke(url);
-            else if (method == "POST") Submissions?.Posted(url, Environment.TickCount);
-            dispatch(() => Navigating(url, method));
+            // Only the student's own click on the Moodle sign-in route arms its hand-off window; a fast server redirect can
+            // arrive before the queued UI callback runs, so the window opens here.
+            if (SitePolicy.SingleSignOnClick(url, method, userGesture, isRedirect)) BeforeNavigate?.Invoke(url, method, userGesture, isRedirect);
+            if (method == "POST") Submissions?.Posted(url, Environment.TickCount);
+            dispatch(() => Navigating(url, method, userGesture, isRedirect));
             return false;
         }
         protected override bool OnCertificateError(IWebBrowser chromium, IBrowser browser, CefErrorCode error, string url, ISslInfo info, IRequestCallback callback)

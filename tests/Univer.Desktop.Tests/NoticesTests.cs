@@ -101,6 +101,19 @@ namespace Univer.Desktop.Tests
             Assert.Empty(Notices.NewlyUnread(pending, same));
         }
         [Fact]
+        public void NormalizeDropsProtectedDownloadAddresses()
+        {
+            var protectedUrl = SitePolicy.Origin + "/student/umkd/get/88123/4412/2026/1";
+            var stored = new[]
+            {
+                new SiteNotice { Key = "counter:" + protectedUrl, Url = protectedUrl, Count = 1, Page = "/student/umkd/" },
+                new SiteNotice { Key = "counter:" + Rating, Url = Rating, Count = 2, Page = "/student/" }
+            };
+            var list = Notices.Normalize(stored, 1);
+            var notice = Assert.Single(list);
+            Assert.Equal(Rating, notice.Url);
+        }
+        [Fact]
         public void StoredSurveyFromBeforeDetailChecks_WaitsForVerification()
         {
             var old = new SiteNotice { Key = "counter:" + Rating, Url = Rating, Count = 3, Open = 3 };
@@ -261,6 +274,14 @@ namespace Univer.Desktop.Tests
             Assert.Empty(next.LoadNotices(""));
             Assert.Empty(next.LoadNotices(account, true));
         }
+        [Fact]
+        public void TrayUnreadCountIsHiddenUnderThePin()
+        {
+            Assert.Equal(0, Notices.TrayUnread(3, true));
+            Assert.Equal(3, Notices.TrayUnread(3, false));
+            Assert.Equal(0, Notices.TrayUnread(-1, false));
+        }
+
         [Fact]
         public void Storage_UnboundLegacyNoticesAreNotAssignedToTheCurrentAccount()
         {

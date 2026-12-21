@@ -68,14 +68,14 @@ namespace Univer.Desktop.UI
                 else if (verb == "inspect")
                 {
                     // Site handler code and a markup skeleton (digits masked, long text replaced by its length, no field values).
-                    var dump = await AutomationController.EvaluateAsync(main, "(function(){var jq=window.jQuery,out=[],seen={};var mask=function(v){return String(v||'').replace(/\\d+/g,'{id}');};" +
+                    var dump = await AutomationController.EvaluateAsync(Active, "(function(){var jq=window.jQuery,out=[],seen={};var mask=function(v){return String(v||'').replace(/\\d+/g,'{id}');};" +
                         "var handlers=function(e,name){var d;try{d=jq&&(jq._data?jq._data(e,'events'):jq.data(e,'events'));}catch(_){}if(!d)return;Object.keys(d).forEach(function(k){if(/^mouse/.test(k))return;var hs=d[k];Object.keys(hs).forEach(function(g){var h=hs[g];var f=typeof h==='function'?h:h&&h.handler;if(!f)return;var s=String(f);if(seen[s])return;seen[s]=1;out.push(name+' '+k+': '+mask(s).slice(0,4000));});});};" +
                         "handlers(document,'document');Array.from(document.querySelectorAll('#l4 *')).forEach(function(e){handlers(e,e.tagName+(e.id?'#'+mask(e.id):'')+(e.className?'.'+String(e.className).split(/\\s+/)[0]:''));});" +
                         "Array.from(document.scripts).forEach(function(s){if(!s.src&&s.text.trim())out.push('SCRIPT: '+mask(s.text).slice(0,12000));else if(s.src)out.push('SCRIPT-SRC: '+mask(s.src));});" +
                         "var skel=function(n,d){if(n.nodeType===3){var t=n.nodeValue.replace(/\\s+/g,' ').trim();return !t?'':t.length<=40?mask(t):'[text '+t.length+']';}if(n.nodeType!==1||/^(SCRIPT|STYLE)$/.test(n.tagName))return '';" +
                         "var a=Array.from(n.attributes).filter(function(x){return !/^(style|value|data-univer.*)$/.test(x.name);}).map(function(x){return ' '+x.name+'=\"'+mask(x.value).slice(0,80)+'\"';}).join('');" +
                         "var inner=d>0?Array.from(n.childNodes).map(function(c){return skel(c,d-1);}).join(''):'…';return '<'+n.tagName.toLowerCase()+a+'>'+inner+'</'+n.tagName.toLowerCase()+'>';};" +
-                        "var root=document.querySelector('#l4 td.center')||document.querySelector('#l4');out.push('SKELETON: '+(root?skel(root,40):'none'));return out.join('\\n\\n----\\n\\n');})()");
+                        "var root=document.querySelector('#l4 td.center')||document.querySelector('#l4')||document.body;out.push('SKELETON: '+(root?skel(root,40):'none'));return out.join('\\n\\n----\\n\\n');})()");
                     File.WriteAllText(Path.Combine(output, step.ToString("D3") + "-inspect.txt"), dump ?? "");
                     result = dump == null ? "empty" : "saved " + dump.Length;
                 }
@@ -144,6 +144,22 @@ namespace Univer.Desktop.UI
                     loading.Captured = null;
                 }
                 // shot saves the window as it is, without the Original round trip that capture makes.
+                // traymenu: the tray menu as it is drawn, with a sample next class and three unread notices.
+                else if (verb == "traymenu")
+                {
+                    using (var menu = new System.Windows.Forms.ContextMenuStrip { Font = Theme.Font(10) })
+                    {
+                        FillTray(menu);
+                        var old = menu.Items[4]; var sample = new BadgeMenuItem(old.Text, old.Image, 3) { Padding = old.Padding, ForeColor = old.ForeColor, BackColor = old.BackColor };
+                        menu.Items.RemoveAt(4); menu.Items.Insert(4, sample);
+                        menu.Show(new System.Drawing.Point(-4000, -4000));
+                        var head = (TrayHeader)menu.Items[0]; head.Title = Strings.Get("appTitle", prefs.Language); head.Line = Strings.Get("trayToday", prefs.Language) + ", 14:00 · Социология";
+                        menu.PerformLayout(); menu.Size = menu.GetPreferredSize(System.Drawing.Size.Empty); menu.PerformLayout(); menu.Refresh();
+                        SaveBitmap(menu, Path.Combine(output, step.ToString("D3") + "-traymenu.png"));
+                        result = menu.Width + "x" + menu.Height + " head " + head.Bounds + " pref " + head.GetPreferredSize(System.Drawing.Size.Empty) + " item " + menu.Items[2].Bounds + " content " + menu.Items[2].ContentRectangle + " pad " + menu.Padding + " scale " + Theme.DpiScale;
+                        menu.Close();
+                    }
+                }
                 else if (verb == "shot") { await SaveReviewCaptureAsync(Path.Combine(output, step.ToString("D3") + "-" + System.Text.RegularExpressions.Regex.Replace(argument, @"[^\w-]", "_") + ".png")); result = "saved"; }
                 // hop <material address>: one session GET of a UMKD file address, redirects not followed; only the status and
                 // the target's scheme and host are kept, never the path, the body or a cookie.
@@ -224,7 +240,7 @@ namespace Univer.Desktop.UI
                         result = "pressed";
                     }
                 }
-                else if (verb == "probe") { var probe = Path.Combine(root, Path.GetFileName(argument)); var measured = File.Exists(probe) ? await AutomationController.EvaluateAsync(main, File.ReadAllText(probe)) : null; File.WriteAllText(Path.Combine(output, step.ToString("D3") + "-probe.txt"), measured ?? ""); result = measured == null ? "empty" : "saved " + measured.Length; }
+                else if (verb == "probe") { var probe = Path.Combine(root, Path.GetFileName(argument)); var measured = File.Exists(probe) ? await AutomationController.EvaluateAsync(Active, File.ReadAllText(probe)) : null; File.WriteAllText(Path.Combine(output, step.ToString("D3") + "-probe.txt"), measured ?? ""); result = measured == null ? "empty" : "saved " + measured.Length; }
                 else if (verb == "dblclick" || verb == "select" || verb == "click")
                 {
                     // select clicks a course row without the double click that opens it.

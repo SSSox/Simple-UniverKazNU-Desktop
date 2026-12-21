@@ -72,6 +72,17 @@ export const pages = {
     '/student/bachelor/': () => shell("<table class='mt' id='qa-gpa-source'><tr class='top'><td class='ct message'><ul><li>Переводной GPA = 2.85</li><li>Общий GPA = 3.12</li></ul></td></tr></table>", { withMenu: true }),
     '/student/bachelor/kz/': () => shell("<table class='mt'><tr class='top'><td class='ct message'><ul><li>GPA = 3.12</li></ul></td></tr></table>", { lang: 'kz', withMenu: true }),
     '/student/myschedule/': () => shell(schedule()),
+    // A long news item (the fold and its sticky «Свернуть») and a wide record table (fitted, corner icon, full-window view).
+    '/news/student': () => shell("<div class='inner' style='overflow:auto;position:relative'><table class='inner'><tr><th>Дата</th><th>Новость</th></tr>" +
+        "<tr class='news'><td><div class='date'><span class='day'>09</span> 10.2026</div></td><td><p><strong>Встреча с участниками студенческих проектов</strong></p>" +
+        "<p>Студенты могут ознакомиться с программой встречи, выбрать интересующее направление и узнать об условиях участия. Подробности и расписание приведены в объявлении.</p>".repeat(12) +
+        "</td></tr><tr class='news'><td><div class='date'><span class='day'>08</span> 10.2026</div></td><td><p>Короткое объявление: встреча начнётся в 15:00.</p></td></tr></table></div>", { active: 'home' }),
+    '/student/nominations/': () => shell("<h3>Номинации для обучающихся</h3><table class='inner' style='min-width:1400px'><tr><th>Место</th><th>Номинация</th><th>Критерий победителя</th><th>Подтверждение</th><th>Приз</th><th>Срок подачи</th></tr>" +
+        [['I', 'Лидер Coursera', 'Наибольшее количество завершённых курсов с сертификатами за учебный год'], ['II', 'Мультидисциплинарный студент', 'Наибольшее количество областей, в которых получены сертификаты'], ['III', 'Открытие года', 'Первый сертификат в новой для себя области']]
+            .map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>Сертификаты в личном кабинете платформы</td><td>Диплом и памятный подарок</td><td>до 20 мая</td></tr>').join('') + '</table>' +
+        "<h3>Сводная таблица баллов</h3><table class='inner'><tr><th rowspan='2'>Дисциплина</th>" + ['Неделя 1', 'Неделя 2', 'Неделя 3', 'Неделя 4', 'Неделя 5'].map(w => "<th colspan='3'>" + w + '</th>').join('') + '</tr><tr>' +
+        '<th>Лекция</th><th>Семинар</th><th>СРО</th>'.repeat(5) + '</tr>' +
+        ['Социология', 'Психология', 'Культурология'].map(n => '<tr><td>' + n + '</td>' + '<td>10</td><td>9</td><td>8</td>'.repeat(5) + '</tr>').join('') + '</table>'),
     '/student/attendance/full/2026/1/': () => shell("<table class='mt'><tr><td class='ct'>Журнал посещений и успеваемости</td></tr>" + names.map((name, i) => course(i, name, marks[i], i % 2 ? '15' : '0')).join('') + '</table>'),
     '/student/umkd/321/2026/1/': () => shell(umkd()),
     '/my/calculatorgpa/': () => shell(calculator()),

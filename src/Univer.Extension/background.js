@@ -5,7 +5,7 @@
 var ORIGIN = 'https://univer.kaznu.kz';
 var api = globalThis.chrome;
 var LIMIT = 24, TITLE_LIMIT = 120;
-var FIXED = /^\/(student\/(myschedule|attendance\/full|transcript|umkd)|user\/loginMoodle|ssc(\/UserServiceList|\/StatementList)?)$/i;
+var FIXED = /^\/(student\/(myschedule|myexam\/schedule|attendance\/full|transcript|umkd|attestation|stud\/rating\/anket|educplan|discussion\/index|testlist)|my\/calculatorgpa|user\/loginMoodle|ssc(\/UserServiceList|\/StatementList)?)$/i;
 
 function parse(url) { try { return new URL(url); } catch (_) { return null; } }
 function control(text) { return /[\u0000-\u001f\u007f-\u009f]/.test(text); }
@@ -14,12 +14,105 @@ function fixedHomeLink(url) {
     var uri = parse(url);
     return trusted(uri) && !uri.search && !uri.hash && FIXED.test(uri.pathname.replace(/\/+$/, ''));
 }
+// The path as a decoding server reads it, like Core/SitePolicy.ReadPath and scripts/downloads.js: %XX and %uXXXX
+// decoded until nothing changes (null when still encoded after 16 rounds), valid UTF-8 percent runs as their
+// characters while invalid bytes stay single characters, full-width ASCII as ASCII, backslashes as slashes. In each
+// segment the ;parameter is dropped and trailing dots and spaces trimmed first; then "." and ".." (or a segment of
+// two or more dots and spaces) resolve; cookieless segments are skipped, repeated slashes join, a trailing slash stays.
+function decodePercentBytes(bytes) {
+    var out = '';
+    for (var i = 0; i < bytes.length;) {
+        var first = bytes[i];
+        if (first < 0x80) { out += String.fromCharCode(first); i++; continue; }
+        var length, point;
+        if (first >= 0xc2 && first <= 0xdf) { length = 2; point = first & 0x1f; }
+        else if (first >= 0xe0 && first <= 0xef) { length = 3; point = first & 0x0f; }
+        else if (first >= 0xf0 && first <= 0xf4) { length = 4; point = first & 0x07; }
+        else { out += String.fromCharCode(first); i++; continue; }
+        var valid = i + length <= bytes.length;
+        for (var k = 1; valid && k < length; k++) {
+            var next = bytes[i + k];
+            if ((next & 0xc0) !== 0x80) { valid = false; break; }
+            point = (point << 6) | (next & 0x3f);
+        }
+        if (valid && length === 3 && (point < 0x800 || (point >= 0xd800 && point <= 0xdfff))) valid = false;
+        if (valid && length === 4 && (point < 0x10000 || point > 0x10ffff)) valid = false;
+        if (!valid) { out += String.fromCharCode(first); i++; continue; }
+        if (point <= 0xffff) out += String.fromCharCode(point);
+        else { point -= 0x10000; out += String.fromCharCode(0xd800 + (point >> 10), 0xdc00 + (point & 0x3ff)); }
+        i += length;
+    }
+    return out;
+}
+function decodeEscapes(text) {
+    var out = '';
+    for (var i = 0; i < text.length;) {
+        if (text.charAt(i) === '%' && i + 5 < text.length && /[uU]/.test(text.charAt(i + 1)) && /^[0-9a-f]{4}$/i.test(text.substr(i + 2, 4))) {
+            out += String.fromCharCode(parseInt(text.substr(i + 2, 4), 16));
+            i += 6;
+            continue;
+        }
+        if (text.charAt(i) === '%' && i + 2 < text.length && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+            var bytes = [];
+            while (i + 2 < text.length && text.charAt(i) === '%' && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+                bytes.push(parseInt(text.substr(i + 1, 2), 16));
+                i += 3;
+            }
+            out += decodePercentBytes(bytes);
+            continue;
+        }
+        out += text.charAt(i);
+        i++;
+    }
+    return out;
+}
+function readPath(pathname) {
+    var path = pathname;
+    for (var i = 0; ; i++) {
+        var next = decodeEscapes(path);
+        if (next === path) break;
+        if (i === 16) return null;
+        path = next;
+    }
+    path = path.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\\/g, '/');
+    var parts = [];
+    path.split('/').forEach(function (raw) {
+        var segment = raw.split(';')[0];
+        var part = segment.replace(/[. ]+$/, '');
+        if (!part && segment) {
+            var dots = 0, only = true;
+            for (var n = 0; n < segment.length; n++) {
+                if (segment.charAt(n) === '.') dots++;
+                else if (segment.charAt(n) !== ' ') { only = false; break; }
+            }
+            if (only) part = dots >= 2 ? '..' : '.';
+        }
+        if (part === '..') { parts.pop(); return; }
+        if (!part || part === '.' || /^\([A-Za-z]\(.*\)\)$/.test(part)) return;
+        parts.push(part);
+    });
+    return '/' + parts.join('/') + (parts.length && /\/$/.test(path) ? '/' : '');
+}
+// A named study host over http(s) on the public internet (Core/SitePolicy.StudyLink): not an IP literal, not a local
+// single-label name and not Univer itself.
+function studyLink(url) {
+    if (typeof url !== 'string' || !url || url.length > 2048 || control(url)) return false;
+    var uri = parse(url);
+    if (!uri || (uri.protocol !== 'https:' && uri.protocol !== 'http:') || uri.username || uri.password) return false;
+    var host = uri.hostname.toLowerCase();
+    if (!host || host.indexOf('.') <= 0 || host.charAt(host.length - 1) === '.') return false;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[' || host.indexOf(':') >= 0) return false;
+    return host !== 'univer.kaznu.kz';
+}
 function allowed(url) {
     if (typeof url !== 'string' || !url || url.length > 2048 || control(url)) return false;
     var uri = parse(url);
     if (!uri) return false;
-    if (trusted(uri)) return !/^\/user\/(logout|login)\/?$/i.test(uri.pathname);
-    return (uri.protocol === 'https:' || uri.protocol === 'http:') && !uri.username && !uri.password && uri.hostname.toLowerCase() !== 'univer.kaznu.kz';
+    if (trusted(uri)) {
+        var path = readPath(uri.pathname);
+        return path !== null && !/^\/user\/(logout|login)\/?$/i.test(path);
+    }
+    return studyLink(url);
 }
 function cleanTitle(title) {
     var value = String(title == null ? '' : title).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim();
@@ -44,12 +137,12 @@ function applyPin(home, payload) {
     if (!message || typeof message !== 'object') return null;
     var next = { pins: normalize(home.pins), order: Array.isArray(home.order) ? home.order : [], hidden: Array.isArray(home.hidden) ? home.hidden : [] };
     if (Array.isArray(message.order)) {
-        if (message.order.length > LIMIT + 6 || !message.order.every(function (url) { return allowed(url); })) return null;
+        if (message.order.length > LIMIT + 12 || !message.order.every(function (url) { return allowed(url); })) return null;
         next.order = unique(message.order);
         return next.order.length === message.order.length ? next : null;
     }
     if (Array.isArray(message.hidden)) {
-        if (message.hidden.length > 8 || !message.hidden.every(fixedHomeLink)) return null;
+        if (message.hidden.length > 16 || !message.hidden.every(fixedHomeLink)) return null;
         next.hidden = unique(message.hidden);
         return next;
     }

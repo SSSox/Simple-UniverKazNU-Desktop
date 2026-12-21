@@ -218,13 +218,14 @@ namespace Univer.Desktop.Core
                 {
                     try
                     {
-                        using (var archive = ZipFile.OpenRead(savedPath))
+                        using (var archive = OfficePackage.Open(savedPath))
                         {
                             if (archive.GetEntry("word/document.xml") != null) return ".docx";
                             if (archive.GetEntry("xl/workbook.xml") != null) return ".xlsx";
                             if (archive.GetEntry("ppt/presentation.xml") != null) return ".pptx";
                         }
                     }
+                    catch (PreviewLimitException) { }
                     catch (InvalidDataException) { }
                     catch (IOException) { }
                 }

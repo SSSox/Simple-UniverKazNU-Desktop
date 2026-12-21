@@ -5,9 +5,10 @@
    would pass under the button (a service's «Подать заявку»), the page column narrows once, as soon as such a control is
    there (as a rule when the page is set up), so the button stands beside the page. A window too short for the button or
    too narrow to spare the room keeps its full column, and there the button stays off a page where it would cover a
-   control. It hides while a dialog, menu or drag is under way. The site's assistant button (#kc-launch) owns the bottom right
-   corner on pages that have it: there «Наверх» stands to its left, centred on it, with a gap (the owner's request of
-   11 Dec 2026), and hides while the assistant window is open. */
+   control. It hides while a dialog, menu or drag is under way. It is a round arrow (its words are its accessible name and
+   tooltip), like the phone's. The site's assistant button (#kc-launch) owns the bottom right corner on pages that have it:
+   there «Наверх» stands above it, centred on it, with a gap (the owner's request of 22 Dec 2026, from the phone's
+   screens), and hides while the assistant window is open. */
 (function () {
     'use strict';
     if (location.origin !== 'https://univer.kaznu.kz' || window.__univerTopV1 || window !== window.top) return;
@@ -17,8 +18,8 @@
     var FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex]:not([tabindex="-1"])';
     // Open dialogs, menus and lists, and the tile bin while a tile is dragged: the button waits until they close.
     var OPEN = '#univer-app-report,#simplemodal-container,.univer-app-add-layer,.univer-app-select,.univer-app-menu[open],.univer-app-trash-on,.modal.in,.modal.show,.ui-dialog,iframe[src*="aichatbot.kaznu.kz"]';
-    // Right gap, gap below, height; shown past SHOW screens, hidden again above HIDE.
-    var EDGE = 24, LIFT = 56, HEIGHT = 40, PAD = 6, SHOW = 1.2, HIDE = 0.9, GAP = 12;
+    // Right gap, gap below, the round button's size; shown past SHOW screens, hidden again above HIDE.
+    var EDGE = 24, LIFT = 56, HEIGHT = 44, PAD = 6, SHOW = 1.2, HIDE = 0.9, GAP = 12;
     // The place in use: EDGE/LIFT, or beside the site's assistant button (dock()).
     var edge = EDGE, lift = LIFT;
     // The room: html[data-univer-top-room] in steps of 16 px, matched by desktop.js. Controls wider than NARROW and those
@@ -38,22 +39,22 @@
         return svg;
     }
     var CSS = ':host{all:initial}' +
-        '.top{position:fixed;z-index:800;right:24px;bottom:56px;display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;height:40px;margin:0;padding:0 18px 0 14px;' +
-        'border:0;border-radius:20px;background:var(--u-brand,#1b5fa6);color:#fff;font:600 14px/1 var(--u-font,"Segoe UI",Tahoma,sans-serif);white-space:nowrap;cursor:pointer;' +
-        'box-shadow:0 6px 18px rgba(16,40,70,.22),0 1px 3px rgba(16,40,70,.12);opacity:0;visibility:hidden;transform:translateY(8px);' +
-        'transition:opacity .16s ease,transform .2s cubic-bezier(.22,1,.36,1),background-color .14s ease,visibility 0s linear .2s}' +
-        '.top.on{opacity:1;visibility:visible;transform:none;transition:opacity .16s ease,transform .2s cubic-bezier(.22,1,.36,1),background-color .14s ease,visibility 0s}' +
+        '.top{position:fixed;z-index:800;right:24px;bottom:56px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;margin:0;padding:0;' +
+        'border:0;border-radius:50%;background:var(--u-brand,#1b5fa6);color:#fff;font:600 14px/1 var(--u-font,"Segoe UI",Tahoma,sans-serif);white-space:nowrap;cursor:pointer;' +
+        'box-shadow:0 6px 18px rgba(16,40,70,.22),0 1px 3px rgba(16,40,70,.12);opacity:0;visibility:hidden;transform:translateY(14px) scale(.9);transform-origin:50% 100%;' +
+        'transition:opacity .2s ease-in,transform .24s ease-in,background-color .14s ease,visibility 0s linear .24s}' +
+        '.top.on{opacity:1;visibility:visible;transform:none;transition:opacity .32s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1),background-color .14s ease,visibility 0s}' +
         '.top:hover{background:var(--u-brand-strong,#154d88)}' +
-        '.top.on:active{transform:scale(.97)}' +
+        '.top.on:active{transform:scale(.96);transition:transform .12s ease-out,background-color .14s ease}' +
         '.top:focus-visible{outline:2px solid var(--u-brand,#1b5fa6);outline-offset:3px}' +
-        '.top svg{flex:none;width:18px;height:18px}' +
+        '.top svg{flex:none;width:20px;height:20px}' +
         ':host-context(html.univer-app-dark) .top{background:#2563a8;box-shadow:0 6px 18px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.3)}' +
         ':host-context(html.univer-app-dark) .top:hover{background:#2d70bb}' +
         ':host-context(html.univer-app-dark) .top:focus-visible{outline-color:#8ab8ec}' +
         '.top.still,.top.still.on{transition:none;transform:none}' +
-        '@media (prefers-reduced-motion:reduce){.top,.top.on{transform:none;transition:opacity .16s ease,visibility 0s linear .16s}.top.on{transition:opacity .16s ease}}' +
+        '@media (prefers-reduced-motion:reduce){.top,.top.on{transform:none;transition:opacity .16s ease,visibility 0s linear .16s}.top.on{transition:opacity .16s ease}.top.on:active{transform:none}}' +
         '@media print{.top{display:none!important}}';
-    var enabled = false, language = 'ru', host = null, button = null, label = null, visible = false, idle = 0, frame = 0, checked = 0, cramped = false, lastMark = '', lastFound = false;
+    var enabled = false, language = 'ru', host = null, button = null, visible = false, idle = 0, frame = 0, checked = 0, cramped = false, lastMark = '', lastFound = false;
     var still = function () { return window.__univerMotion === false; };
     var reduced = function () { return still() || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; };
     // The visible page area without scrollbars; the fixed button is placed against the same box.
@@ -65,20 +66,19 @@
         host = document.createElement('div'); host.id = 'univer-app-top';
         var root = host.attachShadow({ mode: 'open' }), style = document.createElement('style');
         style.textContent = CSS;
-        button = document.createElement('button'); button.type = 'button'; button.className = 'top'; button.append(icon(), document.createElement('span'));
-        label = button.lastChild;
+        button = document.createElement('button'); button.type = 'button'; button.className = 'top'; button.append(icon());
         button.addEventListener('click', toTop);
         root.append(style, button);
     }
     function ensure() {
         if (!host) build();
         if (!host.isConnected) (document.body || document.documentElement).appendChild(host);
-        if (label.textContent !== WORDS[language]) label.textContent = WORDS[language];
+        if (button.getAttribute('aria-label') !== WORDS[language]) { button.setAttribute('aria-label', WORDS[language]); button.title = WORDS[language]; }
         button.classList.toggle('still', still());
     }
     function show() { if (!visible) { visible = true; button.classList.add('on'); } }
     function hide() { if (visible) { visible = false; button.classList.remove('on'); } }
-    // The site's assistant button in the bottom right corner: «Наверх» moves left of it, its middle on the button's middle.
+    // The site's assistant button in the bottom right corner: «Наверх» stands above it, its middle over the button's middle.
     // A button elsewhere (or none) leaves the usual place. Returns whether the place changed.
     function dock(size) {
         var chat = document.getElementById('kc-launch'), e = EDGE, l = LIFT;
@@ -86,8 +86,8 @@
             var s = getComputedStyle(chat), r = chat.getBoundingClientRect();
             if (s.position === 'fixed' && s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 &&
                 r.right > size.width - 160 && r.bottom > size.height - 200) {
-                e = Math.max(EDGE, Math.round(size.width - r.left + GAP));
-                l = Math.max(8, Math.round(size.height - r.bottom + (r.height - HEIGHT) / 2));
+                e = Math.max(8, Math.round(size.width - r.right + (r.width - HEIGHT) / 2));
+                l = Math.max(8, Math.round(size.height - r.top + GAP));
             }
         }
         if (e === edge && l === lift) return false;
@@ -113,6 +113,8 @@
         var from = size.height * (HIDE + 1) - lift - HEIGHT - PAD, to = page - lift + PAD;
         var left = size.width - edge - width - PAD, right = size.width - edge + PAD;
         return Array.prototype.some.call(main.querySelectorAll(CONTROLS), function (node) {
+            // A table's corner icon (tables.js) moves with its table: narrowing the column for it would shrink the table.
+            if (node.classList.contains('univer-app-table-open')) return false;
             var box = node.getBoundingClientRect();
             if (!box.width || !box.height || box.width > NARROW || box.right > size.width + 1) return false;
             return box.bottom + y > from && box.top + y < to && Math.min(box.right, right) - Math.max(box.left, left) >= OVERLAP;
@@ -124,7 +126,7 @@
     // then stays hidden on that page rather than cover it.
     // The width is the layout one (offsetWidth), so a press, which scales the button, does not change the room.
     function room(size, force) {
-        var root = document.documentElement, width = button.offsetWidth || 120;
+        var root = document.documentElement, width = button.offsetWidth || HEIGHT;
         var need = Math.min(MAX_ROOM, Math.max(MIN_ROOM, Math.ceil((edge + width + 16) / 16) * 16)) + '';
         var home = root.classList.contains('univer-app-home'), held = root.getAttribute(ROOM);
         var fits = size.width - need * (home ? 2 : 1) >= (home ? HOME_COLUMN : MIN_COLUMN);
@@ -189,7 +191,7 @@
             if (enabled) { refresh(); return; }
             clearTimeout(idle); idle = 0; visible = false; checked = 0; cramped = false; lastMark = ''; lastFound = false; edge = EDGE; lift = LIFT;
             document.documentElement.removeAttribute(ROOM);
-            if (host) { host.remove(); host = null; button = label = null; }
+            if (host) { host.remove(); host = null; button = null; }
         },
         refresh: function () { refresh(true); }
     };

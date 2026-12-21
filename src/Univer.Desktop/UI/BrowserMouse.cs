@@ -5,7 +5,7 @@ namespace Univer.Desktop.UI
 {
     // The mouse over a browser, before Chromium reads it. All CEF windows share CEF's UI thread, so one message hook there
     // takes the message first: Ctrl+wheel zooms the app like Ctrl+plus/minus (Chromium 152 would zoom only that page, 109
-    // not at all), and the side buttons go Back and Forward (Chromium leaves them to the page, which does nothing with them).
+    // not at all), unless the page zooms a table under the pointer itself (`page`, Core/PageWheel.cs), and the side buttons go Back and Forward (Chromium leaves them to the page, which does nothing with them).
     internal sealed class BrowserMouse : IDisposable
     {
         private const int GetMessageHook = 3, MouseWheel = 0x020A, ControlFlag = 0x0008, Remove = 1;
@@ -13,10 +13,12 @@ namespace Univer.Desktop.UI
         private readonly HookProc filter;
         private readonly Action<int, int> wheel;
         private readonly Action<bool> side;
+        private readonly Func<bool> page;
         private IntPtr hook;
         // wheel: the delta and the message time (GetTickCount milliseconds, as Environment.TickCount). side: true for
-        // Forward (XBUTTON2), false for Back (XBUTTON1), once per click, on release.
-        public BrowserMouse(Action<int, int> wheel, Action<bool> side) { this.wheel = wheel; this.side = side; filter = Filter; }
+        // Forward (XBUTTON2), false for Back (XBUTTON1), once per click, on release. page: read on CEF's thread, whether
+        // Ctrl+wheel goes on to the page.
+        public BrowserMouse(Action<int, int> wheel, Action<bool> side, Func<bool> page) { this.wheel = wheel; this.side = side; this.page = page; filter = Filter; }
         // window: any browser window of CEF's UI thread; the first one installs the hook for all of them. If the hook
         // cannot be installed, Ctrl+wheel stays Chromium's own page zoom and the next browser window tries again.
         public void Attach(IntPtr window)
@@ -33,7 +35,7 @@ namespace Univer.Desktop.UI
             if (code >= 0 && (long)wParam == Remove)
             {
                 var message = (NativeMessage)Marshal.PtrToStructure(lParam, typeof(NativeMessage));
-                if (message.message == MouseWheel && ((long)message.wParam & ControlFlag) != 0)
+                if (message.message == MouseWheel && ((long)message.wParam & ControlFlag) != 0 && !PageTakes())
                 {
                     var delta = (short)((long)message.wParam >> 16 & 0xFFFF);
                     // WM_NULL: Chromium receives nothing for this message.
@@ -51,6 +53,7 @@ namespace Univer.Desktop.UI
             }
             return CallNextHookEx(hook, code, wParam, lParam);
         }
+        private bool PageTakes() { try { return page(); } catch (Exception) { return false; } }
         public void Dispose()
         {
             if (hook == IntPtr.Zero) return;

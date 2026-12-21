@@ -104,3 +104,58 @@ test('the assistant window takes the app\'s dark palette when the app is dark, a
   assert.equal(w.sent.length, 1, 'no second «ready»');
   await new Promise((r) => w.setTimeout(r, 40)); w.release(); w.close();
 });
+
+// The site's window around the frame (#kc-root) with its own header and a plain × close control.
+function shell(p) {
+  const root = p.d.createElement('div'); root.id = 'kc-root';
+  const header = p.d.createElement('div'); header.className = 'kc-head';
+  const title = p.d.createElement('span'); title.textContent = 'KazNU AI Assistant';
+  const close = p.d.createElement('button'); close.type = 'button'; close.className = 'kc-x'; close.textContent = '×';
+  let closed = 0; close.addEventListener('click', () => { closed++; });
+  header.append(title, close); root.appendChild(header); p.d.body.appendChild(root);
+  return { root, header, close, closed: () => closed };
+}
+const pointer = (w, type, x, y) => { const e = new w.Event(type, { bubbles: true }); Object.assign(e, { clientX: x, clientY: y, pointerId: 1, button: 0 }); return e; };
+
+test('the site\'s × becomes a plain round close control with its own icon and a localized name', async () => {
+  const p = site();
+  const s = shell(p);
+  p.w.__univerAssistantV1.apply('ru');
+  const frame = openChat(p); frame.remove(); s.root.appendChild(frame); await settle(p);
+  assert.ok(s.close.classList.contains('univer-app-assistant-close'));
+  assert.equal(s.close.textContent, '');
+  assert.ok(s.close.querySelector('svg'), 'drawn with an icon, not a character');
+  assert.equal(s.close.getAttribute('aria-label'), 'Закрыть');
+  p.w.__univerAssistantV1.release();
+  assert.equal(s.close.textContent, '×', 'the site\'s own control comes back on release');
+  p.w.close();
+});
+
+test('a drag from the header closes the window through its own close control; a short drag springs back', async () => {
+  const p = site();
+  const s = shell(p);
+  p.w.__univerAssistantV1.apply('ru');
+  const frame = openChat(p); s.root.appendChild(frame); await settle(p);
+  s.header.dispatchEvent(pointer(p.w, 'pointerdown', 100, 100));
+  s.header.dispatchEvent(pointer(p.w, 'pointermove', 110, 120));
+  s.header.dispatchEvent(pointer(p.w, 'pointerup', 110, 120));
+  assert.equal(s.closed(), 0, 'a short drag does not close');
+  assert.equal(s.root.style.transform, '', 'and the window is back in place');
+  s.header.dispatchEvent(pointer(p.w, 'pointerdown', 100, 100));
+  s.header.dispatchEvent(pointer(p.w, 'pointermove', 260, 110));
+  s.header.dispatchEvent(pointer(p.w, 'pointerup', 260, 110));
+  assert.equal(s.closed(), 1, 'a drag past 90 px sideways closes it');
+  p.w.__univerAssistantV1.release(); p.w.close();
+});
+
+test('a press on the close control itself is not a drag', async () => {
+  const p = site();
+  const s = shell(p);
+  p.w.__univerAssistantV1.apply('ru');
+  const frame = openChat(p); s.root.appendChild(frame); await settle(p);
+  s.close.dispatchEvent(pointer(p.w, 'pointerdown', 100, 100));
+  s.close.dispatchEvent(pointer(p.w, 'pointermove', 100, 400));
+  s.close.dispatchEvent(pointer(p.w, 'pointerup', 100, 400));
+  assert.equal(s.root.style.transform, '');
+  p.w.__univerAssistantV1.release(); p.w.close();
+});

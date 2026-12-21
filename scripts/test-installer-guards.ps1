@@ -21,6 +21,13 @@ $info = Join-Path $qaRoot 'info.txt'
 [IO.File]::WriteAllText($info, 'Isolated installer regression fixture; not for distribution.')
 $baseArgs = @('/Qp', "/DInstallId=$id", '/DFlavor=modern', '/DArch=x64', "/DPayloadRoot=$payload", "/DOutputRoot=$qaRoot", "/DMarkerFile=$marker", "/DInfoFile=$info", "/DNetUrl=$($net.Url)", "/DNetSHA256=$($net.SHA256)", "/DVCUrl=$($vc.Url)", "/DVCSHA256=$($vc.SHA256)")
 $script = Join-Path $projectRoot 'installer\Univer.iss'
+# Windows 8.0 (6.2) cannot be run here; check the guard source and exercise its refusal with a fixture below.
+$guardText = Get-Content -LiteralPath $script -Raw
+if ($guardText -notmatch '\(Version\.Major = 6\) and \(Version\.Minor = 2\)' -or $guardText -notmatch "CustomMessage\('Windows8Unsupported'\)" -or
+    $guardText -notmatch 'russian\.Windows8Unsupported=' -or $guardText -notmatch 'english\.Windows8Unsupported=' -or $guardText -notmatch 'kazakh\.Windows8Unsupported=') {
+    throw 'Windows 8.0 refusal guard is missing.'
+}
+Write-Output 'PASS windows-8-guard-source'
 function Build-Fixture([string]$Name, [string]$Version, [string]$VCVersion, [string]$Source = $script) {
     & $compiler @baseArgs "/F$Name" "/DAppVersion=$Version" "/DVCVersion=$VCVersion" $Source
     if ($LASTEXITCODE -ne 0) { throw 'Fixture compilation failed.' }
@@ -68,6 +75,13 @@ $restartFixture = $sourceText.Replace('Missing := MissingComponents;', 'RestartP
 $restart = Build-Fixture 'restart-pending' $fixtureVersion $vc.Version $restartSource
 Expect-Rejection $restart $empty 'restart-pending' 'Restart Windows to complete component installation'
 if (Test-Path -LiteralPath $empty) { throw 'Pending restart wrote application files.' }
+$win8Source = Join-Path $qaRoot 'windows8.iss'
+$win8Fixture = $sourceText.Replace('(Version.Major = 6) and (Version.Minor = 2)', 'True').Replace('..\src\Univer.Desktop\app.ico', (Join-Path $projectRoot 'src\Univer.Desktop\app.ico')).Replace('MessagesFile: "Kazakh.isl"', ('MessagesFile: "' + (Join-Path $projectRoot 'installer\Kazakh.isl') + '"'))
+if ($win8Fixture -eq $sourceText) { throw 'Windows 8 guard replacement target not found.' }
+[IO.File]::WriteAllText($win8Source, $win8Fixture, [Text.UTF8Encoding]::new($true))
+$win8 = Build-Fixture 'windows-8' $fixtureVersion $vc.Version $win8Source
+Expect-Rejection $win8 $empty 'windows-8-unsupported' 'Windows 8 is not supported'
+if (Test-Path -LiteralPath $empty) { throw 'Windows 8 refusal wrote application files.' }
 $created = $false
 $mutex = [Threading.Mutex]::new($true, ('Local\Univer.Desktop.' + [Environment]::UserName), [ref]$created)
 if (!$created) { $mutex.Dispose(); throw 'A real app mutex exists; busy-app test will not interfere.' }

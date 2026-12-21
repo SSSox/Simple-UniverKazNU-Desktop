@@ -285,8 +285,17 @@ click();rows.forEach(function(r){r.getAnimations().forEach(function(a){a.finish(
                 "return b.bottom>h+200&&toggle.getAttribute('aria-expanded')==='true'&&Math.abs(t.bottom-(h-78))<=1&&t.bottom<=p.top-8&&t.top>b.top&&band.position==='absolute'&&band.pointerEvents==='none'&&under!==toggle&&document.elementFromPoint(t.left+t.width/2,t.top+t.height/2)===toggle?'toggle':" +
                 "JSON.stringify({toggle:[t.top,t.bottom,t.right],pager:[p.top,p.left],body:b.bottom,h:h,band:band.position})})()") == "toggle",
                 "Collapse follows an open long article along the bottom edge, one row above the page numbers, and only the button itself is clickable", results);
+            // Riding, it is the article's fold: as wide as the article's row up to the assistant's button (12 px before it), with the
+            // article fading out above it. The fixture's assistant button stands in the window's corner, as the live one does.
+            await StickyProbeAsync("(function(){var b=document.createElement('button');b.id='kc-launch';b.type='button';b.textContent='AI';b.style.cssText='position:fixed;right:20px;bottom:20px;width:60px;height:60px;border-radius:30px;border:0;z-index:900';document.body.appendChild(b);scrollBy(0,1);return 'chat';})()");
+            await Task.Delay(600);
+            Check(await StickyProbeAsync("(function(){var t=document.querySelector('.univer-app-news-toggle'),c=t.parentElement,s=getComputedStyle(c),r=c.getBoundingClientRect(),k=document.getElementById('kc-launch').getBoundingClientRect();" +
+                "var right=r.right-parseFloat(s.paddingRight)-parseFloat(s.borderRightWidth),left=r.left+parseFloat(s.paddingLeft)+parseFloat(s.borderLeftWidth),end=k.left<right?Math.max(left+160,Math.floor(k.left-12)):right,b=t.getBoundingClientRect(),fade=getComputedStyle(t,'::before');" +
+                "return t.getAttribute('data-univer-docked')==='true'&&Math.abs(b.left-left)<=1&&Math.abs(b.right-end)<=1.5&&b.height>=44&&fade.opacity==='1'?'fold':JSON.stringify({docked:t.getAttribute('data-univer-docked'),button:[b.left,b.right,b.height],row:[left,right],chat:k.left,fade:fade.opacity})})()") == "fold",
+                "riding, Collapse spans the article's row up to the assistant's button and the article fades out above it", results);
             await Task.Delay(150);
             using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "sticky-news-following.png"), (await client.Page.CaptureScreenshotAsync()).Data);
+            await StickyProbeAsync("(function(){document.getElementById('kc-launch').remove();return 'gone';})()");
             Check(await StickyProbeAsync("(function(){scrollTo({top:scrollY+document.querySelector('.univer-app-news-body').getBoundingClientRect().bottom-200,behavior:'instant'});" + measure +
                 "return t.top>=b.bottom-1&&t.top<=b.bottom+16&&t.bottom<h-90?'rest':JSON.stringify({toggle:[t.top,t.bottom],body:b.bottom,h:h})})()") == "rest",
                 "Collapse stops in its own place at the end of the article", results);

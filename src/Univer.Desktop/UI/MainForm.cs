@@ -78,7 +78,8 @@ namespace Univer.Desktop.UI
         public MainForm(Storage storage, bool selfTest, bool liveSmoke, bool accountReview = false, bool reviewAll = false, Preferences preloadedPreferences = null, Task<PageShapes> preloadedShapes = null)
         {
             this.storage = storage; this.selfTest = selfTest; this.liveSmoke = liveSmoke; this.accountReview = accountReview; this.reviewAll = reviewAll; stopping = lifetime.Token;
-            browserMouse = new BrowserMouse((delta, time) => Dispatch(() => WheelZoom(delta, time)), forward => Dispatch(() => SideButton(forward)));
+            diagnosticsOwner = this;
+            browserMouse = new BrowserMouse((delta, time) => Dispatch(() => WheelZoom(delta, time)), forward => Dispatch(() => SideButton(forward)), () => pageWheel.Passes(Active));
             var stored = storage.Load(preloadedPreferences); prefs = stored.Preferences; credentials = stored.Credentials; storageFailed = stored.Failed; credentialsUnreadable = stored.CredentialsUnreadable;
             plainPassword = stored.PlainFile; Program.Mark("stored");
 #if QA_REVIEW
@@ -115,6 +116,7 @@ namespace Univer.Desktop.UI
             // Housekeeping of old profiles must never discard successfully loaded settings or credentials.
             // Housekeeping of old profiles waits until the window is shown (Shown, CleanAtStartAsync).
             scheduleClearPending = examClearPending = lastGradesClearPending = prefs.KeptCopiesClearPending;
+            gradesClearPending = prefs.GradesClearPending;
             LoadScheduleCopy(); LoadExamPlan(); LoadGradeSheet(); LoadLastGrades();
             // Automated checks read settled layouts, so they always run without motion.
             Motion.Enabled = prefs.Animations && !selfTest && !accountReview;
@@ -128,8 +130,12 @@ namespace Univer.Desktop.UI
             zoomSettle.Tick += ZoomSettled;
             Icon = LoadAppIcon() ?? Icon;
             BuildShell(); Program.Mark("shell"); BuildTray(); BuildReminders(); BuildOffline(); BuildShapes(preloadedShapes); Program.Mark("shapes"); CreateSession(); Program.Mark("session"); Localize(); HookTheme(); BuildUpdates(); Program.Mark("built");
+            RetryPendingLockForget();
             timer.Tick += async (s, e) =>
             {
+                FlushPinReset();
+                RetryPendingLockForget();
+                RetryPendingDownloadsClear();
                 if (rotating || closing || commandBusy) return;
                 ExpireResumedDownload(); ExpireSignOn(); RunRecovery(); WatchOffline();
                 if (error) return;
@@ -172,7 +178,7 @@ namespace Univer.Desktop.UI
                 if (e.CloseReason == CloseReason.TaskManagerClosing && (rotating || DateTime.UtcNow < ignoreCefCloseUntil)) { e.Cancel = true; return; }
                 if (HideToTray(e)) return;
                 closing = true; lifetime.Cancel(); timer.Stop(); automation?.Navigating();
-                RememberWindow();
+                RememberWindow(); FlushPinReset();
                 // Windows may end the process as soon as WM_ENDSESSION returns, before Program's wait after the loop.
                 // Program then waits no further: Windows allows a few seconds in all before it calls the app hung.
                 var shutdown = e.CloseReason == CloseReason.WindowsShutDown; ClosingWrites.WaitAtShutdown(ClosingSave, shutdown, ClosingWrites.ShutdownLimit); if (shutdown) ClosingSave = null;
@@ -374,7 +380,7 @@ namespace Univer.Desktop.UI
         }
         private async Task ToggleSidebarAsync()
         {
-            if (commandBusy || closing) return;
+            if (LockShown || commandBusy || closing) return;
             // An explicit choice applies at every window width and is remembered for the next launch.
             prefs.Sidebar = manualExpanded = !sidebarExpanded;
             ArrangeShell(); MotionSurface.Reveal(sidebar, sidebarExpanded ? 1 : -1);
@@ -679,7 +685,7 @@ namespace Univer.Desktop.UI
         private void SetButtonLabel(ModernButton button, string key)
         { button.AccessibleName = Strings.Get(key, prefs.Language); tips.SetToolTip(button, button.AccessibleName); }
         protected override void Dispose(bool disposing)
-        { if (disposing) { timer.Dispose(); noticeChecking.Dispose(); tips.Dispose(); viewMenu.Dispose(); lifetime.Dispose(); monogramFont?.Dispose(); } base.Dispose(disposing); }
+        { if (ReferenceEquals(diagnosticsOwner, this)) diagnosticsOwner = null; if (disposing) { timer.Dispose(); noticeChecking.Dispose(); tips.Dispose(); viewMenu.Dispose(); lifetime.Dispose(); monogramFont?.Dispose(); } base.Dispose(disposing); }
         private Font monogramFont;
         // Ctrl+K while the keyboard is in the app's own shell (sidebar, toolbar): the page opens «Все разделы» with the
         // cursor in its search. With the keyboard in the page, the page answers the key itself (univer-layout.js).

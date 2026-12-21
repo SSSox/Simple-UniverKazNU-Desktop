@@ -124,6 +124,32 @@ test('a paint gate that fails to finish still leaves the page visible',async()=>
  p.close();
 });
 
+test('the host validates stored pins against the current URL policy before it configures the home screen', async()=>{
+ const policy=new JSDOM('<p>',{url:SITE+'/news/student/',runScripts:'outside-only'}).window;
+ policy.eval(fs.readFileSync('src/Univer.Desktop/Assets/page-common.js','utf8'));
+ policy.eval(fs.readFileSync('src/Univer.Desktop/Assets/shortcuts.js','utf8'));
+ const allowed=policy.__univerShortcutsV1.allowed;
+ assert.equal(allowed('https://127.0.0.1/'),false);
+ assert.equal(allowed(SITE+'/%75ser/logout'),false);
+ assert.equal(allowed('https://example.edu/'),true);
+ const pins=[
+  {title:'IP',url:'https://127.0.0.1/'},
+  {title:'Local',url:'http://localhost/'},
+  {title:'Logout',url:SITE+'/%75ser/logout'},
+  {title:'Parent',url:SITE+'/student/..;/user/logout'},
+  {title:'Study',url:'https://example.edu/'}
+ ];
+ const p=site('/student/bachelor/',{store:{settings:{readable:true,theme:'light',motion:true,confirm:true},home:{pins,order:[],hidden:[]}},gate:false});
+ let configured=null;
+ p.w.__univerShortcutsV1={configure:(list,order,hidden)=>{configured={list,order,hidden};},allowed};
+ clock(p.w);
+ p.w.eval(read('scripts/prelude.js'));p.w.eval(read('scripts/host.js'));await flush();
+ assert.ok(configured);
+ assert.deepEqual(configured.list.map(pin=>pin.url),['https://example.edu/']);
+ assert.deepEqual(configured.order,[]);assert.deepEqual(configured.hidden,[]);
+ p.close();policy.close();
+});
+
 test('the host routes the page scripts\' messages: pins to the background, the summary to the print dialog, files to downloads',async()=>{
  const p=site('/student/attendance/full/'),time=clock(p.w);
  p.w.eval(read('scripts/prelude.js'));
@@ -176,6 +202,43 @@ test('pins follow the Windows app\'s rules: site and web links, no fixed tiles, 
  assert.equal(api.applyPin(home,JSON.stringify({order:['https://example.com/','https://example.com/']})),null,'an order with repeats');
  assert.deepEqual(api.applyPin(home,JSON.stringify({hidden:[SITE+'/student/transcript/']})).hidden,[SITE+'/student/transcript/']);
  assert.equal(api.applyPin(home,JSON.stringify({hidden:['https://example.com/']})),null,'only fixed tiles hide');
+});
+
+test('pins mirror the Windows app: named study hosts only, and normalized sign-in/logout paths are refused',()=>{
+ const {api}=background(),home={pins:[],order:[],hidden:[]};
+ const pin=url=>JSON.stringify({pin:true,title:'X',url});
+ const refused=[SITE+'//user/logout',SITE+'/%75ser/logout',SITE+'/user/logout;x',SITE+'/user/LOGOUT',SITE+'//user/login',SITE+'/%75ser/login',SITE+'/user/login;x',SITE+'/user/LOGIN',SITE+'/student/..;/user/logout',
+  'https://127.0.0.1/','http://127.0.0.1/','https://localhost/','http://localhost/','http://[::1]/','https://169.254.169.254/latest/meta-data/','http://192.168.1.1/','http://10.0.0.1/'];
+ for(const url of refused) assert.equal(api.applyPin(home,pin(url)),null,url);
+ for(const url of ['https://example.edu/','http://teacher.example.org/page']){
+  const next=api.applyPin(home,pin(url));
+  assert.ok(next&&next.pins.length===1,url);
+ }
+});
+
+test('background mirrors Core/Shortcuts.cs fixed tiles, title limit and pin/order/hidden limits',()=>{
+ const bg=read('background.js'),cs=fs.readFileSync('src/Univer.Desktop/Core/Shortcuts.cs','utf8');
+ const number=(text,re,what)=>{const m=re.exec(text);assert.ok(m,what);return Number(m[1]);};
+ const fixedCs=/"(\^\/\(student[\s\S]*?\)\$)"\)/.exec(cs);
+ assert.ok(fixedCs,'C# fixed tile pattern not found');
+ const fixedJs=/var FIXED = \/(.+)\/i;/.exec(bg);
+ assert.ok(fixedJs,'background fixed tile pattern not found');
+ assert.equal(fixedJs[1].replace(/\\\//g,'/'),fixedCs[1],'fixed home tile list');
+ const limit=number(cs,/public const int Limit = (\d+)/,'C# pin limit');
+ assert.equal(number(bg,/var LIMIT = (\d+)/,'background pin limit'),limit,'pin limit');
+ assert.equal(number(bg,/TITLE_LIMIT = (\d+)/,'background title limit'),number(cs,/TitleLimit = (\d+)/,'C# title limit'),'title limit');
+ const order=number(cs,/NormalizeOrder[\s\S]*?Take\(Limit \+ (\d+)\)/,'C# order limit');
+ assert.equal(number(bg,/message\.order\.length > LIMIT \+ (\d+)/,'background order limit'),order,'order limit');
+ assert.equal(number(bg,/message\.hidden\.length > (\d+)/,'background hidden limit'),number(cs,/NormalizeHidden[\s\S]*?Take\((\d+)\)/,'C# hidden limit'),'hidden limit');
+ const {api}=background(),home={pins:[],order:[],hidden:[]};
+ const tiles=['/student/myschedule/','/student/myexam/schedule/','/student/attendance/full/','/student/transcript/','/student/umkd/','/student/attestation/','/student/stud/rating/anket/','/student/educplan/','/student/discussion/index/','/student/testlist/','/my/calculatorgpa/','/user/loginMoodle','/ssc/','/ssc/UserServiceList','/ssc/StatementList'].map(p=>SITE+p);
+ for(const tile of tiles) assert.equal(api.fixedHomeLink(tile),true,tile);
+ const hidden=api.applyPin(home,JSON.stringify({hidden:tiles}));
+ assert.ok(hidden&&hidden.hidden.length===tiles.length,'all fixed tiles can be hidden');
+ assert.equal(api.applyPin(home,JSON.stringify({hidden:Array.from({length:17},()=>tiles[0])})),null,'hidden limit');
+ const orderList=Array.from({length:limit+order},(_,i)=>'https://example.com/'+i);
+ assert.ok(api.applyPin(home,JSON.stringify({order:orderList})),'order within its limit');
+ assert.equal(api.applyPin(home,JSON.stringify({order:orderList.concat('https://example.com/x')})),null,'order limit');
 });
 
 test('two tabs pinning at once both keep their pin; frames and other sites are not listened to',async()=>{
@@ -264,7 +327,8 @@ test('bulk downloads check every redirect target before contacting anything outs
 test('bulk downloads never ask a session-changing step a redirect points to (logout, agreement, language, notice)',async()=>{
  const d=downloads();
  try{
-  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x',SITE+'//user/logout',SITE+'/student//attentionStudents/12/',SITE+'/%75ser/logout',SITE+'/%2575ser/logout',SITE+'/%5cuser/logout',SITE+'/%u0075ser/logout',SITE+'/user%00/logout',SITE+'/%25252575ser/logout',SITE+'/user%20',SITE+'/user./logout',SITE+'/lang;x/change/en/',SITE+'/(S(abc))/user/logout',SITE+'/student./attentionStudents/1',SITE+'/student;x/attentionStudents/1',SITE+'/%uff55ser/logout',SITE+'/%'+'25'.repeat(17)+'75ser/logout'];
+  const targets=['/user/logout','/user/setagree','/lang/change/en/','/student/attentionStudents/12/','/user/login?return=/x',SITE+'//user/logout',SITE+'/student//attentionStudents/12/',SITE+'/%75ser/logout',SITE+'/%2575ser/logout',SITE+'/%5cuser/logout',SITE+'/%u0075ser/logout',SITE+'/user%00/logout',SITE+'/%25252575ser/logout',SITE+'/user%20',SITE+'/user./logout',SITE+'/lang;x/change/en/',SITE+'/(S(abc))/user/logout',SITE+'/student./attentionStudents/1',SITE+'/student;x/attentionStudents/1',SITE+'/%uff55ser/logout',SITE+'/%'+'25'.repeat(17)+'75ser/logout',
+   '/student/..;/user/logout','/student/..%20/user/logout','/student/..../user/logout','/student/.%2e/user/logout','/student/%2e%2e/user/logout','/student/%EF%BC%8E%EF%BC%8E/user/logout'];
   const answers={},expected=[];
   targets.forEach((target,i)=>{answers[file(i+1)]=()=>new Response(null,{status:302,headers:{Location:target}});expected.push(file(i+1));});
   d.set(answers);await d.job(targets.map((_,i)=>file(i+1)));
@@ -397,6 +461,15 @@ test('file names: RFC 5987, mis-decoded UTF-8 and MIME words, the content\'s rea
  const ole=new Uint8Array([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1,...Buffer.from('WordDocument','utf16le')]);
  assert.equal(resolve('attachment; filename="old"',url,'',ole),'old.doc');
  assert.equal(resolve('attachment; filename="run.cmd"',url,'',bytes('echo')),'run.cmd.bin');
+ assert.equal(resolve('attachment; filename="launch.rdp"',url,'',bytes('full address:s:host')),'launch.rdp.bin');
+ assert.equal(resolve('attachment; filename="addin.xll"',url,'',bytes('x')),'addin.xll.bin');
+ assert.equal(resolve('attachment; filename="config.psd1"',url,'',bytes('x')),'config.psd1.bin');
+ assert.equal(resolve('attachment; filename="theme.deskthemepack"',url,'',bytes('x')),'theme.deskthemepack.bin');
+ assert.equal(resolve('attachment; filename="start.website"',url,'',bytes('x')),'start.website.bin');
+ assert.equal(resolve('attachment; filename="notes.py"',url,'',bytes('print(1)')),'notes.py');
+ assert.equal(resolve('attachment; filename="run.sh"',url,'',bytes('echo')),'run.sh');
+ assert.equal(resolve('attachment; filename="macro.docm"',url,'',bytes('x')),'macro.docm');
+ assert.equal(resolve('attachment; filename="diagram.svg"',url,'',bytes('<svg/>')),'diagram.svg');
  assert.equal(resolve('attachment; filename="setup.pdf"',url,'',bytes('MZ\u0090\u0000\u0003')),'setup.pdf.bin');
  assert.equal(resolve('attachment; filename="CON.txt"',url,'text/plain',bytes('text')),'_CON.txt');
  assert.equal(resolve('attachment; filename="a/b:c?.pdf"',url,'',pdf),'a_b_c_.pdf');

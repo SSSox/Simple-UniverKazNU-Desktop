@@ -207,6 +207,12 @@ namespace Univer.Desktop.Core
             var expected = record.Total >= 0 ? record.Total : record.Received;
             return expected >= 0 && size == expected ? DeleteVerdict.Ok : DeleteVerdict.Changed;
         }
+        // Whether path names a reparse point (symbolic link or junction): the app never opens one as a downloaded file.
+        public static bool IsReparsePoint(string path)
+        {
+            try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+            catch (Exception) { return false; }
+        }
         // A GetFinalPathNameByHandle answer of the form \\?\X:\... is a path on local drive X; anything else (UNC, a volume
         // GUID, empty) is not a place the app can show to have a Recycle Bin. Returns the drive root ("X:\") or null.
         public static string LocalDriveRoot(string resolved)

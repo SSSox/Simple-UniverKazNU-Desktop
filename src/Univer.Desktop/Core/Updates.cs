@@ -46,6 +46,8 @@ namespace Univer.Desktop.Core
         public static string SetupUrl(string version, string flavor, string architecture)
         { return Repository + "/releases/download/v" + version + "/" + SetupName(version, flavor, architecture); }
         public static string ChecksumUrl(string version, string flavor, string architecture) { return SetupUrl(version, flavor, architecture) + ".sha256"; }
+        // Detached RSA-SHA256 signature of the installer, checked with the app's built-in release public key.
+        public static string SignatureUrl(string version, string flavor, string architecture) { return SetupUrl(version, flavor, architecture) + ".sig"; }
         public static string ReleasePage(string version) { return Repository + "/releases/tag/v" + version; }
         // The installer writes this marker; a portable folder has none and is updated by hand.
         public static bool Installed(string marker, string flavor, string architecture)

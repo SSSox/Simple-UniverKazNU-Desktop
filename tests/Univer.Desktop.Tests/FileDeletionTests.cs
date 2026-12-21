@@ -91,6 +91,16 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
+        public void AReparsePointIsRecognisedBeforeAFileIsOpened()
+        {
+            var target = Saved("target.pdf");
+            Assert.False(FileDeletion.IsReparsePoint(target.Path));
+            var link = Path.Combine(folder, "link.pdf");
+            if (!MakeLink(link, target.Path)) return;
+            Assert.True(FileDeletion.IsReparsePoint(link));
+        }
+
+        [Fact]
         public async Task ADriveWithoutARecycleBinRefusesInsteadOfDeletingForGood()
         {
             var record = Saved("a.pdf");

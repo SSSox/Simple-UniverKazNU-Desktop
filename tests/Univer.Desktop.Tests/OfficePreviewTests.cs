@@ -165,6 +165,168 @@ namespace Univer.Desktop.Tests
             Assert.Contains("<p class=\"note\" data-text=\"Лист пуст\"></p>", Workbook("<sheetData/>").Html);
         }
         [Fact]
+        public void ZipPackagesOverThePreviewLimitsAreRefused()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "Univer.Desktop.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var many = Path.Combine(folder, "many.docx");
+                using (var stream = File.Create(many)) using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                    for (var i = 0; i <= OfficePackage.ArchiveEntryLimit; i++) zip.CreateEntry(i == 0 ? "word/document.xml" : "entry" + i);
+                Assert.Throws<PreviewLimitException>(() => DocxHtml.Convert(many, Options()));
+                Assert.Throws<PreviewLimitException>(() => XlsxHtml.Convert(many, Options()));
+                Assert.Throws<PreviewLimitException>(() => PptxHtml.Convert(many, Options()));
+                var huge = Path.Combine(folder, "huge.docx");
+                using (var stream = File.Create(huge))
+                {
+                    stream.Write(new byte[] { 0x50, 0x4b, 3, 4 }, 0, 4);
+                    stream.SetLength(OfficePackage.ArchiveFileLimit + 1);
+                }
+                Assert.Throws<PreviewLimitException>(() => DocxHtml.Convert(huge, Options()));
+                Assert.Throws<PreviewLimitException>(() => XlsxHtml.Convert(huge, Options()));
+                Assert.Throws<PreviewLimitException>(() => PptxHtml.Convert(huge, Options()));
+            }
+            finally
+            {
+                foreach (var file in Directory.GetFiles(folder)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(folder, true);
+            }
+        }
+        [Fact]
+        public void MalformedAndForgedZipMetadataIsRefusedBeforeParsing()
+        {
+            var folder = TempFolder();
+            try
+            {
+                var valid = Path.Combine(folder, "valid.docx");
+                WriteEntries(valid, 1);
+                var bytes = File.ReadAllBytes(valid);
+                // No end record at all.
+                var missing = Path.Combine(folder, "missing.docx");
+                File.WriteAllBytes(missing, bytes.Take(bytes.Length - 22).ToArray());
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(missing));
+                // Two real central-directory records declared as one.
+                var two = Path.Combine(folder, "two.docx");
+                WriteEntries(two, 2);
+                var mismatch = Path.Combine(folder, "mismatch.docx");
+                File.WriteAllBytes(mismatch, ForgeCount(File.ReadAllBytes(two), 1));
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(mismatch));
+                // A central-directory record whose signature is not a central-directory record.
+                var corrupt = (byte[])bytes.Clone();
+                var eocd = corrupt.Length - 22;
+                corrupt[(int)BitConverter.ToUInt32(corrupt, eocd + 16)] = 0;
+                var corruptPath = Path.Combine(folder, "corrupt.docx");
+                File.WriteAllBytes(corruptPath, corrupt);
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(corruptPath));
+                Assert.Equal("Univer-document.zip", FileNames.Resolve(null, null, null, "application/octet-stream", corrupt, corrupt.Length, corruptPath));
+                // The reproduction: hundreds of real entries, end record declaring one. The bounded scan counts them.
+                var many = Path.Combine(folder, "many.docx");
+                WriteEntries(many, OfficePackage.ArchiveEntryLimit + 1);
+                var forged = Path.Combine(folder, "forged.docx");
+                File.WriteAllBytes(forged, ForgeCount(File.ReadAllBytes(many), 1));
+                Assert.Throws<PreviewLimitException>(() => OfficePackage.Open(forged));
+                Assert.Throws<PreviewLimitException>(() => DocxHtml.Convert(forged, Options()));
+                // The count and the directory size both forged to cover one record: ZipArchive would read on past it.
+                var shortened = ForgeCount(File.ReadAllBytes(many), 1);
+                var end = shortened.Length - 22;
+                var directory = (int)BitConverter.ToUInt32(shortened, end + 16);
+                var first = 46 + BitConverter.ToUInt16(shortened, directory + 28) + BitConverter.ToUInt16(shortened, directory + 30) + BitConverter.ToUInt16(shortened, directory + 32);
+                BitConverter.GetBytes((uint)first).CopyTo(shortened, end + 12);
+                var shortPath = Path.Combine(folder, "short-directory.docx");
+                File.WriteAllBytes(shortPath, shortened);
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(shortPath));
+            }
+            finally { CleanupFolder(folder); }
+        }
+        [Fact]
+        public void Zip64EndRecordsAreValidatedAndParsed()
+        {
+            var folder = TempFolder();
+            try
+            {
+                var original = File.ReadAllBytes(Fixture("synthetic.docx"));
+                var valid = Path.Combine(folder, "valid64.docx");
+                File.WriteAllBytes(valid, Zip64(original));
+                Assert.Contains("<body", DocxHtml.Convert(valid, Options()).Html);
+                var tooMany = Path.Combine(folder, "declared64.docx");
+                File.WriteAllBytes(tooMany, Zip64(original, OfficePackage.ArchiveEntryLimit + 1));
+                Assert.Throws<PreviewLimitException>(() => OfficePackage.Open(tooMany));
+                // A ZIP64 record that declares one entry over an oversized real directory.
+                var many = Path.Combine(folder, "many.docx");
+                WriteEntries(many, OfficePackage.ArchiveEntryLimit + 1);
+                var forged = Path.Combine(folder, "forged64.docx");
+                File.WriteAllBytes(forged, Zip64(File.ReadAllBytes(many), 1));
+                Assert.Throws<PreviewLimitException>(() => OfficePackage.Open(forged));
+                // Sentinel fields without the ZIP64 locator and record.
+                var missing = (byte[])original.Clone();
+                var eocd = missing.Length - 22;
+                missing[eocd + 8] = 0xff; missing[eocd + 9] = 0xff; missing[eocd + 10] = 0xff; missing[eocd + 11] = 0xff;
+                var missingPath = Path.Combine(folder, "missing64.docx");
+                File.WriteAllBytes(missingPath, missing);
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(missingPath));
+                // A damaged ZIP64 end record signature.
+                var damaged = Zip64(original);
+                var recordOffset = (int)BitConverter.ToUInt64(damaged, damaged.Length - 22 - 20 + 8);
+                damaged[recordOffset] = 0;
+                var damagedPath = Path.Combine(folder, "damaged64.docx");
+                File.WriteAllBytes(damagedPath, damaged);
+                Assert.Throws<InvalidDataException>(() => OfficePackage.Open(damagedPath));
+            }
+            finally { CleanupFolder(folder); }
+        }
+        private static string TempFolder()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "Univer.Desktop.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+        private static void CleanupFolder(string folder)
+        {
+            foreach (var file in Directory.GetFiles(folder)) File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(folder, true);
+        }
+        private static void WriteEntries(string path, int count)
+        {
+            using (var stream = File.Create(path)) using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                for (var i = 0; i < count; i++) zip.CreateEntry(i == 0 ? "word/document.xml" : "entry" + i);
+        }
+        private static byte[] ForgeCount(byte[] zip, int count)
+        {
+            var copy = (byte[])zip.Clone();
+            var at = copy.Length - 22;
+            copy[at + 8] = (byte)count; copy[at + 9] = (byte)(count >> 8);
+            copy[at + 10] = (byte)count; copy[at + 11] = (byte)(count >> 8);
+            return copy;
+        }
+        private static byte[] Zip64(byte[] zip, long? declaredEntries = null)
+        {
+            var eocd = zip.Length - 22;
+            var cdSize = BitConverter.ToUInt32(zip, eocd + 12);
+            var cdOffset = BitConverter.ToUInt32(zip, eocd + 16);
+            var entries = declaredEntries ?? BitConverter.ToUInt16(zip, eocd + 10);
+            using (var memory = new MemoryStream())
+            {
+                memory.Write(zip, 0, eocd);
+                using (var writer = new BinaryWriter(memory, Encoding.UTF8, true))
+                {
+                    writer.Write((uint)0x06064b50); writer.Write((ulong)44);
+                    writer.Write((ushort)45); writer.Write((ushort)45);
+                    writer.Write((uint)0); writer.Write((uint)0);
+                    writer.Write((ulong)entries); writer.Write((ulong)entries);
+                    writer.Write((ulong)cdSize); writer.Write((ulong)cdOffset);
+                    writer.Write((uint)0x07064b50);
+                    writer.Write((uint)0); writer.Write((ulong)eocd); writer.Write((uint)1);
+                    writer.Write((uint)0x06054b50);
+                    writer.Write((ushort)0); writer.Write((ushort)0);
+                    writer.Write((ushort)0xFFFF); writer.Write((ushort)0xFFFF);
+                    writer.Write((uint)0xFFFFFFFF); writer.Write((uint)0xFFFFFFFF);
+                    writer.Write((ushort)0);
+                }
+                return memory.ToArray();
+            }
+        }
+        [Fact]
         public void DamagedAndUnsupportedFilesFallBack()
         {
             var random = new byte[4096]; new Random(7).NextBytes(random);

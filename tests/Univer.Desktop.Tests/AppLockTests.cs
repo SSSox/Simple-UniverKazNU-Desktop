@@ -62,6 +62,39 @@ namespace Univer.Desktop.Tests
             Assert.False(guard.Exhausted());
         }
 
+        [Fact]
+        public void ARightPinResetThatCannotBeSavedStaysPendingAndTheNextGuessIsNotWiped()
+        {
+            var store = new MemoryStore(); var guard = Guard(store);
+            guard.Enable(Pin);
+            store.Record.Failures = 9; store.RejectResets = 4;
+            Assert.Equal(PinOutcome.Success, guard.Guess(Pin).Outcome);
+            // The counted guess was written, but all four reset writes failed: the file is still at the wipe threshold.
+            Assert.Equal(10, store.Record.Failures);
+            store.RejectResets = 1;
+            Assert.False(guard.Exhausted());
+            Assert.Equal(10, store.Record.Failures);
+            // The pending reset is applied before the wipe check, so the right PIN is not refused as Wiped.
+            var later = guard.Guess(Pin);
+            Assert.Equal(PinOutcome.Success, later.Outcome);
+            Assert.Equal(0, store.Record.Failures);
+            Assert.False(guard.Exhausted());
+        }
+
+        [Fact]
+        public void APendingPinResetIsSavedByThePublicFlushWithoutAnotherGuess()
+        {
+            var store = new MemoryStore(); var guard = Guard(store);
+            guard.Enable(Pin);
+            store.Record.Failures = 9; store.RejectResets = 4;
+            Assert.Equal(PinOutcome.Success, guard.Guess(Pin).Outcome);
+            Assert.Equal(10, store.Record.Failures);
+            store.RejectResets = 0;
+            guard.SavePendingReset();
+            Assert.Equal(0, store.Record.Failures);
+            Assert.False(guard.Exhausted());
+        }
+
         [Theory]
         [InlineData("135792", PinWeakness.None)]
         [InlineData("908172", PinWeakness.None)]

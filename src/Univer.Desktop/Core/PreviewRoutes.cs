@@ -10,9 +10,23 @@ namespace Univer.Desktop.Core
     {
         public const string Host = "univer-files.local";
         public const string AssetsSegment = "assets";
+        // Converted Word documents and text pages never need scripts, frames, forms, plugins or network access; their
+        // pictures come from the same host. Directives outside default-src do not inherit from it.
+        public const string DocumentPolicy = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; " +
+            "form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+        // Chromium's built-in PDF viewer is the only extension a preview may show.
+        public const string PdfViewerExtension = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
         private static readonly string[] SharedFolders = { "pdfjs", "pdf-reader" };
         public static string PageUrl(string token, string name)
         { return "https://" + Host + "/" + token + "/" + Uri.EscapeDataString(string.IsNullOrEmpty(name) ? "file" : name); }
+        public static bool BuiltInViewer(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) &&
+                uri.Scheme.Equals("chrome-extension", StringComparison.OrdinalIgnoreCase) &&
+                uri.Host.Equals(PdfViewerExtension, StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == -1 && string.IsNullOrEmpty(uri.UserInfo);
+        }
         // The PDF file beside the reader page, relative to it.
         public static string FilePath(string name) { return "file/" + Uri.EscapeDataString(string.IsNullOrEmpty(name) ? "file" : name); }
         public static string FileKey(string name) { return "file/" + (string.IsNullOrEmpty(name) ? "file" : name); }

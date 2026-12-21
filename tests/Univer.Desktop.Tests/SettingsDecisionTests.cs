@@ -22,6 +22,14 @@ namespace Univer.Desktop.Tests
         [Fact]
         public void FirstAccountRequiresNewSession()
         { Assert.Equal(SettingsChange.NewCredentials, SettingsDecision.Classify(null, Account("a", "b"), false)); }
+        [Fact]
+        public void LegacyKeepsStoredExternalLinksWhileModernSavesTheChoice()
+        {
+            Assert.False(SettingsDecision.SavedExternalLinks(true, false, true));
+            Assert.True(SettingsDecision.SavedExternalLinks(true, true, false));
+            Assert.True(SettingsDecision.SavedExternalLinks(false, false, true));
+            Assert.False(SettingsDecision.SavedExternalLinks(false, true, false));
+        }
         private static Credentials Account(string login, string password) { return new Credentials { Login = login, Password = password }; }
     }
 }

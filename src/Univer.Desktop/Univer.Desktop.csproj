@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework Condition="'$(BrowserFlavor)' == 'Legacy'">net452</TargetFramework>
-    <TargetFramework Condition="'$(BrowserFlavor)' != 'Legacy'">net462</TargetFramework>
+    <TargetFramework>net462</TargetFramework>
     <DefineConstants Condition="'$(BrowserFlavor)' == 'Legacy'">$(DefineConstants);LEGACY_ENGINE</DefineConstants>
     <!-- Authorized review build: -p:QaReview=true (a global DefineConstants would drop LEGACY_ENGINE). -->
     <DefineConstants Condition="'$(QaReview)' == 'true'">$(DefineConstants);QA_REVIEW</DefineConstants>
@@ -37,8 +36,7 @@
     <Reference Include="System.Xml" />
     <Reference Include="System.Xml.Linq" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net452" Version="1.0.3" PrivateAssets="all" Condition="'$(BrowserFlavor)' == 'Legacy'" />
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net462" Version="1.0.3" PrivateAssets="all" Condition="'$(BrowserFlavor)' != 'Legacy'" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net462" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="CefSharp.WinForms" Version="109.1.110" Condition="'$(BrowserFlavor)' == 'Legacy'" />
     <PackageReference Include="CefSharp.WinForms" Version="152.0.150" Condition="'$(BrowserFlavor)' != 'Legacy'" />
     <None Update="Assets\**\*" CopyToOutputDirectory="Always" />

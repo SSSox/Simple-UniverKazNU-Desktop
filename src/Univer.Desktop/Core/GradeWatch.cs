@@ -247,8 +247,13 @@ namespace Univer.Desktop.Core
             {
                 if (kind != 0)
                 {
-                    var value = GradeSheet.Fold(WebUtility.HtmlDecode(text.ToString()));
-                    if (kind == 1) { var m = Heading.Match(value); if (m.Success) course = m.Groups[1].Value.Trim(); }
+                    var decoded = WebUtility.HtmlDecode(text.ToString());
+                    var value = GradeSheet.Fold(decoded);
+                    if (kind == 1)
+                    {
+                        var m = Heading.Match(Regex.Replace(decoded, @"\s+", " ").Trim());
+                        if (m.Success) { var name = GradeSheet.Fold(m.Groups[1].Value); course = name.Length > 0 ? name : null; }
+                    }
                     else if (kind == 2) { var m = Period.Match(value); if (m.Success && periods.Count > 0) { periods.Pop(); periods.Push(Regex.Replace(m.Groups[1].Value, @"\s+", "")); } }
                     else if (kind == 3 && course != null && Number.IsMatch(value) && works.Count < MaxWorks)
                         works.Add(new GradeWork { Course = course, Period = periods.Count > 0 ? periods.Peek() : "", Label = title, Value = value });

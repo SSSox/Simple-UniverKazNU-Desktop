@@ -105,7 +105,9 @@
                 // a successful AJAX result must not become another password submission.
             }
             if (ajax.agreement.state === 'pending' && ajax.agreement.doc === doc && endpoint(settings, '/user/setagree')) {
-                ajax.agreement.state = 'success'; reportAjax('agreement');
+                try { ajax.agreement.state = JSON.parse(xhr.responseText).code === 1 ? 'success' : 'failure'; }
+                catch (_) { ajax.agreement.state = 'failure'; }
+                reportAjax('agreement');
             }
         });
         jq(doc).bind('ajaxError.univerApp', function (_, xhr, settings) {
@@ -341,9 +343,10 @@
             if (e.clicked || ajax.reauth.state === 'pending') return 'wait';
             if (!target || !target.ready || target.attempt !== 1 || e.id !== challenge) return 'not-ready';
             if (!credentialTarget(target, 'modal_auth_frm')) return 'not-ready';
-            // Do not replace the account bound by the site's readonly reauthentication field.
+            // Do not replace the account the site bound, whether its login field is readonly or editable.
             // The site may show the login in another case or with spaces around it (as Android compares); it is only read.
-            if (target.login.readOnly && target.login.value.trim().toLowerCase() !== String(login).trim().toLowerCase()) return 'account-mismatch';
+            var visible = target.login.value.trim().toLowerCase(), saved = String(login).trim().toLowerCase();
+            if ((target.login.readOnly || visible) && visible !== saved) return 'account-mismatch';
             e.clicked = true; ajax.reauth = {state: 'pending', challenge: e.id, doc: target.form.ownerDocument};
             if (!target.login.readOnly) setValue(target.login, login);
             if (!credentialTarget(target, 'modal_auth_frm')) {

@@ -323,6 +323,7 @@ namespace Univer.Desktop.UI
         // «Показать в папке»: Explorer with the summary just saved selected; its folder when the file has gone.
         private void RevealReport()
         {
+            if (LockShown) return;
             try
             {
                 if (reportPath != null && File.Exists(reportPath)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + reportPath + "\"") { UseShellExecute = true });

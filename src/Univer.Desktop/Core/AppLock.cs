@@ -235,6 +235,9 @@ namespace Univer.Desktop.Core
         private readonly Func<DateTime> clock;
         private readonly int iterations;
         private readonly object gate = new object();
+        // A right PIN whose counter reset could not be written yet. The record stays at the wipe threshold on disk, so every
+        // load applies the reset in memory before any wipe check and the next store access writes it out.
+        private bool resetPending;
         public PinGuard(ILockStore store, Func<DateTime> clock = null, int iterations = PinHash.Iterations)
         { this.store = store; this.clock = clock ?? (() => DateTime.UtcNow); this.iterations = iterations; }
         // The wait still to run, or 0; an unreadable record has none.
@@ -242,7 +245,12 @@ namespace Univer.Desktop.Core
         {
             lock (gate)
             {
-                try { var record = store.Load(); return record == null ? 0 : PinLockout.Remaining(record.WaitMs, record.WaitStart, clock().Ticks); }
+                try
+                {
+                    var record = LoadForUse();
+                    if (record != null && resetPending) TrySavePendingReset(record);
+                    return record == null ? 0 : PinLockout.Remaining(record.WaitMs, record.WaitStart, clock().Ticks);
+                }
                 catch (Exception) { return 0; }
             }
         }
@@ -251,18 +259,54 @@ namespace Univer.Desktop.Core
         {
             lock (gate)
             {
-                try { var record = store.Load(); return record != null && PinLockout.ShouldWipe(record.Failures); }
+                try
+                {
+                    var record = LoadForUse();
+                    if (record != null && resetPending) TrySavePendingReset(record);
+                    return record != null && PinLockout.ShouldWipe(record.Failures);
+                }
                 catch (Exception) { return false; }
             }
         }
+        // Called by the window on its timer and on exit: writes a right PIN's reset without waiting for another guess.
+        public void SavePendingReset()
+        {
+            lock (gate)
+            {
+                if (!resetPending) return;
+                try
+                {
+                    var record = store.Load();
+                    if (record == null) { resetPending = false; return; }
+                    ClearCounter(record);
+                    store.Save(record);
+                    resetPending = false;
+                }
+                catch (Exception) { }
+            }
+        }
+        private LockRecord LoadForUse()
+        {
+            var record = store.Load();
+            if (record != null && resetPending) ClearCounter(record);
+            return record;
+        }
+        private void TrySavePendingReset(LockRecord record)
+        {
+            if (!resetPending) return;
+            ClearCounter(record);
+            try { store.Save(record); resetPending = false; }
+            catch (Exception) { }
+        }
+        private static void ClearCounter(LockRecord record) { record.Failures = 0; record.WaitStart = 0; record.WaitMs = 0; }
         public PinResult Guess(string pin)
         {
             lock (gate)
             {
                 LockRecord record;
-                try { record = store.Load(); }
+                try { record = LoadForUse(); }
                 catch (Exception) { return new PinResult(PinOutcome.Unavailable); }
-                if (record == null) return new PinResult(PinOutcome.Unavailable);
+                if (record == null) { resetPending = false; return new PinResult(PinOutcome.Unavailable); }
                 byte[] salt, hash = null, wrapped = null, account = null;
                 try
                 {
@@ -277,7 +321,7 @@ namespace Univer.Desktop.Core
                 var wait = PinLockout.Remaining(record.WaitMs, record.WaitStart, clock().Ticks);
                 if (wait > 0) return new PinResult(PinOutcome.Wait, PinLockout.AttemptsLeft(record.Failures), wait);
                 record.Failures++;
-                try { store.Save(record); }
+                try { store.Save(record); resetPending = false; }
                 catch (Exception) { return new PinResult(PinOutcome.Failed, PinLockout.AttemptsLeft(record.Failures - 1)); }
                 var key = PinPolicy.WellFormed(pin) ? PinHash.Derive(pin, salt, record.Iterations) : new byte[0];
                 // The newer record has no hash to compare: the right PIN is the one whose key opens the data key.
@@ -295,17 +339,20 @@ namespace Univer.Desktop.Core
                         // guess was right, so it is taken back from the count: a later tenth must not end the PIN for it.
                         Array.Clear(opened, 0, opened.Length);
                         record.Failures--;
-                        try { store.Save(record); } catch (Exception) { }
+                        try { store.Save(record); resetPending = false; } catch (Exception) { }
                         return new PinResult(PinOutcome.Unavailable);
                     }
-                    record.Failures = 0; record.WaitStart = 0; record.WaitMs = 0;
+                    ClearCounter(record);
                     // The guess was counted before the check; a counter left raised would end the account on a later
-                    // tenth count, so the reset is tried again when another program briefly holds the file.
+                    // tenth count, so the reset is tried again when another program briefly holds the file. If it still
+                    // cannot be written, the next store access retries it and loads the record as reset first.
+                    var resetSaved = false;
                     for (var attempt = 0; attempt < 4; attempt++)
                     {
-                        try { store.Save(record); break; }
+                        try { store.Save(record); resetSaved = true; break; }
                         catch (Exception) { if (attempt < 3) System.Threading.Thread.Sleep(100 * (attempt + 1)); }
                     }
+                    resetPending = !resetSaved;
                     Remember(opened);
                     return new PinResult(PinOutcome.Success) { Account = saved, Legacy = wrapped == null };
                 }
@@ -334,7 +381,7 @@ namespace Univer.Desktop.Core
             {
                 var record = new LockRecord { Salt = Convert.ToBase64String(salt), Key = Convert.ToBase64String(PinSeal.Seal(kek, data, PurposeKey)), Iterations = iterations,
                     Account = account == null ? null : Convert.ToBase64String(SealAccount(data, account)) };
-                lock (gate) { store.Save(record); Remember((byte[])data.Clone()); }
+                lock (gate) { store.Save(record); resetPending = false; Remember((byte[])data.Clone()); }
             }
             finally { Array.Clear(kek, 0, kek.Length); Array.Clear(data, 0, data.Length); }
         }
@@ -346,10 +393,11 @@ namespace Univer.Desktop.Core
             lock (gate)
             {
                 if (dataKey == null) return false;
-                var record = store.Load();
-                if (record == null || record.Key == null) return false;
+                var record = LoadForUse();
+                if (record == null || record.Key == null) { if (record == null) resetPending = false; return false; }
                 record.Account = account == null ? null : Convert.ToBase64String(SealAccount(dataKey, account));
                 store.Save(record);
+                resetPending = false;
                 return true;
             }
         }
@@ -364,12 +412,25 @@ namespace Univer.Desktop.Core
                 if (result.Outcome != PinOutcome.Success) return result;
                 try { restore?.Invoke(result.Account); }
                 catch (Exception) { return new PinResult(PinOutcome.Failed, PinLockout.AttemptsLeft(0)); }
-                store.Remove(); Remember(null);
+                store.Remove(); resetPending = false; Remember(null);
                 return result;
             }
         }
         // After the account was ended (ten wrong guesses or a forgotten PIN), or the saved account was removed.
-        public void Forget() { lock (gate) { store.Remove(); Remember(null); } }
+        public void Forget() { lock (gate) { store.Remove(); resetPending = false; Remember(null); } }
+        // The retry of a pending PIN record removal runs under the same gate as a new or changed PIN: the marked record
+        // is identified and, if it is still the one on disk, removed in one step, so a replacement PIN saved meanwhile is
+        // never deleted by an old marker. Throws when the record cannot be removed right now.
+        public LockClearDecision RetryForget(Func<LockClearDecision> decide)
+        {
+            lock (gate)
+            {
+                var decision = decide();
+                if (decision != LockClearDecision.Remove) return decision;
+                store.Remove(); resetPending = false; Remember(null);
+                return decision;
+            }
+        }
         // Whether this run opened the data key (a right PIN on a newer record, or a PIN set or changed now).
         public bool Opened { get { lock (gate) return dataKey != null; } }
 

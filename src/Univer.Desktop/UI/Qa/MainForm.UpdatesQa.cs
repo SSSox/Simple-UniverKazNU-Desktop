@@ -18,8 +18,8 @@ namespace Univer.Desktop.UI
         // A synthetic release: nothing reaches GitHub.
         private sealed class UpdatesQaTransport : HttpMessageHandler
         {
-            private readonly byte[] setup; private readonly string checksum;
-            public UpdatesQaTransport(byte[] setup, string checksum) { this.setup = setup; this.checksum = checksum; }
+            private readonly byte[] setup; private readonly string checksum; private readonly byte[] signature;
+            public UpdatesQaTransport(byte[] setup, string checksum, byte[] signature = null) { this.setup = setup; this.checksum = checksum; this.signature = signature ?? Encoding.UTF8.GetBytes("qa-signature"); }
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
             {
                 var url = request.RequestUri.AbsoluteUri;
@@ -29,15 +29,20 @@ namespace Univer.Desktop.UI
                     redirect.Headers.Location = new Uri(Updates.ReleasePage("9.9.9"));
                     return Task.FromResult(redirect);
                 }
-                var body = url.EndsWith(".sha256", StringComparison.Ordinal) ? Encoding.UTF8.GetBytes(checksum + "  setup.exe") : setup;
+                var body = url.EndsWith(".sha256", StringComparison.Ordinal) ? Encoding.UTF8.GetBytes(checksum + "  setup.exe") :
+                    url.EndsWith(".sig", StringComparison.Ordinal) ? signature : setup;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
             }
         }
-        private UpdateService UpdatesQaService(string root, byte[] setup, string checksum, bool installed)
+        private static bool QaSignature(string hash, byte[] signature)
+        {
+            return signature != null && Encoding.UTF8.GetString(signature) == "qa-signature";
+        }
+        private UpdateService UpdatesQaService(string root, byte[] setup, string checksum, bool installed, byte[] signature = null)
         {
             Directory.CreateDirectory(root);
             var application = Path.Combine(root, "application.txt"); File.WriteAllText(application, "Unsigned fixture.");
-            return new UpdateService(new UpdateClient(new UpdatesQaTransport(setup, checksum)), Path.Combine(root, "updates"), application, AppInfo.Version, AppInfo.Flavor, AppInfo.Architecture, installed, null, null, 0);
+            return new UpdateService(new UpdateClient(new UpdatesQaTransport(setup, checksum, signature)), Path.Combine(root, "updates"), application, AppInfo.Version, AppInfo.Flavor, AppInfo.Architecture, installed, null, null, 0, QaSignature);
         }
         private async Task WaitQaAsync(Func<bool> done)
         {
@@ -105,6 +110,20 @@ namespace Univer.Desktop.UI
                     await Task.Delay(40);
                     Check(!form.IsDisposed && form.Visible && form.SetupPath == null && form.ErrorForQa == Strings.Get("updateVerifyFailed", "ru") && form.InstallForQa.Visible,
                         "a damaged file is deleted, the window explains it and offers Install again", results);
+                    form.Dispose();
+                }
+            }
+            using (var service = UpdatesQaService(root, setup, checksum, true, Encoding.UTF8.GetBytes("wrong-signature")))
+            {
+                await service.CheckAsync();
+                using (var form = new UpdateForm(service, "ru"))
+                {
+                    form.Opacity = 0; form.Show(this); await Task.Delay(40);
+                    form.InstallForQa.PerformClick();
+                    await WaitQaAsync(() => service.Failure != UpdateFailure.None);
+                    await Task.Delay(40);
+                    Check(!form.IsDisposed && form.Visible && form.SetupPath == null && form.ErrorForQa == Strings.Get("updateSignatureFailed", "ru") && form.InstallForQa.Visible,
+                        "an installer without a valid release signature is rejected and the window offers Install again", results);
                     form.Dispose();
                 }
             }

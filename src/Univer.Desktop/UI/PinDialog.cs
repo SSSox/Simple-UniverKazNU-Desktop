@@ -6,7 +6,7 @@ using Univer.Desktop.Core;
 
 namespace Univer.Desktop.UI
 {
-    internal enum PinDialogMode { Create, Change, Disable }
+    internal enum PinDialogMode { Create, Change, Disable, Confirm }
     // Setting, changing or turning off the PIN from Settings. A new PIN is typed twice and easy ones are refused; the current
     // PIN is checked by the host and counts toward the same waits and tenth-guess end as the lock screen.
     internal sealed class PinDialog : Form
@@ -26,7 +26,7 @@ namespace Univer.Desktop.UI
         public PinDialog(PinDialogMode mode, string language, Func<string, Task<PinResult>> verify, float zoom = 1f)
         {
             this.mode = mode; this.language = language; this.verify = verify; verified = mode == PinDialogMode.Create;
-            Text = Strings.Get(mode == PinDialogMode.Disable ? "securityDisableTitle" : mode == PinDialogMode.Change ? "securityChange" : "offerPinSet", language);
+            Text = Strings.Get(mode == PinDialogMode.Disable ? "securityDisableTitle" : mode == PinDialogMode.Change ? "securityChange" : mode == PinDialogMode.Confirm ? "showPassword" : "offerPinSet", language);
             Font = Theme.Font(Theme.Body); ForeColor = Theme.Ink; BackColor = Theme.Surface; Theme.Window(this);
             AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
@@ -53,7 +53,7 @@ namespace Univer.Desktop.UI
         }
         private void Render(string messageKey, bool error = true)
         {
-            if (!verified) pad.SetTexts("lockVerifyTitle", mode == PinDialogMode.Disable ? "securityDisableMessage" : null, null, language);
+            if (!verified) pad.SetTexts("lockVerifyTitle", mode == PinDialogMode.Disable ? "securityDisableMessage" : mode == PinDialogMode.Confirm ? "securityRevealMessage" : null, null, language);
             else if (first == null) pad.SetTexts(mode == PinDialogMode.Change ? "lockNewTitle" : "lockCreateTitle", "lockCreateHint", null, language);
             else pad.SetTexts("lockConfirmTitle", "lockCreateHint", null, language);
             if (messageKey != null) pad.ShowKey(messageKey, error); else pad.ShowMessage("", false);
@@ -72,7 +72,7 @@ namespace Univer.Desktop.UI
                 switch (result.Outcome)
                 {
                     case PinOutcome.Success:
-                        if (mode == PinDialogMode.Disable) { DialogResult = DialogResult.OK; return; }
+                        if (mode == PinDialogMode.Disable || mode == PinDialogMode.Confirm) { DialogResult = DialogResult.OK; return; }
                         verified = true; Render(null); return;
                     case PinOutcome.Wiped: Wiped = true; DialogResult = DialogResult.Abort; return;
                     case PinOutcome.Wait: Render(null); pad.Wait(result.WaitMs); return;

@@ -129,6 +129,9 @@ namespace Univer.Desktop.UI
         public Func<IWin32Window, Task<bool>> SetPin { get; set; }
         public Func<IWin32Window, Task<bool>> ChangePin { get; set; }
         public Func<IWin32Window, Task<bool>> DisablePin { get; set; }
+        // Under a PIN the saved password is shown only after the PIN, once per window.
+        public Func<IWin32Window, Task<bool>> ConfirmPin { get; set; }
+        private bool revealConfirmed;
         private bool PinOn { get { return PinSet != null && PinSet(); } }
         public string SelectedTheme { get { return theme; } }
         public SettingsForm(Credentials credentials, Preferences prefs, bool firstLaunch = false, UpdateService updates = null, float zoom = 1f)
@@ -216,7 +219,14 @@ namespace Univer.Desktop.UI
             pinDisable.Click += async (s, e) => await PinAsync(DisablePin);
             accountTab.Click += (s, e) => ShowTab(false); viewTab.Click += (s, e) => ShowTab(true); appTab.Click += (s, e) => ShowPanel(appPanel);
             login.Input.TextChanged += (s, e) => { UpdateFooter(); ClearError(); }; password.Input.TextChanged += (s, e) => { UpdateFooter(); ClearError(); };
-            password.Reveal.Click += (s, e) => UpdateRevealLabel();
+            password.RevealChanged += (s, e) => UpdateRevealLabel();
+            password.BeforeReveal = async () =>
+            {
+                if (!PasswordReveal.AsksPin(PinOn, password.Input.UseSystemPasswordChar, revealConfirmed, original?.Password)) return true;
+                if (ConfirmPin == null) return false;
+                revealConfirmed = await ConfirmPin(this);
+                return revealConfirmed && !IsDisposed;
+            };
             save.Click += async (s, e) => await CommitAsync(SettingsAction.Save);
             // Signing out also removes the saved login and password: a sign-out that kept them protected nothing, since
             // anyone at the computer could sign in again with them, and the PIN is what guards a computer left open.
@@ -340,7 +350,8 @@ namespace Univer.Desktop.UI
             // Docked right, the last added sits rightmost: Change, then Turn off at the edge.
             pinSlot.Controls.Add(pinSet); pinSlot.Controls.Add(pinChange); pinSlot.Controls.Add(pinGap); pinSlot.Controls.Add(pinDisable);
             securitySheet.Controls.Add(pinSlot); appPanel.Controls.Add(securitySheet);
-            externalLinks.Checked = prefs.ExternalLinks; AddToggle(linksSheet, externalLinks, 0, wide);
+            externalLinks.Checked = AppInfo.Flavor == "Legacy" || prefs.ExternalLinks; externalLinks.Enabled = AppInfo.Flavor != "Legacy";
+            AddToggle(linksSheet, externalLinks, 0, wide);
             linksSheet.SetBounds(TextInput.Ring, appSheet.Bottom + 12, Inner, RowHeight * 2); linksSheet.DesignHeight = RowHeight * 2; linksSheet.Lines = new[] { RowHeight };
             AddRow(linksSheet, webDataTitle, webDataHint, RowHeight, wide - 132);
             webDataClear.Look = ButtonLook.Outline; AddSlot(linksSheet, RowHeight + 14, 120, webDataClear);

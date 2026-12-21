@@ -63,6 +63,52 @@ test('the red count next to a menu link is a notification; a red link or an unma
   assert.equal(p.d.body.innerHTML, before, 'reading never changes the page');
 });
 
+test('background page reads refuse redirects', async () => {
+  const p = page(shell(rows), 'https://univer.kaznu.kz/student/rating/', { routes: routesFor('done', '') });
+  const fetch = p.w.fetch, redirects = [];
+  p.w.fetch = (address, options) => { redirects.push(options && options.redirect); return fetch(address); };
+  scan(p); await settle();
+  assert.deepEqual(p.requests, ['/student/rating/208', '/student/rating/207']);
+  assert.deepEqual(redirects, ['error', 'error']);
+  p.w.close();
+});
+
+test('switching to Original cancels the presentation check but not native background reads', async () => {
+  const p = page(shell(rows), 'https://univer.kaznu.kz/student/rating/', { routes: routesFor('done', '') });
+  const started = [], signals = [];
+  p.w.fetch = (address, options) => {
+    started.push(address); signals.push(options.signal);
+    return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  };
+  p.w.__univerNoticesV1.present(true);
+  p.w.__univerNoticesV1.check();
+  assert.deepEqual(started, ['/student/rating/208']);
+  p.w.__univerNoticesV1.present(false);
+  assert.equal(signals[0].aborted, true, 'the pending presentation read is cancelled');
+  await settle();
+  assert.deepEqual(started, ['/student/rating/208'], 'no further detail page is requested after cancellation');
+  assert.equal(p.sent.length, 0);
+  p.w.close();
+
+  const native = page(shell('<p>Бакалавр</p>'), 'https://univer.kaznu.kz/student/bachelor/', { routes: routesFor('done', '') });
+  const original = native.w.fetch, reads = [], holds = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  native.w.fetch = async (address, options) => {
+    reads.push(address); holds.push(options.signal);
+    await gate;
+    return original(address, options);
+  };
+  scan(native, true);
+  assert.ok(reads.length > 0, 'native scanning started');
+  native.w.__univerNoticesV1.present(false);
+  assert.ok(holds.every(signal => !signal.aborted), 'native background reads are independent of the reading layout');
+  release();
+  await settle();
+  assert.ok(messages(native).some(message => message.kind === 'done'), 'the background scan finishes');
+  native.w.close();
+});
+
 test('a questionnaire stays open if any of its detail rows is unanswered', async () => {
   const p = page(shell(rows), 'https://univer.kaznu.kz/student/rating/', { routes: routesFor('done', '') });
   const fetch = p.w.fetch;

@@ -8,5 +8,8 @@
   },
   "devDependencies": {
     "jsdom": "22.1.0"
+  },
+  "overrides": {
+    "ws": ">=8.23.0"
   }
 }

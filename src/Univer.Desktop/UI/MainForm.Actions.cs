@@ -28,7 +28,7 @@ namespace Univer.Desktop.UI
                     form.StartupState = ReadAutostart();
                     form.ApplyAsync = (action, next, language, readable) => ApplySettingsAsync(action, next, language, readable, form.Tray, form.Animations, form.SelectedTheme, form.ExternalLinks, form.StartupChanged ? form.Startup : (bool?)null, form.Reminders, form.ReminderLead, form.Grades, form.GradeInterval, form.StartPage);
                     form.ClearWebData = ClearWebDataAsync; form.SaveDiagnostics = SaveDiagnosticsAsync;
-                    form.PinSet = () => PinSet; form.SetPin = SetPinAsync; form.ChangePin = ChangePinAsync; form.DisablePin = DisablePinAsync;
+                    form.PinSet = () => PinSet; form.SetPin = SetPinAsync; form.ChangePin = ChangePinAsync; form.DisablePin = DisablePinAsync; form.ConfirmPin = ConfirmPinAsync;
                     form.ShowDialog(this);
                     // Closing first launch with X also means manual login, never implicit credential saving.
                     if (first && form.Action == SettingsAction.None) await ApplySettingsAsync(SettingsAction.Manual, null, prefs.Language, prefs.Readable);
@@ -50,9 +50,10 @@ namespace Univer.Desktop.UI
             {
                 if (logout) { await EndSessionAsync(true); return !closing; }
                 var change = action == SettingsAction.Manual ? SettingsChange.AppearanceOnly : SettingsDecision.Classify(credentials, next, prefs.AutoLoginPaused || guard.Stopped);
-                var updated = prefs.Clone(); updated.Language = language; updated.Readable = readable; if (tray.HasValue) updated.Tray = tray.Value; if (animations.HasValue) updated.Animations = animations.Value; if (theme != null) updated.Theme = ThemeChoice.Normalize(theme); if (externalLinks.HasValue) updated.ExternalLinks = externalLinks.Value;
+                var updated = prefs.Clone(); updated.Language = language; updated.Readable = readable; if (tray.HasValue) updated.Tray = tray.Value; if (animations.HasValue) updated.Animations = animations.Value; if (theme != null) updated.Theme = ThemeChoice.Normalize(theme); if (externalLinks.HasValue) updated.ExternalLinks = SettingsDecision.SavedExternalLinks(AppInfo.Flavor == "Legacy", prefs.ExternalLinks, externalLinks.Value);
                 if (reminders.HasValue) updated.Reminders = reminders.Value; if (reminderLead.HasValue) updated.ReminderLead = ClassReminders.Lead(reminderLead.Value);
                 if (grades.HasValue) updated.Grades = grades.Value; if (gradeInterval.HasValue) updated.GradeInterval = GradeNotice.Interval(gradeInterval.Value); if (startPage != null) updated.StartPage = StartPages.Normalize(startPage);
+                if (grades.HasValue && !grades.Value && prefs.Grades) updated.GradesClearPending = true;
                 if (action == SettingsAction.Manual) updated.AutoLoginPaused = true;
                 if (change != SettingsChange.AppearanceOnly)
                 {
@@ -62,7 +63,8 @@ namespace Univer.Desktop.UI
                     automation.Navigating(); guard.Stop(); prefs.AutoLoginPaused = true; SyncKeptCopies();
                     // Persist the stop before replacing credentials or clearing the browser, and with it the mark that the
                     // old session still has to go: a run that ends before the profiles are replaced is finished by the next.
-                    updated.AutoLoginPaused = true; updated.SessionClearPending = true; await CommitPreferencesAsync(updated); guard.Stop();
+                    updated.AutoLoginPaused = true; updated.SessionClearPending = true; updated.DownloadsClearPending = true;
+                    updated.DownloadsGeneration = Math.Max(0, prefs.DownloadsGeneration) + 1; await CommitPreferencesAsync(updated); guard.Stop();
                     if (change == SettingsChange.NewCredentials) { await SaveAccountAsync(next); credentials = next; }
                     // The new session is paused until the rotation ends, and then signs in by itself.
                     rotated = true; accountStarting = true;
@@ -112,7 +114,8 @@ namespace Univer.Desktop.UI
         }
         private async Task EndSessionAsync(bool remove)
         {
-            var stopped = prefs.Clone(); stopped.AutoLoginPaused = true; stopped.SessionClearPending = true;
+            var stopped = prefs.Clone(); stopped.AutoLoginPaused = true; stopped.SessionClearPending = true; stopped.DownloadsClearPending = true;
+            stopped.DownloadsGeneration = Math.Max(0, prefs.DownloadsGeneration) + 1;
             // The session ends here, before the first write below can return: a tick that began before this point must not
             // act on the old page while the pause is written, when the rotation flag and the epoch are still unchanged.
             sessionEnding = true;
@@ -146,7 +149,15 @@ namespace Univer.Desktop.UI
             var replaced = false;
             try
             {
+                // The cleanup marker is durable before any file is touched; a failed clear stays pending for the next start.
+                if (!prefs.DownloadsClearPending)
+                {
+                    prefs.DownloadsClearPending = true;
+                    prefs.DownloadsGeneration = Math.Max(0, prefs.DownloadsGeneration) + 1;
+                    await storage.SavePreferencesAsync(prefs);
+                }
                 await ClearNoticesAsync(); await ClearScheduleAsync(); await ClearExamsAsync(); await ClearGradesAsync(); await ClearLastGradesAsync();
+                prefs.DownloadsClearPending = !await ClearDownloadHistoryAsync();
                 prefs.KeptCopiesClearPending = KeptCopyDeletesPending;
                 var manager = context.GetCookieManager(null);
                 await TaskDeadline.AwaitAsync(manager.DeleteCookiesAsync(), TimeSpan.FromSeconds(8), stopping);
@@ -164,6 +175,7 @@ namespace Univer.Desktop.UI
                 var clean = prefs.Clone(); clean.Profile = Guid.NewGuid().ToString("N"); clean.WebProfile = Guid.NewGuid().ToString("N"); clean.AutoLoginPaused = true; clean.SessionClearPending = false;
                 await CommitPreferencesAsync(clean);
                 stopping.ThrowIfCancellationRequested();
+                if (history != null) history.Generation = clean.DownloadsGeneration;
                 CreateSession(); replaced = true; messages.NewSession(); lastGet = SitePolicy.Home; lastMethod = "GET";
                 await storage.CleanOldProfilesAsync(clean.Profile); await storage.CleanOldWebProfilesAsync(clean.WebProfile);
             }
@@ -178,6 +190,7 @@ namespace Univer.Desktop.UI
             CloseBrowsers(); context?.Dispose(); context = null;
             var fresh = prefs.Clone(); fresh.Profile = Guid.NewGuid().ToString("N"); fresh.WebProfile = Guid.NewGuid().ToString("N");
             fresh.AutoLoginPaused = true; fresh.SessionClearPending = false; prefs = fresh;
+            if (history != null) history.Generation = fresh.DownloadsGeneration;
             CreateSession(); messages.NewSession(); lastGet = SitePolicy.Home; lastMethod = "GET";
             QueueAsync(SavePreferencesAsync);
         }
@@ -217,7 +230,7 @@ namespace Univer.Desktop.UI
         // again: the user chose "Download again" for a file the list already has.
         private async Task DownloadAsync(string url, string suggestedName = null, bool again = false, bool userGesture = false)
         {
-            if (closing || rotating || commandBusy) return;
+            if (LockShown || closing || rotating || commandBusy) return;
             var browser = Active; var service = downloads;
             var agent = await AutomationController.EvaluateAsync(browser, "navigator.userAgent");
             if (string.IsNullOrWhiteSpace(suggestedName))
@@ -227,7 +240,7 @@ namespace Univer.Desktop.UI
                     "(function(){var a=Array.from(document.querySelectorAll('a[href]')).find(function(a){return a.href===" + encoded + ";});return a?(a.getAttribute('download')||a.textContent.trim()):'';})()");
             }
             // A logout or credential change that began during the page reads ends this download before it starts.
-            if (service != downloads || closing || rotating || commandBusy) return;
+            if (service != downloads || closing || rotating || commandBusy || LockShown) return;
             var key = DownloadKeys.Of(url); var source = document == null ? siteTitle : "";
             // A file already downloaded and still on disk: offer it instead of saving a second copy.
             var earlier = again || url == resumedUrl ? null : history?.Downloaded(key, suggestedName, source);
@@ -235,20 +248,20 @@ namespace Univer.Desktop.UI
             if (downloadProbe != null && downloadProbe(url)) return;
             // A UMKD file goes to its course and section under "Univer УМКД"; the page says which they are.
             var folder = SitePolicy.ProtectedDownload(url) ? StudyMaterials.Folder(document == null ? await AutomationController.EvaluateAsync(browser, StudyMaterials.Place(url)) : null) : null;
-            if (service != downloads || closing || rotating || commandBusy) return;
+            if (service != downloads || closing || rotating || commandBusy || LockShown) return;
             string link = null;
             var result = await service.DownloadAsync(url, browser?.Address, agent, suggestedName, source, key, folder, found => link = found);
             // Only the original click may open a teacher's link; a script may still request a native file download.
             if (result == "studyLink")
             {
-                if (service != downloads || closing || rotating) return;
+                if (service != downloads || closing || rotating || LockShown) return;
                 if (!userGesture) { SetStatus("offOrigin"); return; }
                 if (SitePolicy.OpenMaterialLink(url, link, userGesture)) OpenWebLink(link); else SetStatus("externalBlocked");
                 return;
             }
             // Nothing was saved and nothing keeps running, so the click gets an answer instead of silence.
             if (result == "offOrigin" || result == "downloadBusy") { SetStatus(result); return; }
-            if (result != "downloadLogin" || service != downloads || closing || rotating || browser != Active || browser == null || browser.IsDisposed) return;
+            if (result != "downloadLogin" || service != downloads || closing || rotating || LockShown || browser != Active || browser == null || browser.IsDisposed) return;
             // The server ended the session behind an idle page. With saved sign-in, reload the page so the usual login
             // automation signs in again, then repeat this GET once; an explicit logout or a stopped guard stays manual.
             // A section waiting for its sign-in keeps its place: the same sign-in serves the student's next click.
@@ -264,11 +277,13 @@ namespace Univer.Desktop.UI
         private Func<string, bool> downloadProbe;
         private void OpenDuplicate()
         {
+            if (LockShown) return;
             var pending = duplicate; duplicate = null; messages.Dismiss(); RenderFeedback();
             if (pending != null) ShowDownloads(pending.Earlier);
         }
         private void DownloadAgain()
         {
+            if (LockShown) return;
             var pending = duplicate; duplicate = null; messages.Dismiss(); RenderFeedback();
             if (pending != null) QueueAsync(() => DownloadAsync(pending.Url, pending.Name, true, userGesture: true));
         }
@@ -310,7 +325,7 @@ namespace Univer.Desktop.UI
         private void OpenHandOff(string url, string method, List<KeyValuePair<string, string>> fields)
         {
             System.Threading.Interlocked.Exchange(ref signOnUntil, 0);
-            if (closing) return;
+            if (LockShown || closing) return;
             try
             {
                 // Moodle in the app's own window is the answer itself: «Открытие Moodle…» leaves with it.
@@ -329,7 +344,7 @@ namespace Univer.Desktop.UI
         private string onlineTestReturn; private DateTime onlineTestReturnAt;
         private void OpenOnlineTest(string url)
         {
-            if (closing || main == null || main.IsDisposed || !SitePolicy.OnlineTestPortal(url)) return;
+            if (LockShown || closing || main == null || main.IsDisposed || !SitePolicy.OnlineTestPortal(url)) return;
             if (OpensInside(url)) ShowWeb(url); else External(url);
             main.Load(onlineTestReturn ?? SitePolicy.Origin + "/news/student");
             onlineTestReturn = null;
@@ -346,12 +361,12 @@ namespace Univer.Desktop.UI
             catch (Exception) { SetStatus("printFailed"); }
         }
         private void OpenDownloads()
-        { try { Process.Start(new ProcessStartInfo(DownloadService.DownloadsFolder()) { UseShellExecute = true }); } catch (Exception) { SetStatus("downloadFailed"); } }
+        { if (LockShown) return; try { Process.Start(new ProcessStartInfo(DownloadService.DownloadsFolder()) { UseShellExecute = true }); } catch (Exception) { SetStatus("downloadFailed"); } }
         private void External(string url)
-        { if (outsideProbe != null) outsideProbe(url); else OpenOutside(url); }
+        { if (LockShown) return; if (outsideProbe != null) outsideProbe(url); else OpenOutside(url); }
         private bool OpenOutside(string url)
         {
-            if (!SitePolicy.External(url)) return false;
+            if (LockShown || !SitePolicy.External(url)) return false;
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); return true; }
             catch (Exception) { SetStatus("externalError"); return false; }
         }
@@ -371,13 +386,14 @@ namespace Univer.Desktop.UI
         {
             var page = browser.Address; var epoch = sessionEpoch;
             var found = SitePolicy.StudyLink(url) ? await AutomationController.EvaluateAsync(browser, StudyMaterials.LinkCheck(url)) : null;
-            if (closing || epoch != sessionEpoch || browser.IsDisposed || browser != main || !SitePolicy.SamePage(browser.Address, page)) return;
+            if (closing || LockShown || epoch != sessionEpoch || browser.IsDisposed || browser != main || !SitePolicy.SamePage(browser.Address, page)) return;
             if (found != StudyMaterials.Found) { SetStatus("externalBlocked"); return; }
             OpenWebLink(url);
         }
         // A web link the user chose to follow.
         private void OpenWebLink(string url)
         {
+            if (LockShown) return;
             if (OpensInside(url)) { ShowWeb(url); return; }
             if (outsideProbe != null ? outsideProbe(url) : OpenOutside(url)) { openedHost = SitePolicy.Host(url); SetStatus("externalOpened"); }
         }
@@ -389,6 +405,7 @@ namespace Univer.Desktop.UI
         }
         private void SetZoom(int percent)
         {
+            if (LockShown) return;
             var previousZoom = zoomPercent;
             zoomPercent = Math.Max(50, Math.Min(200, percent));
             if (previousZoom != zoomPercent) MotionSurface.StopTree(this);
@@ -423,6 +440,7 @@ namespace Univer.Desktop.UI
             curtain.Reveal(); curtain = null;
         }
         private readonly BrowserMouse browserMouse;
+        private readonly PageWheel pageWheel = new PageWheel();
         private readonly WheelSteps wheelSteps = new WheelSteps();
         // Ctrl+wheel over the site or a shown file is the app zoom: one 10% step per wheel notch, as Ctrl+plus/minus.
         // time: the wheel message's own time, so a delay before this runs does not count as a pause.
@@ -460,19 +478,21 @@ namespace Univer.Desktop.UI
         }
         private void NavigateSection(string path)
         {
-            if (commandBusy || main == null) return;
+            if (LockShown || commandBusy || main == null) return;
             CloseWeb(); CloseDocument(); HideDownloads(); LeaveOffline();
             var target = SitePolicy.Origin + path;
             if (SitePolicy.PrintDocument(target)) { OpenDocument(target); return; }
             // A repeated click on the section that is already loading would queue another server request.
             if (main.IsLoading && string.Equals(lastGet, target, StringComparison.OrdinalIgnoreCase)) return;
+            // The sidebar's own «СДО Moodle» click is the student's gesture that opens the Moodle hand-off window.
+            if (SitePolicy.SingleSignOn(target)) BeginSignOn();
             main.Load(target);
         }
         // Toolbar refresh and F5 act on what is shown; the downloads page re-reads its list instead of the hidden site.
-        private void RefreshCurrent() { if (DownloadsVisible) { downloadsView.RefreshView(); QueueAsync(PruneDownloadsAsync); } else Retry(); }
+        private void RefreshCurrent() { if (LockShown) return; if (DownloadsVisible) { downloadsView.RefreshView(); QueueAsync(PruneDownloadsAsync); } else Retry(); }
         private void Retry()
         {
-            if (commandBusy || Active == null) return;
+            if (LockShown || commandBusy || Active == null) return;
             if (Active == main) LeaveOffline();
             recoverAt = null; recoveries = 0;
             error = false; messages.Retry(); automation.Retry(); RenderFeedback();

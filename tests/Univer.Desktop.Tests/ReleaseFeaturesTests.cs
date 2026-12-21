@@ -57,7 +57,24 @@ namespace Univer.Desktop.Tests
         [InlineData("https://user:pass@moodle.example.kz/", false)]
         [InlineData("javascript:alert(1)", false)]
         [InlineData("file:///C:/Windows/system32/cmd.exe", false)]
-        public void CanOpen_OnlyPlainHttps(string url, bool expected) { Assert.Equal(expected, SignOnPage.CanOpen(url)); }
+        [InlineData("https://127.0.0.1/", false)]
+        [InlineData("http://127.0.0.1/", false)]
+        [InlineData("https://localhost/", false)]
+        [InlineData("https://169.254.169.254/x", false)]
+        [InlineData("https://192.168.1.10/x", false)]
+        [InlineData("https://[::1]/", false)]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", false)]
+        public void CanOpen_OnlyPlainHttpsStudyHosts(string url, bool expected) { Assert.Equal(expected, SignOnPage.CanOpen(url)); }
+        [Theory]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", "GET", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", "get", true, false, true)]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", "GET", false, false, false)]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", "GET", true, true, false)]
+        [InlineData("https://univer.kaznu.kz/user/loginMoodle", "POST", true, false, false)]
+        [InlineData("https://univer.kaznu.kz/student/myschedule/", "GET", true, false, false)]
+        [InlineData("https://evil.test/user/loginMoodle", "GET", true, false, false)]
+        public void SingleSignOnClick_OnlyTheStudentsOwnGetArmsTheHandOff(string url, string method, bool userGesture, bool isRedirect, bool expected)
+        { Assert.Equal(expected, SitePolicy.SingleSignOnClick(url, method, userGesture, isRedirect)); }
         [Theory]
         [InlineData("GET", true, false, true)]
         [InlineData("GET", false, false, false)]
@@ -103,6 +120,63 @@ namespace Univer.Desktop.Tests
             for (var i = 0; i < DownloadHistory.Limit + 5; i++) history.Upsert(new DownloadRecord { FileName = "f" + i + ".pdf", State = DownloadState.Failed });
             Assert.Equal(DownloadHistory.Limit, history.Items.Count);
             Assert.Equal("f" + (DownloadHistory.Limit + 4) + ".pdf", history.Items[0].FileName);
+        }
+        [Fact]
+        public async System.Threading.Tasks.Task ClearAsync_EmptiesTheListAndFileButKeepsDownloadedFiles()
+        {
+            var downloaded = Path.Combine(root, "kept.pdf");
+            File.WriteAllText(downloaded, "synthetic fixture");
+            var history = new DownloadHistory(root);
+            history.Upsert(new DownloadRecord { Id = "a", FileName = "kept.pdf", Path = downloaded, State = DownloadState.Completed });
+            await history.SaveAsync();
+            Assert.Contains("kept.pdf", File.ReadAllText(Path.Combine(root, "downloads.json")));
+
+            await history.ClearAsync();
+
+            Assert.Empty(history.Items);
+            Assert.Empty(new DownloadHistory(root).Items);
+            var loaded = new DownloadHistory(root); loaded.Load(); Assert.Empty(loaded.Items);
+            Assert.True(File.Exists(downloaded));
+            Assert.Equal("synthetic fixture", File.ReadAllText(downloaded));
+        }
+        [Fact]
+        public void KeepAfterClear_KeepsDownloadsAddedByTheNewSession()
+        {
+            var records = new[] { new DownloadRecord { Id = "old" }, new DownloadRecord { Id = "new" }, null };
+            Assert.Equal(new[] { "new" }, DownloadHistory.KeepAfterClear(records, new[] { "old" }).Select(x => x.Id));
+            Assert.Equal(new[] { "old", "new" }, DownloadHistory.KeepAfterClear(records, new string[0]).Select(x => x.Id));
+        }
+        [Fact]
+        public void KeepAfterGeneration_KeepsOnlyRecordsOfTheNewSession()
+        {
+            var records = new[] { new DownloadRecord { Id = "old", Generation = 1 }, new DownloadRecord { Id = "new", Generation = 2 }, null };
+            Assert.Equal(new[] { "new" }, DownloadHistory.KeepAfterGeneration(records, 2).Select(x => x.Id));
+            Assert.Empty(DownloadHistory.KeepAfterGeneration(records, 0));
+        }
+        [Fact]
+        public async System.Threading.Tasks.Task ClearPreviousAsync_DropsOnlyTheEndedSessionsListAndPersistsNewRecords()
+        {
+            var history = new DownloadHistory(root);
+            history.Upsert(new DownloadRecord { Id = "old", FileName = "old.pdf", State = DownloadState.Completed });
+            history.Upsert(new DownloadRecord { Id = "new", FileName = "new.pdf", State = DownloadState.Completed });
+
+            Assert.True(await history.ClearPreviousAsync(new[] { "old" }));
+
+            Assert.Equal(new[] { "new" }, history.Items.Select(x => x.Id));
+            var loaded = new DownloadHistory(root); loaded.Load();
+            Assert.Equal(new[] { "new" }, loaded.Items.Select(x => x.Id));
+        }
+        [Fact]
+        public async System.Threading.Tasks.Task ClearPreviousAsync_WithNothingLeftDeletesTheFile()
+        {
+            var history = new DownloadHistory(root);
+            history.Upsert(new DownloadRecord { Id = "old", FileName = "old.pdf", State = DownloadState.Completed });
+            await history.SaveAsync();
+
+            Assert.True(await history.ClearPreviousAsync(new[] { "old" }));
+
+            Assert.Empty(history.Items);
+            Assert.False(File.Exists(Path.Combine(root, "downloads.json")));
         }
         [Theory]
         [InlineData("Лекция 1.PDF", "Pdf")]

@@ -9,10 +9,15 @@ function pointer(p, node, type, x, y) {
   const impl = jsdomUtils.implForWrapper(event); impl.isTrusted = true; impl.pointerId = 1;
   jsdomUtils.implForWrapper(node)._dispatch(impl);
 }
+function trustClick(p, node) {
+  const impl = jsdomUtils.implForWrapper(new p.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+  impl.isTrusted = true;
+  jsdomUtils.implForWrapper(node)._dispatch(impl);
+}
 const read = name => fs.readFileSync('src/Univer.Desktop/Assets/' + name, 'utf8');
 const scripts = ['page-common.js', 'univer-automation.js', 'news.js', 'study-links.js', 'attendance.js', 'overview.js', 'shortcuts.js', 'univer-layout.js', 'desktop.js'].map(read);
 
-function page(url) {
+function page(url, extraUseful = '') {
   const useful = ['https://lib.kaznu.kz/|Библиотека', '/user/loginMoodle|СДО Moodle', 'https://app.oqylyq.kz/|Oqylyq', 'https://open.kaznu.kz/|Open KazNU',
     'https://apps.apple.com/us/app/mobile-univer/id1|Univer (iOS)', 'https://play.google.com/store/apps/details?id=x|Univer (Android)',
     'https://omc.kaznu.kz/|Open Master Class', 'https://read.kz/|Читай'].map(v => v.split('|')).map(v => `<a href="${v[0]}" target="_blank">${v[1]}</a><br>`).join('');
@@ -24,7 +29,7 @@ function page(url) {
     '<li><a href="/student/transcript/">Транскрипт</a></li><li><a href="/student/attendance/full/">Журнал посещаемости</a></li>' +
     '<li><a id="messages" href="/my/messages/index/"> Сообщения </a></li><li><a href="/user/logout">Выход</a></li></ul></td></tr>' +
     '<tr><td class="bottom-center">Учёба</td></tr></table></td></tr></table></div>' +
-    '<h1>Новости</h1><div class="links" id="useful">' + useful + '</div></td></tr></table>';
+    '<h1>Новости</h1><div class="links" id="useful">' + useful + extraUseful + '</div></td></tr></table>';
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window, sent = [];
   Object.defineProperty(w.document, 'readyState', { value: 'complete', configurable: true });
@@ -381,5 +386,48 @@ test('every default tile has its own icon, never the generic link mark', () => {
   const icons = Array.from(p.d.querySelectorAll('.univer-app-quick .univer-app-tile .univer-app-link-icon')).slice(0, STARTER.length).map(n => n.style.getPropertyValue('--glyph'));
   const link = icons.filter(g => decodeURIComponent(g).indexOf('M10 14a4 4') >= 0);
   assert.equal(icons.length, STARTER.length); assert.deepEqual(link, []);
+  p.close();
+});
+
+test('pins accept named study hosts only, and encoded sign-in or logout paths never get a pin or a saved tile', () => {
+  const site = 'https://univer.kaznu.kz';
+  const p = page(site + '/news/student',
+    '<a href="https://127.0.0.1/">IP host</a><a href="http://localhost/">Local host</a><a href="/%75ser/logout">Encoded logout</a><a href="/student/..%20/user/logout">Parent logout</a><a href="http://teacher.example.org/page">Teacher page</a>');
+  const api = p.w.__univerShortcutsV1;
+  for (const bad of [site + '//user/logout', site + '/%75ser/logout', site + '/user/logout;x', site + '/user/LOGOUT',
+    site + '/user/login', site + '//user/login', site + '/student/..;/user/logout', site + '/student/..%20/user/logout',
+    site + '/student/%2e%2e/user/logout', 'https://127.0.0.1/', 'http://localhost/', 'http://[::1]/',
+    'https://169.254.169.254/latest/meta-data/', 'http://192.168.1.1/', 'http://10.0.0.1/'])
+    assert.equal(api.allowed(bad), false, bad);
+  for (const good of ['https://example.edu/', 'http://teacher.example.org/page', site + '/student/umkd/'])
+    assert.equal(api.allowed(good), true, good);
+  api.configure([{ title: 'IP host', url: 'https://127.0.0.1/' }, { title: 'Logout', url: site + '/%75ser/logout' },
+    { title: 'Study page', url: 'https://example.edu/' }]);
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  assert.ok(titles(p).includes('Study page'));
+  assert.ok(!titles(p).includes('IP host') && !titles(p).includes('Logout'));
+  const box = p.d.querySelector('.univer-app-useful');
+  const links = Array.from(box.querySelectorAll('li>a')).map(a => a.href);
+  assert.ok(links.includes('http://teacher.example.org/page/') || links.includes('http://teacher.example.org/page'));
+  for (const bad of ['https://127.0.0.1/', 'http://localhost/', site + '/%75ser/logout', site + '/student/..%20/user/logout'])
+    assert.ok(!links.some(href => href === bad), bad);
+  p.close();
+});
+
+test('a refused pin leaves the home screen when the stored list comes back unchanged', () => {
+  const p = page('https://univer.kaznu.kz/news/student');
+  p.w.__univerShortcutsV1.configure([]);
+  p.w.__univerDesktop.apply(true, false, 'ru');
+  const box = p.d.querySelector('.univer-app-useful');
+  const li = Array.from(box.querySelectorAll('li')).find(row => row.querySelector('a').href === 'https://lib.kaznu.kz/');
+  const button = li.querySelector('.univer-app-pin');
+  trustClick(p, button);
+  assert.equal(p.sent.length, 1);
+  assert.equal(JSON.parse(p.sent[0].slice('univer-pin:'.length)).url, 'https://lib.kaznu.kz/');
+  assert.ok(titles(p).includes('Библиотека'), 'the page shows the pin while the background answers');
+  // The background refused the write, so storage still holds the same empty list. The next configure must reconcile it.
+  p.w.__univerShortcutsV1.configure([], [], []);
+  assert.ok(!titles(p).includes('Библиотека'), 'the refused optimistic pin is removed');
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
   p.close();
 });

@@ -15,7 +15,7 @@ namespace Univer.Desktop.Core
         }
         internal static string Subject(string path)
         {
-            try { return X509Certificate.CreateFromSignedFile(path).Subject; }
+            try { using (var certificate = X509Certificate.CreateFromSignedFile(path)) return certificate.Subject; }
             catch (CryptographicException) { return null; }
         }
         // Revocation is not checked: the file was just matched to its release, and a check would need the network again.

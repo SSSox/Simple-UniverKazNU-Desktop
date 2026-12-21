@@ -7,7 +7,7 @@ Everything needed to build the app from these sources: portable archives, instal
 ## Requirements
 
 - Windows 10 or 11.
-- [.NET SDK](https://dotnet.microsoft.com/download) (tested with 10.0.400). The app targets .NET Framework 4.5.2 (Legacy) and 4.6.2 (Modern), the tests 4.8; the required reference assemblies come from NuGet.
+- [.NET SDK](https://dotnet.microsoft.com/download) (tested with 10.0.400). The app targets .NET Framework 4.6.2 (Legacy and Modern), the tests 4.8; the required reference assemblies come from NuGet.
 - PowerShell 7 (`pwsh`); tested with 7.6.
 - Node.js and npm only for the page tests (`tests/dom`) and the extension checks (`tests/extension`).
 - Git only for `test-release-packaging.ps1`.
@@ -93,7 +93,7 @@ The installer checks install and remove the app in a separate folder and never t
 | --- | --- |
 | `build-release.ps1` | Build, packaging, checks and installer in one command |
 | `build.ps1` | Builds the variants (`-BuildOnly`), packages portable (`-SkipBuild`) or both |
-| `build-installer.ps1` | Installers from the portable archives and manifest |
+| `build-installer.ps1` | Installers from the portable archives and manifest; with the release key present, also signs them for the updater (`.sig`) |
 | `prepare-installer-tools.ps1` | Downloads and checks Inno Setup 7.1.0 into `tools\` |
 | `smoke.ps1` | Self-test of a built variant |
 | `smoke-installer.ps1` | Install, repair and uninstall of a finished installer in an isolated folder |

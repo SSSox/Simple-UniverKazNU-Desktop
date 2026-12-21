@@ -30,8 +30,6 @@ namespace Univer.Desktop.Web
     internal sealed class LocalFiles : ISchemeHandlerFactory
     {
         public const string Host = PreviewRoutes.Host;
-        // Converted Word documents never need scripts, frames or network access; their pictures come from the same host.
-        public const string DocumentPolicy = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
         // The PDF reader runs only the app's own scripts and PDF.js (with its WebAssembly image decoders and worker) and
         // reads only this host: the PDF itself and PDF.js's data files.
         public const string ReaderPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; " +
@@ -90,7 +88,7 @@ namespace Univer.Desktop.Web
         protected override bool OnBeforeBrowse(IWebBrowser chromium, IBrowser browser, IFrame frame, IRequest request, bool userGesture, bool isRedirect)
         {
             var url = request.Url ?? "";
-            if (LocalFiles.Owns(url) || url.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) || url == "about:blank" || url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)) return false;
+            if (LocalFiles.Owns(url) || PreviewRoutes.BuiltInViewer(url) || url == "about:blank" || url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)) return false;
             if (frame.IsMain && userGesture && SitePolicy.External(url)) external(url);
             return true;
         }

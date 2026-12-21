@@ -37,10 +37,11 @@ namespace Univer.Desktop.Core
         }
         public static PreviewDocument Convert(string path, PreviewOptions options, CancellationToken cancellation = default(CancellationToken))
         {
-            using (var archive = ZipFile.OpenRead(path)) return Convert(archive, options, cancellation);
+            using (var archive = OfficePackage.Open(path)) return Convert(archive, options, cancellation);
         }
         public static PreviewDocument Convert(ZipArchive archive, PreviewOptions options, CancellationToken cancellation = default(CancellationToken))
         {
+            OfficePackage.Check(archive);
             try { return SlideMarkup.Write(Read(archive, cancellation), options, cancellation); }
             catch (XmlException) { throw new InvalidDataException("Damaged presentation"); }
         }

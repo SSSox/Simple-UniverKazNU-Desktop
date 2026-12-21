@@ -36,7 +36,7 @@ namespace Univer.Desktop.UI
                     QaStep("navigation", () => NavigationQaAsync(qa, results)),
                     QaStep("document", () => DocumentQaAsync(qa, results)),
                     QaStep("presentation", () => PresentationQaAsync(qa, results)),
-                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("exam-need", () => ExamNeedQaAsync(qa, results)), QaStep("recbook", () => RecordBookQaAsync(qa, results)), QaStep("grade-calendar", () => GradeCalendarQaAsync(qa, results)), QaStep("debts", () => DebtsQaAsync(qa, results)), QaStep("advisor", () => AdvisorQaAsync(qa, results)), QaStep("credentials", () => CredentialsQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)), QaStep("assistant", () => AssistantQaAsync(qa, results)),
+                    QaStep("journal-works", () => JournalWorksQaAsync(qa, results)), QaStep("exam-need", () => ExamNeedQaAsync(qa, results)), QaStep("recbook", () => RecordBookQaAsync(qa, results)), QaStep("grade-calendar", () => GradeCalendarQaAsync(qa, results)), QaStep("debts", () => DebtsQaAsync(qa, results)), QaStep("advisor", () => AdvisorQaAsync(qa, results)), QaStep("credentials", () => CredentialsQaAsync(qa, results)), QaStep("gpa-calc", () => GpaCalcQaAsync(qa, results)), QaStep("wide-tables", () => WideTablesQaAsync(qa, results)), QaStep("assistant", () => AssistantQaAsync(qa, results)),
                     QaStep("form-download", () => FormDownloadQaAsync(results)),
                     QaStep("layout-load", () => LayoutLoadQaAsync(results)),
                     QaStep("downloads", () => DownloadsQaAsync(qa, results)),
@@ -198,10 +198,19 @@ namespace Univer.Desktop.UI
         // removes the old folder, and the button reports it.
         private async Task WebSettingsQaAsync(List<string> results)
         {
+#if LEGACY_ENGINE
+            // Legacy keeps the stored choice for Modern; its fixed-on switch must not write true into the shared file.
+            var stored = prefs.ExternalLinks;
+            Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, externalLinks: true) && prefs.ExternalLinks == stored && storage.LoadPreferences().ExternalLinks == stored,
+                "Legacy keeps the stored links choice when saving its fixed-on switch", results);
+            Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, externalLinks: false) && prefs.ExternalLinks == stored && storage.LoadPreferences().ExternalLinks == stored,
+                "Legacy keeps the stored links choice when the fixed switch is unchanged", results);
+#else
             Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, externalLinks: true) && prefs.ExternalLinks && storage.LoadPreferences().ExternalLinks,
                 "the system-browser choice for links is saved", results);
             Check(await ApplySettingsAsync(SettingsAction.Save, null, prefs.Language, prefs.Readable, externalLinks: false) && !prefs.ExternalLinks && !storage.LoadPreferences().ExternalLinks,
                 "links go back inside the app when the choice is turned off", results);
+#endif
             var before = prefs.WebProfile; var oldFolder = storage.WebProfilePath(before);
             Directory.CreateDirectory(oldFolder); File.WriteAllText(Path.Combine(oldFolder, "Cookies"), "synthetic fixture");
             using (var form = new SettingsForm(null, prefs))

@@ -77,7 +77,15 @@ namespace Univer.Desktop.Core
                     }
                 }
                 finally { foreach (var handle in held) handle.Dispose(); }
-                Directory.Delete(order[i], false);
+                // The emptied directory goes while its ancestors are held again, and only if it is still a plain directory.
+                var parents = HoldChain(Path.GetDirectoryName(order[i]));
+                if (parents == null) return;
+                try
+                {
+                    if ((File.GetAttributes(order[i]) & FileAttributes.ReparsePoint) != 0) return;
+                    Directory.Delete(order[i], false);
+                }
+                finally { foreach (var handle in parents) handle.Dispose(); }
             }
         }
         // Opens the path and each of its ancestors, from the drive down, as the entries themselves (a junction is opened,

@@ -323,6 +323,22 @@ test('Original and back in the same language reads the site no second time', asy
 
 // The day is over, so the next classes come from the following week; while that read runs the page is released. What it
 // finally read is not kept for the next visit.
+test('overview reads refuse redirects and release aborts them', async () => {
+  const dom = new JSDOM('<body><div id="l4"><table class="mt"><tr><td>x</td></tr></table></div></body>', {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
+  const w = dom.window, calls = [];
+  w.fetch = (url, init) => {
+    calls.push(init);
+    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  };
+  try {
+    w.eval(read('page-common.js')); w.eval(read('overview.js'));
+    w.__univerOverviewV1.apply('ru');
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(init => init.redirect === 'error'));
+    w.__univerOverviewV1.release();
+    assert.ok(calls.every(init => init.signal.aborted), 'release aborts every pending read');
+  } finally { w.close(); }
+});
 test('a following-week read that finishes after the page was released keeps no week', async () => {
   const week = subject => `<html><body><select id="weekSelect"><option selected value="/student/myschedule/2026/1/09.11.2026/15.11.2026/">09.11.2026 - 15.11.2026</option>
 <option value="/student/myschedule/2026/1/16.11.2026/22.11.2026/">16.11.2026 - 22.11.2026</option></select>

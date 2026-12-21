@@ -584,3 +584,34 @@ test('first syllabus open and reopen animate width, slide neighbours and compens
   assert.deepEqual(scrolls,[520],'first keyboard open compensates scroll');
   p.w.__univerStudyV1.release();p.w.__univerAttendanceV1.release();p.close();
 });
+test('an open article\'s «Свернуть» rides the window edge leaving the assistant\'s column, and takes the whole row in its own place',()=>{
+  const p=context(newsPage([newsRow('09','Длинная новость')]).replace('<table class="univer-app-news">','<table class="univer-app-news">')+'<button id="kc-launch">AI</button>','/news/student',news);
+  try{
+    p.d.documentElement.classList.add('univer-mobile');
+    newsGeometry(p,()=>2000); p.w.__univerNewsV1.apply('ru');
+    const body=p.d.querySelector('.univer-app-news-body'), button=p.d.querySelector('.univer-app-news-toggle'), cell=button.parentElement, chat=p.d.getElementById('kc-launch');
+    button.click(); assert.equal(button.getAttribute('aria-expanded'),'true');
+    let bodyBottom=1400;
+    body.getBoundingClientRect=()=>({width:720,top:-600,height:2000,bottom:bodyBottom});
+    button.getBoundingClientRect=()=>({left:180,right:900,top:740,bottom:784,width:720,height:44});
+    button.getClientRects=()=>[1];
+    cell.getBoundingClientRect=()=>({left:156,right:924,top:0,bottom:800,width:768});
+    cell.style.padding='0 24px';
+    cell.closest('tr').getBoundingClientRect=()=>({left:150,right:930,top:-620,bottom:820});
+    chat.getBoundingClientRect=()=>({left:880,right:940,top:720,bottom:780,width:60,height:60});
+    chat.getClientRects=()=>[1];
+    p.w.__univerNewsV1.dock();
+    assert.equal(button.getAttribute('data-univer-docked'),'true','the article goes on below the window');
+    assert.equal(button.style.getPropertyValue('--u-dock-room'),(900-880+12)+'px','ends 12 px before the assistant button');
+    assert.equal(button.style.getPropertyValue('--u-dock-left'),'30px'); assert.equal(button.style.getPropertyValue('--u-dock-right'),'30px');
+    // No assistant and no «Наверх»: the whole row.
+    chat.remove(); p.w.__univerNewsV1.dock();
+    assert.equal(button.style.getPropertyValue('--u-dock-room'),'0px');
+    // The article's end is in view: the button stands in its place.
+    bodyBottom=700; p.w.__univerNewsV1.dock();
+    assert.equal(button.getAttribute('data-univer-docked'),'false');
+    button.click(); p.w.__univerNewsV1.dock();
+    assert.equal(button.hasAttribute('data-univer-docked'),false,'a closed article has no fold to ride');
+    assert.equal(button.style.getPropertyValue('--u-dock-room'),'');
+  }finally{p.close();}
+});

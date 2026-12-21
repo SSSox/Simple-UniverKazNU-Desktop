@@ -1,7 +1,10 @@
 param(
     [ValidateSet('x64','x86','all')][string]$Platform = 'all',
     [ValidateSet('modern','legacy','all')][string]$BrowserFlavor = 'all',
-    [string]$ArtifactRoot
+    [string]$ArtifactRoot,
+    # Skips the update signature (<installer>.sig). CI passes it: SignPath changes the installers afterwards,
+    # so the workflow signs them in its own later step.
+    [switch]$NoSign
 )
 $ErrorActionPreference = 'Stop'
 $BrowserFlavor = $BrowserFlavor.ToLowerInvariant()
@@ -47,9 +50,9 @@ foreach ($flavor in $flavors) {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $payload)
         if ((Get-FileHash -LiteralPath (Join-Path $payload 'Univer.Desktop.exe') -Algorithm SHA256).Hash -ne $release[0].ExeSHA256) { throw 'Executable checksum mismatch.' }
-        $forbidden = @(Get-ChildItem -LiteralPath $payload -Recurse -Force | Where-Object { $_.Name -eq 'qa' -or $_.Name -like 'self-test.*' -or $_.Extension -in @('.log','.pdb','.dpapi') -or $_.Name -in @('credentials.bin','preferences.json','downloads.json','installation-id.txt','Browser','Browser-Modern','DawnCache','GPUCache','Cookies','Local State','AGENTS.md','SKILL.md','SKILLS.md','CLAUDE.md','GEMINI.md','.agents','.codex','.claude','.cursor') })
+        $forbidden = @(Get-ChildItem -LiteralPath $payload -Recurse -Force | Where-Object { $_.Name -eq 'qa' -or $_.Name -like 'self-test.*' -or $_.Name -like 'startup-*.jit' -or $_.Name -like '*-AGY.md' -or $_.Name -like '*-OPENCODE.md' -or $_.Name -eq '.security-review' -or $_.Extension -in @('.log','.pdb','.dpapi') -or $_.Name -in @('credentials.bin','preferences.json','downloads.json','notices.json','schedule.json','exams.json','grades.json','last-grades.json','page-shapes.json','credentials.remove','installation-id.txt','Browser','Browser-Modern','WebProfile','DawnCache','GPUCache','Cookies','Local State','AGENTS.md','SKILL.md','SKILLS.md','CLAUDE.md','GEMINI.md','.agents','.codex','.claude','.cursor') })
         if ($forbidden.Count) { throw 'Private or QA files found in release.' }
-        $netName = if ($flavor -eq 'legacy') { 'net452' } else { 'net462' }
+        $netName = 'net462'
         $net = @($pins | Where-Object Name -eq $netName)
         $vc = @($pins | Where-Object Name -eq "$flavor-$arch")
         foreach ($pin in @($net) + @($vc)) {
@@ -60,7 +63,7 @@ foreach ($flavor in $flavors) {
         $infoFile = Join-Path $buildRoot 'before.txt'
         [IO.File]::WriteAllText($markerFile, "Univer.Desktop.$flavor.$arch", [Text.UTF8Encoding]::new($false))
         $info = if ($flavor -eq 'legacy') {
-            "Univer Legacy: версия для Windows 7 SP1, 8 и 8.1.`r`n`r`nВ этой версии используется устаревший браузер с известными уязвимостями. Для Windows 10 и 11 используйте Univer Modern.`r`n`r`nПредупреждение также доступно в настройках приложения.`r`n`r`nОбновление и удаление приложения сохраняют данные входа и настройки текущего пользователя Windows.`r`n`r`nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz."
+            "Univer Legacy: версия для Windows 7 SP1 и 8.1.`r`n`r`nВ этой версии используется устаревший браузер с известными уязвимостями. Для Windows 10 и 11 используйте Univer Modern.`r`n`r`nПредупреждение также доступно в настройках приложения.`r`n`r`nОбновление и удаление приложения сохраняют данные входа и настройки текущего пользователя Windows.`r`n`r`nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz."
         } else {
             "Univer Modern: версия для Windows 10 и 11.`r`n`r`nУстановка выполняется для текущего пользователя Windows.`r`n`r`nОбновление и удаление приложения сохраняют данные входа и настройки.`r`n`r`nНеофициальное приложение: не связано с КазНУ им. аль-Фараби. Вход и данные остаются на сайте univer.kaznu.kz."
         }
@@ -81,5 +84,14 @@ foreach ($flavor in $flavors) {
         [IO.File]::WriteAllText("$manifestPath.tmp", (ConvertTo-Json -InputObject @($manifest) -Depth 4), [Text.UTF8Encoding]::new($false))
         Move-Item -LiteralPath "$manifestPath.tmp" -Destination $manifestPath -Force
         Write-Output "Built $setupFile"
+    }
+}
+# The updater refuses an installer without a valid <installer>.sig, so a local build signs them at once when the key is here.
+if (!$NoSign) {
+    $releaseKey = if ($env:UNIVER_RELEASE_KEY) { $env:UNIVER_RELEASE_KEY } else { Join-Path $HOME '.univer-release\release-key.xml' }
+    if (Test-Path -LiteralPath $releaseKey -PathType Leaf) {
+        & (Join-Path $PSScriptRoot 'sign-release.ps1') -ArtifactRoot $artifactRoot -KeyPath $releaseKey
+    } else {
+        Write-Warning "Release key not found ($releaseKey): installers are not signed for the updater. Run scripts/sign-release.ps1 before publishing."
     }
 }

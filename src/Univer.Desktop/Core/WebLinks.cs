@@ -20,7 +20,7 @@ namespace Univer.Desktop.Core
             Uri uri;
             if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri)) return WebNavigation.Block;
             if (SitePolicy.Trusted(url)) return mainFrame ? WebNavigation.Univer : WebNavigation.Block;
-            if (uri.Scheme == "https" || uri.Scheme == "http") return SitePolicy.External(url) ? WebNavigation.Allow : WebNavigation.Block;
+            if (uri.Scheme == "https" || uri.Scheme == "http") return SitePolicy.StudyLink(url) ? WebNavigation.Allow : WebNavigation.Block;
             if (uri.Scheme == "mailto" || uri.Scheme == "tel") return mainFrame && SitePolicy.External(url) ? WebNavigation.Shell : WebNavigation.Block;
             if (url == "about:blank" || url == "about:srcdoc") return WebNavigation.Allow;
             if (!mainFrame && (uri.Scheme == "data" || uri.Scheme == "blob")) return WebNavigation.Allow;
@@ -56,12 +56,21 @@ namespace Univer.Desktop.Core
             ".exe", ".com", ".scr", ".pif", ".bat", ".cmd", ".msi", ".msp", ".msix", ".appx", ".appxbundle", ".msixbundle", ".ps1", ".psm1",
             ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".cpl", ".dll", ".sys", ".lnk", ".url", ".reg", ".inf", ".jar", ".application",
             ".gadget", ".scf", ".chm", ".iso", ".img", ".vhd", ".vhdx", ".appref-ms", ".settingcontent-ms", ".library-ms",
-            ".msc", ".diagcab", ".search-ms", ".searchconnector-ms", ".wsc", ".sct"
+            ".msc", ".diagcab", ".search-ms", ".searchconnector-ms", ".wsc", ".sct",
+            ".rdp", ".jnlp", ".xll", ".shb", ".shs", ".ps2", ".ps2xml", ".psc1", ".psc2", ".psd1", ".ps1xml", ".theme",
+            ".themepack", ".deskthemepack", ".website", ".vb", ".ws", ".mde", ".ade", ".adp", ".mst", ".ins", ".isp"
         };
         public static bool Blocked(string name)
         {
             var extension = Path.GetExtension((name ?? "").Trim().TrimEnd('.', ' ')).ToLowerInvariant();
             return Programs.Contains(extension);
+        }
+        // A download from another site may start only from an external page (or a page-made blob/data file) and never
+        // while the app lock is shown; a transfer already running is left to finish.
+        public static bool DownloadStartAllowed(string url, bool locked)
+        {
+            if (locked || string.IsNullOrEmpty(url)) return false;
+            return SitePolicy.External(url) || url.StartsWith("blob:", StringComparison.Ordinal) || url.StartsWith("data:", StringComparison.Ordinal);
         }
         // Where a file from another site is saved: its own safe name in Downloads, never over an existing file or one another
         // download is already writing (taken); null for a program.

@@ -38,10 +38,64 @@
         if (record.body.getAttribute('data-collapsed') !== collapsed) record.body.setAttribute('data-collapsed',collapsed);
         if (record.button.hidden === long) record.button.hidden = !long;
         var value = String(!long || open);
-        if (record.button.getAttribute('aria-expanded') !== value) record.button.setAttribute('aria-expanded',value);
+        if (record.button.getAttribute('aria-expanded') !== value) { record.button.setAttribute('aria-expanded',value); scheduleDock(true); }
         setText(record.button,long ? (open ? foldText().collapse : foldText().expand) : '');
     }
     function updateFold(record) { paintFold(record, measureFold(record)); }
+    // An open article's «Свернуть» rides the window's bottom edge (CSS position:sticky) while the article's end is below the
+    // screen. Riding, it fills the card's row up to the assistant's button (with the round «Наверх» above it) or, without
+    // the assistant, up to «Наверх» while that shows, and the article fades into the card above it; standing in its own
+    // place it takes the whole row. The mark is a data attribute, outside the adapter observer's filter; the row's sizes
+    // are style properties written inside quiet(). All reads first, then all writes.
+    var DOCK = 'data-univer-docked', DOCK_OPEN = '#l4 .univer-app-news button.univer-app-news-toggle[aria-expanded="true"]:not([hidden])';
+    var DOCK_GAP = 12, DOCK_MIN = 160, DOCK_FOLLOW = 600, dockFrame = 0, dockUntil = 0;
+    function rides(button) {
+        var body = button.previousElementSibling;
+        if (!body || !button.getClientRects().length) return false;
+        return body.getBoundingClientRect().bottom > button.getBoundingClientRect().top + 1;
+    }
+    function dockFit(button) {
+        var parent = button.parentElement, card = (button.closest('tr.news') || parent).getBoundingClientRect();
+        var box = parent.getBoundingClientRect(), style = getComputedStyle(parent);
+        var left = box.left + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+        var right = box.right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0);
+        var chat = document.getElementById('kc-launch'), near = null, room = 0;
+        if (chat && chat.getClientRects().length && getComputedStyle(chat).visibility !== 'hidden') near = chat.getBoundingClientRect();
+        if (!near || !(near.width > 0)) {
+            var top = document.getElementById('univer-app-top'), arrow = top && top.shadowRoot && top.shadowRoot.querySelector('button.top.on');
+            near = arrow ? arrow.getBoundingClientRect() : null;
+        }
+        if (near && near.width > 0 && near.left < right) room = Math.ceil(right - near.left + DOCK_GAP);
+        return {room:Math.max(0, Math.min(room, right - left - DOCK_MIN)), left:Math.max(0, Math.round(left - card.left)), right:Math.max(0, Math.round(card.right - right))};
+    }
+    function dock() {
+        dockFrame = 0;
+        if (!document.defaultView) return;
+        var on = !!state && document.documentElement.classList.contains('univer-mobile');
+        var open = on ? Array.from(document.querySelectorAll(DOCK_OPEN)) : [];
+        var stale = Array.from(document.querySelectorAll('button.univer-app-news-toggle[' + DOCK + ']')).filter(button => open.indexOf(button) < 0);
+        var states = open.map(button => { var riding = rides(button); return {riding, fit:riding ? dockFit(button) : null}; });
+        var write = () => {
+            stale.forEach(button => { button.removeAttribute(DOCK); ['room','left','right'].forEach(name => button.style.removeProperty('--u-dock-' + name)); });
+            open.forEach((button, i) => {
+                var state = states[i], value = String(state.riding);
+                if (state.fit) Object.keys(state.fit).forEach(name => {
+                    var px = state.fit[name] + 'px';
+                    if (button.style.getPropertyValue('--u-dock-' + name) !== px) button.style.setProperty('--u-dock-' + name, px);
+                });
+                if (button.getAttribute(DOCK) !== value) button.setAttribute(DOCK, value);
+            });
+        };
+        var mobile = window.__univerMobileV1;
+        if (mobile && mobile.quiet) mobile.quiet(write); else write();
+        if (Date.now() < dockUntil) dockFrame = (window.requestAnimationFrame || setTimeout)(dock);
+    }
+    function scheduleDock(follow) {
+        if (follow === true) dockUntil = Math.max(dockUntil, Date.now() + DOCK_FOLLOW);
+        if (!dockFrame) dockFrame = (window.requestAnimationFrame || setTimeout)(dock);
+    }
+    function dockScroll() { scheduleDock(false); }
+    function dockFollow() { scheduleDock(true); }
     function unfold(record) {
         window.__univerMotionUI?.stop(record.body);
         foldObserver?.unobserve(record.body); record.button.remove();
@@ -397,8 +451,9 @@
             var anchor = table.closest('.univer-app-table-scroll') || table; anchor.before(bar,results);
             var rows = Array.from(table.querySelectorAll('tr.news'));
             state = {table,anchor,bar,query,from,to,important,reset,all,counter,results,period,periodName,presets,line,hidden:new Map(),pages:new Map([[pageNumber(),rows.map(liveRow)]]),more:new Map(),next:1,complete:pageNumber()===1&&!hasNext(document,1),running:false,searched:false,generation:0,pageSize:Math.max(1,rows.length)};
-            if (typeof ResizeObserver === 'function') foldObserver = new ResizeObserver(scheduleFolds);
+            if (typeof ResizeObserver === 'function') foldObserver = new ResizeObserver(() => { scheduleFolds(); scheduleDock(false); });
             window.addEventListener('resize',scheduleFolds);
+            window.addEventListener('scroll',dockScroll,{passive:true}); window.addEventListener('resize',dockFollow);
             state.known=pageNumber()+(hasNext(document,pageNumber())?1:0); state.total=hasNext(document,pageNumber())?0:pageNumber();
             try { var cached=JSON.parse(sessionStorage.getItem(countKey)); if (!state.total && cached && Number.isInteger(cached.count) && cached.count>=state.known && cached.count<=4096 && Date.now()-cached.time>=0 && Date.now()-cached.time<600000) state.total=cached.count; } catch (_) {}
             [query,from,to].forEach(n => n.addEventListener('input',changed));
@@ -441,6 +496,9 @@
     function release() {
         cancel(); if (!state) return;
         clearTimeout(foldTimer); foldTimer = null; window.removeEventListener('resize',scheduleFolds);
+        window.removeEventListener('scroll',dockScroll); window.removeEventListener('resize',dockFollow);
+        if (dockFrame) { (window.requestAnimationFrame ? cancelAnimationFrame : clearTimeout)(dockFrame); dockFrame = 0; }
+        document.querySelectorAll('button.univer-app-news-toggle[' + DOCK + ']').forEach(button => button.removeAttribute(DOCK));
         foldObserver?.disconnect(); foldObserver = null;
         folds.forEach(unfold); folds.clear(); foldSources = new WeakMap(); expanded = new WeakMap();
         state.hidden.forEach((hidden,row) => { row.hidden=hidden; }); state.table.removeAttribute('data-univer-news-source');
@@ -448,5 +506,5 @@
         state.bar.remove(); state.results.remove(); document.querySelectorAll('.univer-app-news-pager').forEach(n=>n.remove());
         document.querySelectorAll('.univer-app-news-pager-source').forEach(n=>n.classList.remove('univer-app-news-pager-source')); state=null;
     }
-    window.__univerNewsV1 = {apply,release};
+    window.__univerNewsV1 = {apply,release,dock};
 })();

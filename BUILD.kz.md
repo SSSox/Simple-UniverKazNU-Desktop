@@ -7,7 +7,7 @@
 ## Не қажет
 
 - Windows 10 немесе 11.
-- [.NET SDK](https://dotnet.microsoft.com/download) (10.0.400 нұсқасында тексерілген). Қолданба .NET Framework 4.5.2 (Legacy) және 4.6.2 (Modern) үшін, тесттер 4.8 үшін құрастырылады; қажетті reference assemblies NuGet-тен келеді.
+- [.NET SDK](https://dotnet.microsoft.com/download) (10.0.400 нұсқасында тексерілген). Қолданба .NET Framework 4.6.2 (Legacy және Modern) үшін, тесттер 4.8 үшін құрастырылады; қажетті reference assemblies NuGet-тен келеді.
 - PowerShell 7 (`pwsh`); 7.6 нұсқасында тексерілген.
 - Node.js және npm тек бет тесттері (`tests/dom`) мен кеңейтуді тексеру (`tests/extension`) үшін.
 - Git тек `test-release-packaging.ps1` үшін.
@@ -93,7 +93,7 @@ npm.cmd test
 | --- | --- |
 | `build-release.ps1` | Құрастыру, буып-түю, тексеру және орнатушы бір командамен |
 | `build.ps1` | Нұсқаларды құрастыру (`-BuildOnly`), портативті буып-түю (`-SkipBuild`) немесе бәрі бірден |
-| `build-installer.ps1` | Портативті мұрағаттар мен манифесттен орнатушылар |
+| `build-installer.ps1` | Портативті мұрағаттар мен манифесттен орнатушылар; шығарылым кілті болса, оларды автожаңарту үшін бірден қолтаңбалайды (`.sig`) |
 | `prepare-installer-tools.ps1` | Inno Setup 7.1.0 нұсқасын `tools\` ішіне жүктеп, тексереді |
 | `smoke.ps1` | Құрастырылған нұсқаның өзін-өзі тексеруі |
 | `smoke-installer.ps1` | Дайын орнатушыны оқшау бумада орнату, қалпына келтіру және жою |

@@ -65,7 +65,7 @@ namespace Univer.Desktop.UI
                 QaTrace("diagnostics-leaks " + string.Join("|", leaks));
                 Check(file.Length > 0 && leaks.Count == 0, "no e-mail, IIN, phone, record id, token, Windows user or computer name reaches the file", results);
             }
-            finally { diagnosticsFolderForQa = null; showDiagnosticsForQa = null; diagnosticLog = null; }
+            finally { diagnosticsFolderForQa = null; showDiagnosticsForQa = null; diagnosticLog = null; ResetDiagnosticsForQa(); }
         }
     }
 }

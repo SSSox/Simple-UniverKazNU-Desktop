@@ -98,6 +98,25 @@
 :root.univer-mobile .univer-app-status[data-univer-tone=wait]::before { background:#d97706; }
 :root.univer-mobile .univer-app-status[data-univer-tone=fail]::before { background:#b42318; }
 :root.univer-mobile .univer-app-status[data-univer-tone=fail] { color:#b42318!important; font-weight:500; }
+:root:root.univer-mobile #l4 table.mt>tbody>tr>td.ct.univer-app-panel-head[data-univer-label] { font-size:0!important; }
+:root.univer-mobile #l4 table.mt.univer-app-panel>tbody>tr>td.ts { padding:12px 18px 0!important; }
+:root:root.univer-mobile #l4 table.mt>tbody>tr>td.ct.univer-app-panel-head[data-univer-label]::after { content:attr(data-univer-label); font-size:15px; line-height:1.3; }
+:root.univer-mobile #l4 td.univer-app-panel-head[data-univer-label]>.univer-app-link-icon { margin-inline-end:12px; }
+:root.univer-mobile #l4 td.center>.univer-app-ssc-nav { margin:8px 0 16px; }
+:root.univer-mobile #l4 td.center>.univer-app-desk-cards { margin:8px 0 16px; }
+:root.univer-mobile #l4 td.center>.univer-app-overview-requests-panel { margin:0 0 16px; }
+:root.univer-mobile #l4 .univer-app-card-row>td.univer-app-status[data-univer-field]::before { display:block; width:auto; height:auto; margin:0 0 4px; border-radius:0; background:none; vertical-align:baseline; white-space:normal; }
+@media (max-width:899px) {
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row { display:grid!important; grid-template-columns:32px minmax(0,1fr) auto; align-items:center; gap:4px 12px; padding:10px 16px!important; }
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row>td { display:block!important; width:auto!important; margin:0!important; padding:0!important; border:0!important; }
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row>td::before { display:none!important; }
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row>td:first-child { color:var(--u-muted,#5b6b7c)!important; font-size:13px!important; font-variant-numeric:tabular-nums; }
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row>td:nth-child(2) { color:var(--u-ink,#16283b)!important; font-size:15px!important; font-weight:500!important; }
+}
+@media (max-width:520px) {
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row { grid-template-columns:32px minmax(0,1fr); }
+ :root:root.univer-mobile #l4 table.univer-app-service-table>tbody>tr.univer-app-card-row>td:last-child { grid-column:2; }
+}
 /* Print and Wi-Fi sign-in as its own panel: login visible, password hidden until shown, both copyable. */
 :root.univer-mobile .univer-app-credentials-source { display:none!important; }
 :root.univer-mobile #l4 td.univer-app-credentials-host { font-size:0!important; }
@@ -154,12 +173,14 @@
 :root.univer-mobile .univer-app-overview-now { margin:0 -12px!important; padding:10px 12px!important; border-radius:10px; background:var(--u-brand-soft,#e9f1fb); border-top-color:transparent!important; }
 :root.univer-mobile .univer-app-overview-state { flex:0 0 auto; padding:2px 10px; border-radius:6px; background:var(--u-surface-2,#f3f6f9); color:var(--u-muted,#5b6b7c); font-size:12px; font-weight:500; }
 :root.univer-mobile .univer-app-overview-courses>li { align-items:center; gap:12px; }
-:root.univer-mobile .univer-app-overview-courses>li>.univer-app-overview-course-link { flex:1 1 160px; min-width:0; color:var(--u-brand,#1b5fa6)!important; font-size:14px; font-weight:500; text-decoration:none; }
+:root.univer-mobile .univer-app-overview-courses>li .univer-app-overview-course-link { flex:0 0 auto; min-width:0; color:var(--u-brand,#1b5fa6)!important; font-size:14px; font-weight:500; text-decoration:none; }
 :root.univer-mobile .univer-app-overview-course-link:hover { text-decoration:underline; }
 :root.univer-mobile .univer-app-overview-scores { display:flex; flex:0 1 auto; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 :root.univer-mobile .univer-app-overview-courses .univer-app-overview-score { min-width:70px; padding:4px 8px 7px; }
-:root.univer-mobile .univer-app-overview-more { display:block; width:100%; margin:8px 0 0; min-height:34px; border:1px solid var(--u-line,#dfe5ec)!important; border-radius:8px!important; background:#fff!important; color:var(--u-brand,#1b5fa6)!important; font-size:13px!important; font-weight:600; cursor:pointer; }
-:root.univer-mobile .univer-app-overview-more:hover { background:var(--u-brand-soft,#e9f1fb)!important; }
+/* The fold button is a small centred pill in the flow under its list: it never covers a row (a sticky one did, when open). */
+:root.univer-mobile .univer-app-overview-more { display:block; width:auto; min-width:132px; margin:10px auto 2px; padding:0 16px; min-height:32px; border:1px solid var(--u-line-strong,#c8d3df)!important; border-radius:16px!important; background:var(--u-surface,#fff)!important; color:var(--u-brand,#1b5fa6)!important; font-size:13px!important; font-weight:600; line-height:1; cursor:pointer; transition:background-color .14s ease,border-color .14s ease; }
+:root.univer-mobile .univer-app-overview-more:hover { background:var(--u-brand-soft,#e9f1fb)!important; border-color:var(--u-brand,#1b5fa6)!important; }
+:root.univer-mobile .univer-app-overview-more:focus-visible { outline:2px solid var(--u-brand,#1b5fa6); outline-offset:2px; }
 :root.univer-mobile .univer-app-overview li[hidden] { display:none!important; }
 :root.univer-mobile .univer-app-overview-next-day { margin:10px 0 2px!important; color:var(--u-ink,#16283b); font-size:13px!important; font-weight:500; }
 :root.univer-mobile .univer-app-overview-request { display:flex; align-items:center; gap:12px; width:100%; margin:-6px -10px; padding:6px 10px; border-radius:8px; color:inherit!important; text-decoration:none!important; }
@@ -171,7 +192,7 @@
 :root.univer-mobile :is(.univer-app-overview-work-list,.univer-app-overview-recent-list) .univer-app-overview-course-link:hover { text-decoration:underline; }
 :root.univer-mobile .univer-app-overview-work-topic { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; margin:4px 0 0!important; overflow:hidden; color:var(--u-ink,#16283b); font-size:13px!important; line-height:1.45; overflow-wrap:anywhere; }
 :root.univer-mobile .univer-app-overview-score { position:relative; display:inline-flex; align-items:baseline; gap:6px; min-width:84px; padding:6px 10px 9px; border:1px solid var(--u-line,#dfe5ec); border-radius:8px; overflow:hidden; }
-:root.univer-mobile .univer-app-overview-score-label { color:var(--u-muted,#5b6b7c); font-size:12px; }
+:root.univer-mobile .univer-app-overview-score-label { color:var(--u-muted,#5b6b7c); font-size:12px; white-space:nowrap; }
 :root.univer-mobile .univer-app-overview-score-value { color:var(--u-ink,#16283b); font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
 :root.univer-mobile .univer-app-overview-score-bar { position:absolute; left:0; bottom:0; height:3px; width:var(--univer-score); background:var(--u-teal,#0f766e); }
 :root.univer-mobile .univer-app-overview-requests>li { align-items:center; }
@@ -329,10 +350,104 @@
     }
     function own(node) { owned.push(node); return node; }
     function path(href) { try { var url = new URL(href, location.href); return url.origin === location.origin ? url.pathname.replace(/\/+$/, '') || '/' : null; } catch (_) { return null; } }
+    // Same URL rules as Core/Shortcuts.cs Allowed and src/Univer.Extension/background.js allowed: the site's own
+    // pages read through ReadPath (logout and login in any encoded or odd spelling are refused), and outside links only
+    // on named study hosts over http(s), never bare IP literals, local names or Univer itself.
+    function control(text) { return /[\u0000-\u001f\u007f-\u009f]/.test(text); }
+    function decodePercentBytes(bytes) {
+        var out = '';
+        for (var i = 0; i < bytes.length;) {
+            var first = bytes[i];
+            if (first < 0x80) { out += String.fromCharCode(first); i++; continue; }
+            var length, point;
+            if (first >= 0xc2 && first <= 0xdf) { length = 2; point = first & 0x1f; }
+            else if (first >= 0xe0 && first <= 0xef) { length = 3; point = first & 0x0f; }
+            else if (first >= 0xf0 && first <= 0xf4) { length = 4; point = first & 0x07; }
+            else { out += String.fromCharCode(first); i++; continue; }
+            var valid = i + length <= bytes.length;
+            for (var k = 1; valid && k < length; k++) {
+                var next = bytes[i + k];
+                if ((next & 0xc0) !== 0x80) { valid = false; break; }
+                point = (point << 6) | (next & 0x3f);
+            }
+            if (valid && length === 3 && (point < 0x800 || (point >= 0xd800 && point <= 0xdfff))) valid = false;
+            if (valid && length === 4 && (point < 0x10000 || point > 0x10ffff)) valid = false;
+            if (!valid) { out += String.fromCharCode(first); i++; continue; }
+            if (point <= 0xffff) out += String.fromCharCode(point);
+            else { point -= 0x10000; out += String.fromCharCode(0xd800 + (point >> 10), 0xdc00 + (point & 0x3ff)); }
+            i += length;
+        }
+        return out;
+    }
+    function decodeEscapes(text) {
+        var out = '';
+        for (var i = 0; i < text.length;) {
+            if (text.charAt(i) === '%' && i + 5 < text.length && /[uU]/.test(text.charAt(i + 1)) && /^[0-9a-f]{4}$/i.test(text.substr(i + 2, 4))) {
+                out += String.fromCharCode(parseInt(text.substr(i + 2, 4), 16));
+                i += 6;
+                continue;
+            }
+            if (text.charAt(i) === '%' && i + 2 < text.length && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+                var bytes = [];
+                while (i + 2 < text.length && text.charAt(i) === '%' && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+                    bytes.push(parseInt(text.substr(i + 1, 2), 16));
+                    i += 3;
+                }
+                out += decodePercentBytes(bytes);
+                continue;
+            }
+            out += text.charAt(i);
+            i++;
+        }
+        return out;
+    }
+    function readPath(pathname) {
+        var path = pathname;
+        for (var i = 0; ; i++) {
+            var next = decodeEscapes(path);
+            if (next === path) break;
+            if (i === 16) return null;
+            path = next;
+        }
+        path = path.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\\/g, '/');
+        var parts = [];
+        path.split('/').forEach(function (raw) {
+            var segment = raw.split(';')[0];
+            var part = segment.replace(/[. ]+$/, '');
+            if (!part && segment) {
+                var dots = 0, only = true;
+                for (var n = 0; n < segment.length; n++) {
+                    if (segment.charAt(n) === '.') dots++;
+                    else if (segment.charAt(n) !== ' ') { only = false; break; }
+                }
+                if (only) part = dots >= 2 ? '..' : '.';
+            }
+            if (part === '..') { parts.pop(); return; }
+            if (!part || part === '.' || /^\([A-Za-z]\(.*\)\)$/.test(part)) return;
+            parts.push(part);
+        });
+        return '/' + parts.join('/') + (parts.length && /\/$/.test(path) ? '/' : '');
+    }
+    function studyLink(url) {
+        if (typeof url !== 'string' || !url || url.length > 2048 || control(url)) return false;
+        var uri; try { uri = new URL(url); } catch (_) { return false; }
+        if ((uri.protocol !== 'https:' && uri.protocol !== 'http:') || uri.username || uri.password) return false;
+        var host = uri.hostname.toLowerCase();
+        if (!host || host.indexOf('.') <= 0 || host.charAt(host.length - 1) === '.') return false;
+        if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[' || host.indexOf(':') >= 0) return false;
+        return host !== 'univer.kaznu.kz';
+    }
+    function allowed(url) {
+        if (typeof url !== 'string' || !url || url.length > 2048 || control(url)) return false;
+        var uri; try { uri = new URL(url); } catch (_) { return false; }
+        if (uri.origin === location.origin && !uri.username && !uri.password) {
+            var p = readPath(uri.pathname);
+            return p !== null && !/^\/user\/(logout|login)\/?$/i.test(p);
+        }
+        return studyLink(url);
+    }
     function pinnable(a) {
-        try { var url = new URL(a.href); } catch (_) { return false; }
-        if (url.origin === location.origin) return !/^\/user\/(logout|login)\/?$/i.test(url.pathname);
-        return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+        return allowed(a.href);
     }
     // Same rules as Core/Shortcuts.cs. A tile of either home set (the earlier one or today's default) can be hidden.
     function homePath(href, pattern) {
@@ -345,6 +460,11 @@
     // A tile of the set the student sees now: its menu pin hides it or brings it back instead of pinning it again.
     function shownTile(href) { return fixedHomeLink(href) && !!ownTile(href); }
     function pinned(href) { return pins.some(function (p) { return p.url === href; }); }
+    function samePins(a, b) {
+        if (a.length !== b.length) return false;
+        for (var i = 0; i < a.length; i++) if (a[i].url !== b[i].url || a[i].title !== b[i].title) return false;
+        return true;
+    }
     // The home screen's own tiles are pinned from the start; their pin takes the tile off the screen and brings it back.
     function ownTile(href) {
         var key = homeKey(href); if (/^\/ssc(\/|$)/i.test(key)) key = '/ssc';
@@ -366,10 +486,12 @@
     }
     function request(event, pin, title, href) {
         event.preventDefault(); event.stopPropagation();
-        // Scripted clicks and frames cannot change the student's home screen.
-        if (!event.isTrusted || window !== window.top || (pin && (shownTile(href) || coreHomeLink(href)))) return;
-        if (pin && !pinned(href)) pins = pins.concat([{title:title, url:href}]);
-        if (!pin) pins = pins.filter(function (p) { return p.url !== href; });
+        // Scripted clicks and frames cannot change the student's home screen; nor can a refused address.
+        if (!event.isTrusted || window !== window.top || !allowed(href) || (pin && (shownTile(href) || coreHomeLink(href)))) return;
+        // The background validates and stores the change; the page shows it optimistically only until the authoritative
+        // list comes back. A refused write leaves storage unchanged, so the next configure must still reconcile it.
+        if (pin && !pinned(href)) { pins = pins.concat([{title:title, url:href}]); pinsKey = null; }
+        if (!pin) { pins = pins.filter(function (p) { return p.url !== href; }); pinsKey = null; }
         notify('univer-pin:' + JSON.stringify({pin:pin, title:title, url:href}));
         render();
     }
@@ -858,9 +980,9 @@
         hiddenPresentation.clear();
     }
     function hubText() {
-        return language === 'en' ? {services:'Services', requests:'My requests', servicesHint:'Certificates, statements and other requests to the university', requestsHint:'Requests you have submitted and their status', find:'Find a service', none:'No services match', show:'Show', hide:'Hide', loading:'Loading…', copy:'Copy', copied:'Copied', login:'Login', password:'Password', nav:'E-services', gpa:'GPA'} :
-            language === 'kz' ? {services:'Қызметтер', requests:'Менің өтінімдерім', servicesHint:'Анықтамалар, өтініштер және университетке басқа сұраулар', requestsHint:'Жіберілген өтінімдер және олардың күйі', find:'Қызметті табу', none:'Сәйкес қызмет жоқ', show:'Көрсету', hide:'Жасыру', loading:'Жүктелуде…', copy:'Көшіру', copied:'Көшірілді', login:'Логин', password:'Құпия сөз', nav:'Е-қызметтер', gpa:'GPA'} :
-            {services:'Услуги', requests:'Мои заявки', servicesHint:'Справки, заявления и другие обращения в университет', requestsHint:'Поданные заявки и их статус', find:'Найти услугу', none:'Таких услуг нет', show:'Показать', hide:'Скрыть', loading:'Загрузка…', copy:'Копировать', copied:'Скопировано', login:'Логин', password:'Пароль', nav:'Е-услуги', gpa:'GPA'};
+        return language === 'en' ? {services:'Services', requests:'My requests', signIn:'Wi-Fi and printing sign-in', servicesHint:'Certificates, statements and other requests to the university', requestsHint:'Requests you have submitted and their status', find:'Find a service', none:'No services match', show:'Show', hide:'Hide', loading:'Loading…', copy:'Copy', copied:'Copied', login:'Login', password:'Password', nav:'E-services', gpa:'GPA'} :
+            language === 'kz' ? {services:'Қызметтер', requests:'Менің өтінімдерім', signIn:'Wi-Fi мен басып шығаруға кіру', servicesHint:'Анықтамалар, өтініштер және университетке басқа сұраулар', requestsHint:'Жіберілген өтінімдер және олардың күйі', find:'Қызметті табу', none:'Сәйкес қызмет жоқ', show:'Көрсету', hide:'Жасыру', loading:'Жүктелуде…', copy:'Көшіру', copied:'Көшірілді', login:'Логин', password:'Құпия сөз', nav:'Е-қызметтер', gpa:'GPA'} :
+            {services:'Услуги', requests:'Мои заявки', signIn:'Вход в Wi-Fi и печать', servicesHint:'Справки, заявления и другие обращения в университет', requestsHint:'Поданные заявки и их статус', find:'Найти услугу', none:'Таких услуг нет', show:'Показать', hide:'Скрыть', loading:'Загрузка…', copy:'Копировать', copied:'Скопировано', login:'Логин', password:'Пароль', nav:'Е-услуги', gpa:'GPA'};
     }
     function mark(node, name, value) {
         if (value === undefined) { if (!node.classList.contains(name)) node.classList.add(name); }
@@ -990,6 +1112,8 @@
     function wifiTitle(title) {
         var icon = title?.querySelector(':scope>.univer-app-link-icon');
         if (icon) { icon.style.setProperty('--glyph', glyphs.wifi); icon.style.setProperty('--tint', tints.green); }
+        // Е-услуги heads this section «Услуги», the name of the catalogue beside it: the panel says what it holds.
+        if (title && /^\/ssc\/?$/i.test(location.pathname) && !/print\.kaznu|wi-?fi/i.test(cleanText(title))) { mark(title, 'data-univer-label', hubText().signIn); if (title.style.getPropertyValue('font-size') !== '0px') title.style.setProperty('font-size', '0', 'important'); }
     }
     function credentials() {
         // The sign-in line is a list item on Е-услуги, or a whole cell under its own section title.
@@ -1001,6 +1125,8 @@
             var found = readCredentials(li); if (!found) return;
             var cells = cell ? Array.from(li.closest('table').querySelectorAll('td.ct,td.tt')).filter(function (c) { return c.closest('table') === li.closest('table'); }) : [], title = cells[cells.indexOf(li) - 1];
             if (!/print\.kaznu|wi-?fi/i.test(found.heading) && !(cell && title && /print\.kaznu|wi-?fi/i.test(cleanText(title)))) return;
+            // The page polish boxes a cell that starts with the site's info icon as a note; this one is the sign-in panel.
+            if (cell) li.classList.remove('up-note', 'up-lead');
             if (title && title.classList.contains('univer-app-panel-head')) { wifiTitle(title); if (!found.heading) found.heading = cleanText(title).replace(/[\s.:]+$/, ''); }
             // The original line keeps its place and comes back in Original mode.
             mark(li, cell ? 'univer-app-credentials-host' : 'univer-app-credentials-source');
@@ -1062,7 +1188,8 @@
         var key = language + location.pathname;
         if (!nav || nav.__univerKey !== key) {
             // Every layout pass calls this; build only once the page offers a place for the switch.
-            var anchor = document.querySelector('#l4>td'); if (!anchor) return;
+            // The services pages nest the padded column one table deeper: the switch stands inside it, in line with the site's panels.
+            var anchor = document.querySelector('#l4 td.center') || document.querySelector('#l4>td'); if (!anchor) return;
             nav?.remove(); nav = own(document.createElement('nav')); nav.className = 'univer-app-ssc-nav'; nav.__univerKey = key; nav.setAttribute('aria-label', t.nav);
             [[list, t.services, glyphs.services], [mine, t.requests, glyphs.transcript]].forEach(function (item) {
                 var a = document.createElement('a'); a.href = item[0]; a.textContent = item[1]; a.style.setProperty('--glyph', item[2]);
@@ -1155,7 +1282,8 @@
         restoreLabels();
         marked.forEach(function (node) {
             ['univer-app-tab-icon','univer-app-tab-hidden','univer-app-panel','univer-app-panel-head','univer-app-panel-body','univer-app-gpa-source','univer-app-gpa-source-table','univer-app-home-body','univer-app-service-card','univer-app-service-hidden','univer-app-status','univer-app-credentials-source','univer-app-credentials-host','univer-app-after-credentials'].forEach(function (name) { node.classList.remove(name); });
-            ['data-univer-hint','data-univer-tone'].forEach(function (name) { node.removeAttribute(name); });
+            if (node.hasAttribute('data-univer-label')) node.style.removeProperty('font-size');
+            ['data-univer-hint','data-univer-tone','data-univer-label'].forEach(function (name) { node.removeAttribute(name); });
             node.classList.remove('univer-app-request-table', 'univer-app-service-table');
             if (node.__univerOpen) { node.removeEventListener('click', node.__univerOpen); node.__univerOpen = null; }
             ['--glyph'].forEach(function (name) { node.style.removeProperty(name); });
@@ -1182,14 +1310,16 @@
         apply: function (lang) { language = lang || 'ru'; active = true; render(); },
         // Test hook: what New section would offer now.
         offered: offered,
+        // The pin URL rules (Core/Shortcuts.cs Allowed), for the extension's host before it passes stored pins.
+        allowed: allowed,
         configure: function (list, order, gone) {
-            var next = Array.isArray(list) ? list.filter(function (p) { return p && typeof p.title === 'string' && typeof p.url === 'string' && !coreHomeLink(p.url); }) : [];
+            var next = Array.isArray(list) ? list.filter(function (p) { return p && typeof p.title === 'string' && typeof p.url === 'string' && allowed(p.url) && !coreHomeLink(p.url); }) : [];
             var key = JSON.stringify(next);
             var nextOrder = Array.isArray(order) ? order.filter(function (url) { return typeof url === 'string'; }) : tileOrder;
             var nextOrderKey = JSON.stringify(nextOrder);
             var nextHidden = Array.isArray(gone) ? gone.filter(function (url) { return typeof url === 'string' && fixedHomeLink(url); }) : hiddenTiles;
             var nextHiddenKey = JSON.stringify(nextHidden);
-            if (key === pinsKey && nextOrderKey === orderKey && nextHiddenKey === hiddenKey) return;
+            if (key === pinsKey && nextOrderKey === orderKey && nextHiddenKey === hiddenKey && samePins(pins, next)) return;
             pins = next; pinsKey = key; tileOrder = nextOrder; orderKey = nextOrderKey; hiddenTiles = nextHidden; hiddenKey = nextHiddenKey; render();
         },
         release: function () {

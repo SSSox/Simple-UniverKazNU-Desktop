@@ -10,11 +10,12 @@ namespace Univer.Desktop.Core
     // Univer leaves for Moodle; that hand-off is passed to the user's browser exactly once.
     internal static class SignOnPage
     {
-        // Only an absolute HTTPS address without user info can leave the application.
+        // Only an absolute HTTPS address on a named study host without user info can leave the application.
         public static bool CanOpen(string url)
         {
             Uri uri;
-            return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) && !Regex.IsMatch(url, @"[\p{Cc}]");
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) &&
+                !Regex.IsMatch(url, @"[\p{Cc}]") && SitePolicy.StudyLink(url);
         }
         // The site's own exit: a server redirect, or a POST whose fields can be replayed. A script navigation to some other HTTPS address is not that exit.
         public static bool HandOffExit(string url, string method, bool isRedirect, bool hasFormBody)

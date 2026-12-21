@@ -20,6 +20,12 @@
         return result;
     }
     function list(value) { return Array.isArray(value) ? value : []; }
+    // Pins saved by an earlier version (or changed by hand) pass the current URL rules before they are drawn or clickable.
+    function savedPins(value) {
+        var shortcuts = globalThis.__univerShortcutsV1, pins = list(value);
+        if (!shortcuts || typeof shortcuts.allowed !== 'function') return pins;
+        return pins.filter(function (pin) { return pin && typeof pin.url === 'string' && shortcuts.allowed(pin.url); });
+    }
     function theme() { return settings.theme === 'dark' || (settings.theme === 'system' && dark.matches) ? 'dark' : 'light'; }
     // The site marks its language by leaving that flag without a link (/lang/change/xx/) in the header; the flags are
     // /img/xx.png or /content/icons/xx.png depending on the page (univer-layout.js finds them the same way).
@@ -60,7 +66,7 @@
         try {
             window.__univerMotion = settings.motion;
             window.__univerTheme = theme();
-            if (globalThis.__univerShortcutsV1) globalThis.__univerShortcutsV1.configure(list(home.pins), list(home.order), list(home.hidden));
+            if (globalThis.__univerShortcutsV1) globalThis.__univerShortcutsV1.configure(savedPins(home.pins), list(home.order), list(home.hidden));
         } catch (_) { }
         try { if (globalThis.__univerDesktop) globalThis.__univerDesktop.apply(settings.readable, viewer, lang); } catch (_) { }
         if (settings.readable && !viewer && window === window.top) window.__univerNoticesV1?.check();

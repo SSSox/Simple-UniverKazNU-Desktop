@@ -393,6 +393,23 @@ namespace Univer.Desktop.Tests
         }
 
         [Fact]
+        public void AJournalCourseHeadingIsLimitedLikeTheKeptReading()
+        {
+            var longCourse = new string(Char(0x0416), GradeSheet.MaxText + 50);
+            var html = "<html><body><table class=\"mt\"><tr><td class=\"ct\">" + longCourse + " ([KR1 + KR2 + Exam] (100)) 01.09.2026 - 12.12.2026</td></tr>" +
+                "<tr><td><div class=\"inner\"><table class=\"inner\"><tr><th rowspan=\"2\">KR1 (100)</th><th>07.10</th><th>Total</th></tr>" +
+                "<tr><td title=\"Seminar 3\">5</td><td>11</td></tr></table></div></td></tr></table></body></html>";
+            var works = JournalWorks.Parse(html);
+            var work = Assert.Single(works);
+            Assert.Equal(GradeSheet.MaxText, work.Course.Length);
+            var sheet = Sheet(Page(Row(GradeSheet.Fold(longCourse), "5", "1", "2", "3"), SimpleHead));
+            sheet.Works = works;
+            var loaded = GradeSheet.Load(sheet.Serialize(), Account);
+            Assert.NotNull(loaded);
+            Assert.Equal(GradeSheet.MaxText, Assert.Single(loaded.Works).Course.Length);
+        }
+        private static char Char(int code) { return (char)code; }
+        [Fact]
         public void ANewScoreNamesTheWorkBehindItAndAPinHidesIt()
         {
             var before = Sheet(Page()); before.Works = JournalWorks.Parse(Journal());

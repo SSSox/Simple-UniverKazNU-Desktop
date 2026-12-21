@@ -7,7 +7,7 @@
 ## Что нужно
 
 - Windows 10 или 11.
-- [.NET SDK](https://dotnet.microsoft.com/download) (проверен 10.0.400). Приложение собирается под .NET Framework 4.5.2 (Legacy) и 4.6.2 (Modern), тесты под 4.8; нужные reference assemblies приходят из NuGet.
+- [.NET SDK](https://dotnet.microsoft.com/download) (проверен 10.0.400). Приложение собирается под .NET Framework 4.6.2 (Legacy и Modern), тесты под 4.8; нужные reference assemblies приходят из NuGet.
 - PowerShell 7 (`pwsh`); проверено с 7.6.
 - Node.js и npm только для тестов страниц (`tests/dom`) и проверки расширения (`tests/extension`).
 - Git только для `test-release-packaging.ps1`.
@@ -93,7 +93,7 @@ npm.cmd test
 | --- | --- |
 | `build-release.ps1` | Сборка, упаковка, проверка и установщик одной командой |
 | `build.ps1` | Сборка вариантов (`-BuildOnly`), упаковка portable (`-SkipBuild`) или всё сразу |
-| `build-installer.ps1` | Установщики из portable-архивов и манифеста |
+| `build-installer.ps1` | Установщики из portable-архивов и манифеста; если есть ключ выпуска, сразу подписывает их для автообновления (`.sig`) |
 | `prepare-installer-tools.ps1` | Скачивает и проверяет Inno Setup 7.1.0 в `tools\` |
 | `smoke.ps1` | Самопроверка собранного варианта |
 | `smoke-installer.ps1` | Установка, восстановление и удаление готового установщика в изолированной папке |

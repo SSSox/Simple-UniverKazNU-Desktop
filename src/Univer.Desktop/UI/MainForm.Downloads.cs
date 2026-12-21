@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Univer.Desktop.Core;
 
 namespace Univer.Desktop.UI
@@ -13,11 +14,14 @@ namespace Univer.Desktop.UI
         private DownloadsView downloadsView;
         private DownloadRecord activeDownload;
         private readonly Dictionary<string, DownloadState> savedStates = new Dictionary<string, DownloadState>();
-        private bool DownloadsVisible { get { return downloadsView != null && downloadsView.Visible; } }
+        // Control.Visible is false while an ancestor (the workspace under the lock) is hidden, so the page keeps its own state.
+        private bool downloadsOpen;
+        private bool DownloadsVisible { get { return downloadsOpen; } }
         private void BuildDownloads()
         {
-            history = new DownloadHistory(storage.Root);
-            try { history.Load(Web.DownloadService.DownloadsFolder()); } catch (Exception) { /* A damaged list starts empty; files stay in Downloads. */ }
+            history = new DownloadHistory(storage.Root, prefs.DownloadsGeneration);
+            // A pending history clear keeps the previous account's list off the screen until the file is gone.
+            if (!prefs.DownloadsClearPending) try { history.Load(Web.DownloadService.DownloadsFolder()); } catch (Exception) { /* A damaged list starts empty; files stay in Downloads. */ }
             foreach (var item in history.Items) savedStates[item.Id] = item.State;
             if (!selfTest) System.Threading.Tasks.Task.Run(() =>
             {
@@ -49,13 +53,13 @@ namespace Univer.Desktop.UI
             if (LockShown) return;
             if (closing || downloadsView == null) return;
             CloseWeb();
-            var opening = !downloadsView.Visible;
+            var opening = !downloadsOpen;
             if (opening) QueueAsync(PruneDownloadsAsync);
             // Over the website, newly shown child windows are black until each paints. A plain page-coloured cover
             // is painted first, the page is built and painted beneath it, and the cover then steps aside.
             var reveal = opening && !selfTest && !accountReview;
             if (reveal) { pageCover.Visible = true; pageCover.BringToFront(); pageCover.Refresh(); }
-            downloadsView.Visible = true; downloadsView.BringToFront(); UpdateOffline();
+            downloadsOpen = true; downloadsView.Visible = true; downloadsView.BringToFront(); UpdateOffline();
             if (reveal) pageCover.BringToFront();
             if (preview != null) downloadsView.Preview(preview); else downloadsView.ClosePreview();
             UpdateLocation(); UpdateHistoryButtons(); ArrangeToolbar();
@@ -63,13 +67,13 @@ namespace Univer.Desktop.UI
             if (!reveal) { if (opening) downloadsView.AnimateEntrance(); return; }
             Kit.PaintNow(downloadsView);
             var generation = ++coverGeneration;
-            QueueAsync(async () => { await System.Threading.Tasks.Task.Delay(60); if (generation == coverGeneration && downloadsView.Visible) { pageCover.Visible = false; Kit.PaintNow(downloadsView); downloadsView.AnimateEntrance(); } });
+            QueueAsync(async () => { await System.Threading.Tasks.Task.Delay(60); if (generation == coverGeneration && downloadsOpen && downloadsView.Visible) { pageCover.Visible = false; Kit.PaintNow(downloadsView); downloadsView.AnimateEntrance(); } });
         }
         private int coverGeneration;
         private void HideDownloads()
         {
-            if (!DownloadsVisible) return;
-            ++coverGeneration; pageCover.Visible = false;
+            if (downloadsView == null || (!downloadsOpen && !downloadsView.Previewing)) return;
+            ++coverGeneration; pageCover.Visible = false; downloadsOpen = false;
             // The keyboard goes back to the page it left, as when the notices close: otherwise typing goes nowhere until a click.
             var focused = downloadsView.ContainsFocus;
             downloadsView.ClosePreview(); downloadsView.Visible = false; downloadsView.ReleaseViewer();
@@ -127,6 +131,7 @@ namespace Univer.Desktop.UI
         // twice, the record leaves the list and the status says why; back again (a file being replaced), the action runs.
         private void WhenPresent(DownloadRecord record, Action<DownloadRecord> action)
         {
+            if (LockShown) return;
             if (record == null || DownloadHistory.Locate(record.Path) != FilePresence.Gone) { action(record); return; }
             var id = record.Id; var path = record.Path;
             // Clicks while the same record is being checked again share that recheck; the latest click's action runs.
@@ -137,7 +142,7 @@ namespace Univer.Desktop.UI
                 bool gone; Action<DownloadRecord> latest;
                 try { gone = await DownloadHistory.StillGoneAsync(path, PruneRecheck); }
                 finally { if (!rechecking.TryGetValue(id, out latest)) latest = action; rechecking.Remove(id); }
-                if (closing || history == null) return;
+                if (closing || LockShown || history == null) return;
                 var current = history.Items.FirstOrDefault(x => x.Id == id);
                 if (current == null || !string.Equals(current.Path, path, StringComparison.OrdinalIgnoreCase)) return;
                 if (gone) { ForgetRecord(id); SetStatus("downloadGone"); } else latest(current);
@@ -177,16 +182,58 @@ namespace Univer.Desktop.UI
             var amount = item.Total > 0 ? (item.Received * 100 / Math.Max(1, item.Total)) + "%" : FileKinds.Size(item.Received, prefs.Language);
             return string.Format(Strings.Get("downloadProgress", prefs.Language), string.IsNullOrEmpty(item.FileName) ? "…" : item.FileName, amount);
         }
-        private void OpenRecordOutside(DownloadRecord record) { WhenPresent(record, OpenRecordNow); }
+        // A logout, Remove or account change clears the list and its file; the files in Downloads stay. Records a cancelled
+        // download still reports after the session ended are ignored by the epoch check in CreateSession. The caller keeps
+        // the persistent marker until this returns true.
+        private async Task<bool> ClearDownloadHistoryAsync()
+        {
+            if (history == null) return true;
+            savedStates.Clear(); activeDownload = null; lastDownloadPath = null;
+            downloadsView?.ClosePreview(); downloadsView?.ReleaseViewer();
+            var clearing = history.ClearAsync();
+            downloadsView?.SetItems(history.Items);
+            try { await clearing; return true; }
+            catch (Exception) { return false; }
+        }
+        // A history clear that failed (downloads.json held by another program) is retried from the timer and at the next
+        // start; until it succeeds the old list stays hidden.
+        private bool downloadsClearRetrying;
+        private DateTime downloadsClearRetryAt = DateTime.MinValue;
+        private void RetryPendingDownloadsClear()
+        {
+            if (!prefs.DownloadsClearPending || storageFailed || accountReview || closing || rotating || downloadsClearRetrying) return;
+            if (DateTime.UtcNow < downloadsClearRetryAt) return;
+            downloadsClearRetryAt = DateTime.UtcNow.AddSeconds(5);
+            downloadsClearRetrying = true;
+            QueueAsync(async () =>
+            {
+                try
+                {
+                    if (history != null)
+                    {
+                        var cleared = await history.ClearPreviousAsync(prefs.DownloadsGeneration, Web.DownloadService.DownloadsFolder());
+                        downloadsView?.SetItems(history.Items);
+                        if (!cleared) return;
+                    }
+                    prefs.DownloadsClearPending = false;
+                    try { await storage.SavePreferencesAsync(prefs); }
+                    catch (Exception) { prefs.DownloadsClearPending = true; }
+                }
+                finally { downloadsClearRetrying = false; }
+            });
+        }
+        private void OpenRecordOutside(DownloadRecord record) { if (LockShown) return; WhenPresent(record, OpenRecordNow); }
         private void OpenRecordNow(DownloadRecord record)
         {
-            if (record == null || !File.Exists(record.Path) || !FileNames.CanOpen(record.Path)) { SetStatus("downloadOpenFailed"); return; }
+            if (LockShown) return;
+            if (record == null || !File.Exists(record.Path) || !FileNames.CanOpen(record.Path) || FileDeletion.IsReparsePoint(record.Path)) { SetStatus("downloadOpenFailed"); return; }
             try { Process.Start(new ProcessStartInfo(record.Path) { UseShellExecute = true }); }
             catch (Exception) { SetStatus("downloadOpenFailed"); }
         }
-        private void ShowRecordInFolder(DownloadRecord record) { WhenPresent(record, ShowRecordNow); }
+        private void ShowRecordInFolder(DownloadRecord record) { if (LockShown) return; WhenPresent(record, ShowRecordNow); }
         private void ShowRecordNow(DownloadRecord record)
         {
+            if (LockShown) return;
             if (record == null || !File.Exists(record.Path)) { OpenDownloads(); return; }
             try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + record.Path + "\"") { UseShellExecute = false }); }
             catch (Exception) { OpenDownloads(); }

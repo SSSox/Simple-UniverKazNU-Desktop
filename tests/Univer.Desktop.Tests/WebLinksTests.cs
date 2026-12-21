@@ -35,6 +35,29 @@ namespace Univer.Desktop.Tests
             Assert.Equal(expected, WebLinks.Decide(url, mainFrame).ToString());
         }
 
+        // The window keeps to named study hosts: local and private network addresses and bare IPs stay out.
+        [Theory]
+        [InlineData("https://example.edu/", true, "Allow")]
+        [InlineData("http://example.edu/page", true, "Allow")]
+        [InlineData("https://example.edu/", false, "Allow")]
+        [InlineData("http://teacher.example.org/page", false, "Allow")]
+        [InlineData("https://127.0.0.1/", true, "Block")]
+        [InlineData("http://127.0.0.1/", true, "Block")]
+        [InlineData("https://127.0.0.1/", false, "Block")]
+        [InlineData("https://localhost/", true, "Block")]
+        [InlineData("http://localhost/", false, "Block")]
+        [InlineData("https://169.254.169.254/latest/meta-data/", true, "Block")]
+        [InlineData("http://192.168.1.1/", true, "Block")]
+        [InlineData("http://192.168.1.1/", false, "Block")]
+        [InlineData("http://10.0.0.1/", true, "Block")]
+        [InlineData("https://[::1]/", true, "Block")]
+        [InlineData("http://[::1]/", false, "Block")]
+        [InlineData("https://router/", true, "Block")]
+        public void OnlyStudyHostsOpenInsideTheWindow(string url, bool mainFrame, string expected)
+        {
+            Assert.Equal(expected, WebLinks.Decide(url, mainFrame).ToString());
+        }
+
         // Logout, language and notice addresses change the session with a plain GET: a page in the window (a link with
         // target=_blank, window.open, a middle click) must not send the main window there.
         [Theory]
@@ -46,6 +69,13 @@ namespace Univer.Desktop.Tests
         [InlineData("https://univer.kaznu.kz/user/setagree", "Block")]
         [InlineData("https://univer.kaznu.kz/student/attentionStudents/5", "Block")]
         [InlineData("https://moodle.kaznu.kz/course/view.php?id=5", "Allow")]
+        [InlineData("https://example.edu/", "Allow")]
+        [InlineData("http://teacher.example.org/page", "Allow")]
+        [InlineData("https://127.0.0.1/", "Block")]
+        [InlineData("http://localhost/", "Block")]
+        [InlineData("http://169.254.169.254/", "Block")]
+        [InlineData("http://192.168.1.1/", "Block")]
+        [InlineData("https://[::1]/", "Block")]
         [InlineData("about:blank", "Block")]
         [InlineData("about:srcdoc", "Block")]
         [InlineData("mailto:teacher@example.org", "Shell")]
@@ -89,6 +119,36 @@ namespace Univer.Desktop.Tests
         [InlineData("page.hta", true)]
         [InlineData("disk.iso", true)]
         [InlineData("link.url", true)]
+        [InlineData("launch.rdp", true)]
+        [InlineData("app.jnlp", true)]
+        [InlineData("addin.xll", true)]
+        [InlineData("shadow.shs", true)]
+        [InlineData("shadow.shb", true)]
+        [InlineData("script.ps2", true)]
+        [InlineData("script.ps2xml", true)]
+        [InlineData("script.psc1", true)]
+        [InlineData("script.psc2", true)]
+        [InlineData("config.psd1", true)]
+        [InlineData("types.ps1xml", true)]
+        [InlineData("look.theme", true)]
+        [InlineData("pack.themepack", true)]
+        [InlineData("desk.deskthemepack", true)]
+        [InlineData("site.website", true)]
+        [InlineData("module.vb", true)]
+        [InlineData("script.ws", true)]
+        [InlineData("db.mde", true)]
+        [InlineData("app.ade", true)]
+        [InlineData("project.adp", true)]
+        [InlineData("transform.mst", true)]
+        [InlineData("setup.ins", true)]
+        [InlineData("host.isp", true)]
+        [InlineData("notes.py", false)]
+        [InlineData("run.sh", false)]
+        [InlineData("macro.docm", false)]
+        [InlineData("macro.xlsm", false)]
+        [InlineData("macro.pptm", false)]
+        [InlineData("addin.xlam", false)]
+        [InlineData("diagram.svg", false)]
         [InlineData("lecture.pdf", false)]
         [InlineData("tasks.docx", false)]
         [InlineData("slides.pptx", false)]
@@ -275,6 +335,20 @@ namespace Univer.Desktop.Tests
             var zone = SavedFile.Zone(saved);
             Assert.NotNull(zone);
             Assert.Equal(new[] { "[ZoneTransfer]", "ZoneId=3", "HostUrl=about:internet" }, zone.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        [Theory]
+        [InlineData("https://moodle.kaznu.kz/file.pdf", false, true)]
+        [InlineData("blob:https://moodle.kaznu.kz/123", false, true)]
+        [InlineData("data:application/octet-stream;base64,AA==", false, true)]
+        [InlineData("https://univer.kaznu.kz/file.pdf", false, true)]
+        [InlineData("https://univer.kaznu.kz/file.pdf", true, false)]
+        [InlineData("https://moodle.kaznu.kz/file.pdf", true, false)]
+        [InlineData("blob:https://moodle.kaznu.kz/123", true, false)]
+        [InlineData("", false, false)]
+        public void DownloadStartsAreRefusedWhileLocked(string url, bool locked, bool expected)
+        {
+            Assert.Equal(expected, WebLinks.DownloadStartAllowed(url, locked));
         }
 
         [Fact]

@@ -17,7 +17,7 @@
 
 Эти компоненты не входят в готовое приложение.
 
-- **Microsoft.NETFramework.ReferenceAssemblies.net452 / net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
+- **Microsoft.NETFramework.ReferenceAssemblies.net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
 - **xUnit 2.9.3**, runner 2.8.2, Microsoft.NET.Test.Sdk 17.11.1: тесты, [xUnit](https://github.com/xunit/xunit).
 - **jsdom 22.1.0** и его зависимости: тесты страниц, версии и хеши в `package-lock.json`; [jsdom](https://github.com/jsdom/jsdom).
 - **Inno Setup 7.1.0**: компилятор установщика, [jrsoftware.org](https://jrsoftware.org/isinfo.php). Скачивается при сборке с проверкой SHA-256 и подписи; его лицензия ставится вместе с приложением в `licenses\Inno-Setup.txt`.

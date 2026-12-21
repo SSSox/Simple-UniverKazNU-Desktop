@@ -12,6 +12,7 @@ namespace Univer.Desktop.Core
     {
         private readonly UpdateClient client;
         private readonly string folder, application, flavor, architecture;
+        private readonly Func<string, byte[], bool> verifySignature;
         private CancellationTokenSource work;
         private long attemptedAt;
         // Whether this run has asked GitHub yet: the first automatic check of every start is never skipped.
@@ -28,9 +29,10 @@ namespace Univer.Desktop.Core
         // The window at entry has been answered in this run.
         public bool Answered { get; private set; }
         public event Action Changed;
-        public UpdateService(UpdateClient client, string folder, string application, string current, string flavor, string architecture, bool installed, string available, string skipped, long checkedAt)
+        public UpdateService(UpdateClient client, string folder, string application, string current, string flavor, string architecture, bool installed, string available, string skipped, long checkedAt, Func<string, byte[], bool> signatureCheck = null)
         {
             this.client = client; this.folder = folder; this.application = application; this.flavor = flavor; this.architecture = architecture;
+            verifySignature = signatureCheck ?? ReleaseSignature.VerifyInstaller;
             Current = current; Installed = installed; Skipped = skipped; CheckedAt = checkedAt;
             Available = Updates.Newer(available, current) ? available : null;
         }
@@ -92,9 +94,14 @@ namespace Univer.Desktop.Core
                 var url = Updates.SetupUrl(version, flavor, architecture);
                 var actual = await Task.Run(async () => { using (var output = File.Create(part)) return await client.DownloadAsync(url, output, progress, token); });
                 if (actual != expected) { Delete(part); Finish(UpdateFailure.Verify); return null; }
+                byte[] signature;
+                try { signature = await client.SignatureAsync(Updates.SignatureUrl(version, flavor, architecture), token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { Delete(part); Finish(UpdateFailure.None); return null; }
+                catch (Exception) { Delete(part); Finish(UpdateFailure.Signature); return null; }
+                if (!verifySignature(actual, signature)) { Delete(part); Finish(UpdateFailure.Signature); return null; }
                 Phase = UpdatePhase.Verifying; Raise();
+                if (!await Task.Run(() => Publisher.SameApp(application, part))) { Delete(part); Finish(UpdateFailure.Signature); return null; }
                 Delete(setup); File.Move(part, setup);
-                if (!await Task.Run(() => Publisher.SameApp(application, setup))) { Delete(setup); Finish(UpdateFailure.Signature); return null; }
                 if (token.IsCancellationRequested) { Delete(setup); Finish(UpdateFailure.None); return null; }
                 Finish(UpdateFailure.None);
                 return setup;

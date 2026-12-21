@@ -87,7 +87,7 @@ namespace Univer.Desktop.Web
 #endif
         {
             var url = item.Url ?? "";
-            var path = SitePolicy.External(url) || url.StartsWith("blob:", StringComparison.Ordinal) || url.StartsWith("data:", StringComparison.Ordinal) ? target(item.SuggestedFileName) : null;
+            var path = WebLinks.DownloadStartAllowed(url, LockGate.Engaged) ? target(item.SuggestedFileName) : null;
             if (path == null) dispatch(() => refused(item.SuggestedFileName));
             else if (!callback.IsDisposed) { using (callback) callback.Continue(path, false); }
             else unused(path);

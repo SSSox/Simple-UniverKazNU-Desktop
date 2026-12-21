@@ -49,10 +49,11 @@ namespace Univer.Desktop.Core
         }
         public static PreviewDocument Convert(string path, PreviewOptions options, CancellationToken cancellation = default(CancellationToken))
         {
-            using (var archive = ZipFile.OpenRead(path)) return Convert(archive, options, cancellation);
+            using (var archive = OfficePackage.Open(path)) return Convert(archive, options, cancellation);
         }
         public static PreviewDocument Convert(ZipArchive archive, PreviewOptions options, CancellationToken cancellation = default(CancellationToken))
         {
+            OfficePackage.Check(archive);
             var main = archive.GetEntry("word/document.xml") ?? throw new InvalidDataException("Not a Word document");
             // A preview is for course documents; an oversized body is left to the user's own program.
             if (main.Length > DocumentLimit) throw new PreviewLimitException();

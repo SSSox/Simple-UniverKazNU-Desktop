@@ -98,6 +98,32 @@ namespace Univer.Desktop.Tests
             Assert.True(Shortcuts.FixedHomeLink(url));
             Assert.Equal(new[] { url }, Shortcuts.NormalizeHidden(new[] { url }));
         }
+        // Pins are server-read site pages or named study hosts, never local/private addresses or encoded sign-in/logout.
+        [Theory]
+        [InlineData("https://lib.kaznu.kz/", true)]
+        [InlineData("http://example.edu/page", true)]
+        [InlineData("https://univer.kaznu.kz/student/umkd/", true)]
+        [InlineData("https://127.0.0.1/", false)]
+        [InlineData("http://127.0.0.1/", false)]
+        [InlineData("https://localhost/", false)]
+        [InlineData("http://localhost/", false)]
+        [InlineData("https://[::1]/", false)]
+        [InlineData("https://169.254.169.254/latest/meta-data/", false)]
+        [InlineData("http://192.168.0.1/", false)]
+        [InlineData("http://10.0.0.1/", false)]
+        [InlineData("https://univer.kaznu.kz//user/logout", false)]
+        [InlineData("https://univer.kaznu.kz/%75ser/logout", false)]
+        [InlineData("https://univer.kaznu.kz/user/logout;x", false)]
+        [InlineData("https://univer.kaznu.kz/user/LOGOUT", false)]
+        [InlineData("https://univer.kaznu.kz//user/login", false)]
+        [InlineData("https://univer.kaznu.kz/%75ser/login", false)]
+        [InlineData("https://univer.kaznu.kz/user/login;x", false)]
+        [InlineData("https://univer.kaznu.kz/user/LOGIN", false)]
+        [InlineData("https://univer.kaznu.kz/student/..;/user/logout", false)]
+        public void Allowed_IsStudyHostsOrNormalizedSitePages(string url, bool expected)
+        {
+            Assert.Equal(expected, Shortcuts.Allowed(url));
+        }
         [Theory]
         [InlineData("javascript:alert(1)")]
         [InlineData("file:///C:/Windows/notepad.exe")]

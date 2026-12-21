@@ -11,7 +11,7 @@ namespace Univer.Desktop.Core
     // Reads releases from public GitHub addresses. The API is not used: a campus shares one address and its request limit.
     internal sealed class UpdateClient : IDisposable
     {
-        private const int MaxRedirects = 5, MaxChecksumBytes = 4096;
+        private const int MaxRedirects = 5, MaxChecksumBytes = 4096, MaxSignatureBytes = 1024;
         private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30), Stall = TimeSpan.FromSeconds(60);
         private readonly HttpClient client;
         public UpdateClient(HttpMessageHandler handler = null)
@@ -47,6 +47,24 @@ namespace Univer.Desktop.Core
                     var hash = Updates.Checksum(Encoding.UTF8.GetString(buffer, 0, length));
                     if (hash == null) throw new IOException("No checksum in the release");
                     return hash;
+                }
+            }
+        }
+        public async Task<byte[]> SignatureAsync(string url, CancellationToken token)
+        {
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                limit.CancelAfter(Deadline);
+                using (var response = await OpenAsync(url, limit.Token))
+                using (var stream = await response.Content.ReadAsStreamAsync())
+                {
+                    var buffer = new byte[MaxSignatureBytes + 1];
+                    var length = 0; int read;
+                    while (length < buffer.Length && (read = await CancellableRead.ReadAsync(stream, buffer, length, buffer.Length - length, limit.Token)) > 0) length += read;
+                    if (length == 0 || length > MaxSignatureBytes) throw new IOException("No valid signature in the release");
+                    var signature = new byte[length];
+                    Array.Copy(buffer, signature, length);
+                    return signature;
                 }
             }
         }

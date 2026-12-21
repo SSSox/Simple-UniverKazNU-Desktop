@@ -41,7 +41,7 @@
     // The classes a seminar row or independent work can belong to.
     var CLASSES = ['seminar', 'practice', 'lab'];
     var enabled = false, language = 'ru', generation = 0, style = null, model = null, active = 0, programPromise = null, programOwner = '', counter = 0, workKept = '';
-    var views = new Map(), controllers = new Set(), timers = new Set(), prefs = null;
+    var views = new Map(), controllers = new Set(), timers = new Set(), prefs = null, prefsOwner = null;
 
     function text() {
         var number = function (n) { return String(n).replace('.', language === 'en' ? '.' : ','); };
@@ -296,37 +296,43 @@
 
     /* What is remembered between pages. Plans are course content, the programme code is the student's own; both stay in
        the site's storage inside the app profile and go with it on logout. */
-    // The account that signed in last (univer-automation.js notes it at the login form). Another account's programme,
-    // course list and weeks are dropped; course plans are the same for everyone and stay.
+    // The account that signed in last (univer-automation.js notes it at the login form). Every cache (the programme,
+    // course list, plans, prefs and weeks) belongs to that marked account: without the mark nothing is read from or
+    // written to the disk, and another account's record is ignored. The document still keeps its own copy in memory.
     var storeCache = null, storeOwner = null, weekMemory = null, weekMemoryOwner = null;
     function mayKeep() { return window.__univerSyllabusKeep !== false; }
     function account() { try { return mayKeep() ? localStorage.getItem('univer.app.account.v1') || '' : ''; } catch (_) { return ''; } }
     function stored(key) {
+        var who = account();
         if (key === STORE) {
-            var who = account();
             if (storeCache && storeOwner === who) return storeCache;
             storeCache = null; storeOwner = null;
             try {
-                // Course plans are shared by everyone and are read without an account mark; the programme, course list and
-                // pattern are the student's own, so without the mark (or on another account) they are left out: they would be
-                // one student's on the next sign-in. The document still keeps its own copy in memory, so one document does not
-                // fetch the same syllabi twice.
-                var cached = (mayKeep() && JSON.parse(localStorage.getItem(STORE) || 'null')) || {};
-                if (!cached || typeof cached !== 'object' || Array.isArray(cached)) cached = {};
-                if (!who || (cached.owner || '') !== who) { delete cached.program; delete cached.list; delete cached.pattern; }
+                var cached = {};
+                if (who) {
+                    var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+                    if (saved && typeof saved === 'object' && !Array.isArray(saved) && saved.owner === who) cached = saved;
+                }
                 cached.owner = who;
                 storeCache = cached; storeOwner = who;
                 return cached;
             } catch (_) { return {}; }
         }
+        if (key === PREFS) {
+            if (!who) return {};
+            try {
+                var prefs = JSON.parse(localStorage.getItem(PREFS) || 'null');
+                return prefs && typeof prefs === 'object' && !Array.isArray(prefs) && prefs.owner === who ? prefs : {};
+            } catch (_) { return {}; }
+        }
         // Weeks never reach the disk without a mark; the document keeps one copy of them instead of reading the site again.
-        var mark = key === WEEKS ? account() : '';
+        var mark = key === WEEKS ? who : '';
         if (key === WEEKS && (!mayKeep() || !mark)) {
             if (!weekMemory || weekMemoryOwner !== mark) { weekMemory = { owner: mark, terms: {} }; weekMemoryOwner = mark; }
             return weekMemory;
         }
         try {
-            if (key !== PREFS && !mayKeep()) return {};
+            if (!mayKeep()) return {};
             return JSON.parse(localStorage.getItem(key) || 'null') || {};
         } catch (_) { return {}; }
     }
@@ -356,13 +362,12 @@
     }
     function keep(key, value) {
         try {
-            var who = key === STORE ? account() : '';
+            var who = key === STORE || key === PREFS ? account() : '';
             if (key === STORE) value.owner = who;
-            // Nothing personal is written without an account mark: the file would be one student's on another student's sign-in.
-            // The shared course plans are not personal and are written with or without it.
-            var shared = key === STORE && mayKeep() && !who;
-            var save = key === PREFS || shared || (mayKeep() && (key !== STORE || who) && (key !== WEEKS || account()));
+            // Nothing is written without the account mark; the extension's Keep flags stop all of it.
+            var save = mayKeep() && (key === STORE || key === PREFS ? !!who : key === WEEKS ? !!account() : true);
             if (!save && key !== STORE) return;
+            if (key === PREFS) value.owner = who;
             var order = null;
             if (value && value.courses) {
                 var courses = value.courses, courseKeys = Object.keys(courses), entrySizes = {}, total = 2, topCount = 0;
@@ -409,28 +414,24 @@
                     serialized = JSON.stringify(value);
                 }
             }
-            if (save && (key !== WEEKS || serialized.length <= LIMITS.store)) {
-                if (shared) {
-                    // Without the mark only the shared plans are written: the record's own fields stay as the student's
-                    // sign-in left them, so a later sign-in still finds them.
-                    var disk = null;
-                    try { disk = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { disk = null; }
-                    var merged = disk && typeof disk === 'object' && !Array.isArray(disk) ? disk : {};
-                    merged.courses = value.courses;
-                    var text = JSON.stringify(merged);
-                    if ((value.courses !== undefined || (disk && 'courses' in disk)) && text.length <= LIMITS.store) localStorage.setItem(key, text);
-                } else localStorage.setItem(key, serialized);
-            }
+            if (save && (key !== WEEKS || serialized.length <= LIMITS.store)) localStorage.setItem(key, serialized);
             if (key === STORE) { storeCache = value; storeOwner = who; }
         } catch (_) {
             if (key === STORE) { storeCache = null; storeOwner = null; }
         }
     }
     function preferences() {
-        if (!prefs) { var saved = stored(PREFS); prefs = {lessons:saved.lessons !== false, sro:saved.sro !== false, folded:saved.folded && typeof saved.folded === 'object' ? saved.folded : {}}; }
+        var who = account();
+        if (!prefs || prefsOwner !== who) {
+            var saved = stored(PREFS);
+            prefs = {lessons:saved.lessons !== false, sro:saved.sro !== false, folded:saved.folded && typeof saved.folded === 'object' ? saved.folded : {}};
+            prefsOwner = who;
+        }
         return prefs;
     }
-    function savePreferences() {
+    function savePreferences(source) {
+        // A control rendered for the account that signed in before changes nothing once another mark is in the profile.
+        if (prefsOwner !== account() || (source && source !== prefs)) return;
         var keys = Object.keys(prefs.folded);
         if (keys.length > LIMITS.folded) keys.slice(0, keys.length - LIMITS.folded).forEach(function (key) { delete prefs.folded[key]; });
         keep(PREFS, prefs);
@@ -1097,14 +1098,14 @@
             // The day cards give up or take back the room of their tasks in one move.
             var days = event.detail > 0 ? Array.from(state.view.querySelectorAll('.univer-app-day:not([hidden])')) : [];
             var before = days.map(function (day) { return day.getBoundingClientRect().height; });
-            P.lessons = !P.lessons; savePreferences();
+            P.lessons = !P.lessons; savePreferences(P);
             views.forEach(function (other) { render(other, false); });
             days.forEach(function (day, index) { motion()?.stop(day); if (before[index] > 0) motion()?.resize(day, before[index]); });
         });
         again.addEventListener('click', refresh);
         alertRetry.addEventListener('click', retry);
         fold.addEventListener('click', function (event) {
-            P.sro = !P.sro; savePreferences();
+            P.sro = !P.sro; savePreferences(P);
             views.forEach(function (other) { foldBody(other.panel.fold, other.panel.body, P.sro, event.detail > 0 && other === state); });
         });
         rest.addEventListener('click', function (event) { state.allSro = !state.allSro; state.sroSignature = ''; render(state, event.detail > 0); });
@@ -1208,7 +1209,8 @@
         return state.cards.filter(function (card) { return CLASSES.indexOf(card.kind) >= 0 && match(card.key) === job; }).sort(function (a, b) { return a.day - b.day || a.order - b.order; })[0] || null;
     }
     function planLesson(state, card, animate) {
-        var L = text(), P = preferences(), week = state.week.number, job = match(card.key), want = 'none', entries = [], work = [], placed = null;
+        // A lesson drawn for the account that signed in before gets a detached copy: its controls save nothing for another mark.
+        var L = text(), P = state.owner === account() ? preferences() : {lessons:true, sro:true, folded:{}}, week = state.week.number, job = match(card.key), want = 'none', entries = [], work = [], placed = null;
         if (card.kind !== 'other' && card.kind !== 'sro') {
             if (model.state === 'loading' || model.pattern.state === 'loading' || (job && (job.status === 'queued' || job.status === 'loading'))) want = 'loading';
             else if (job && job.status === 'ready') {
@@ -1254,7 +1256,7 @@
         fold.appendChild(caption);
         fold.addEventListener('click', function (event) {
             if (P.folded[foldKey]) delete P.folded[foldKey]; else P.folded[foldKey] = 1;
-            savePreferences();
+            savePreferences(P);
             views.forEach(function (other) { other.cards.forEach(function (item) {
                 if (item.key === card.key && item.kind === card.kind && item.block?.dataset.state === 'ready') lessonFold(item.block, !P.folded[foldKey], event.detail > 0 && item === card);
             }); });
@@ -1319,7 +1321,7 @@
     function renderAll(animate) { if (enabled) views.forEach(function (state) { render(state, animate); }); }
     function attach(record) {
         var week = shownWeek(); if (!week || !record.cards?.length || !record.card?.root?.isConnected) return;
-        var state = {view:record.view, week:week, cards:[], subjects:[], expanded:new Set(), allSro:false, sroSignature:''};
+        var state = {view:record.view, week:week, cards:[], subjects:[], expanded:new Set(), allSro:false, sroSignature:'', owner:account()};
         record.cards.forEach(function (source) {
             var key = fold(source.subject || ''); if (!key) return;
             state.cards.push({card:source.card, main:source.main, day:source.day, order:source.order, time:source.time || '', key:key, kind:kindOf(source.type), block:null, signature:undefined, all:false});
@@ -1401,7 +1403,7 @@
         (records || []).forEach(function (record) { if (record?.view && !views.has(record.view)) attach(record); });
     }
     function release() {
-        enabled = false; generation++; cancelReads(); active = 0; model = null; prefs = null; storeCache = null; storeOwner = null; ownCache = null;
+        enabled = false; generation++; cancelReads(); active = 0; model = null; prefs = null; prefsOwner = null; storeCache = null; storeOwner = null; ownCache = null;
         timers.forEach(clearTimeout); timers.clear();
         views.forEach(function (state) {
             motion()?.stop(state.panel.root); state.panel.root.remove(); state.view.removeAttribute('data-syllabus');

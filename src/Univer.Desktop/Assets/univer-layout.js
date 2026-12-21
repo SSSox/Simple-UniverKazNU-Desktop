@@ -409,7 +409,7 @@ html.univer-mobile #l4 .univer-app-content-columns>tbody,
 html.univer-mobile #l4 .univer-app-content-columns>tbody>tr,
 html.univer-mobile #l4 .univer-app-content-columns>tbody>tr>td { display:block!important; width:100%!important; min-width:0!important; box-sizing:border-box; padding:0!important; }
 html.univer-mobile #l4 .univer-app-content-columns>tbody>tr>td+td { margin-top:16px; }
-html.univer-mobile #l4 :is(input[type=button],input[type=submit],button):not(.univer-app-course-open):not(.univer-app-catalog-download):not(.univer-app-sort-toggle):not(.univer-app-days button):not(.univer-app-schedule-modes button):not(.univer-app-news-tools button):not(.univer-app-news-jump button):not(.univer-app-attendance-overview-name):not(.univer-app-attendance-details-toggle):not(.univer-app-week-step):not([class^=univer-app-syl-]):not(.univer-app-fold-all):not(.univer-app-goal button):not(.univer-app-schedule-export button) { padding:9px 16px!important; border:1px solid #1b5fa6; border-radius:6px; background:#1b5fa6; color:white; cursor:pointer; }
+html.univer-mobile #l4 :is(input[type=button],input[type=submit],button):not(.univer-app-course-open):not(.univer-app-catalog-download):not(.univer-app-sort-toggle):not(.univer-app-days button):not(.univer-app-schedule-modes button):not(.univer-app-news-tools button):not(.univer-app-news-jump button):not(.univer-app-attendance-overview-name):not(.univer-app-attendance-details-toggle):not(.univer-app-week-step):not([class^=univer-app-syl-]):not(.univer-app-fold-all):not(.univer-app-goal button):not(.univer-app-schedule-export button):not(.univer-app-table-tools button) { padding:9px 16px!important; border:1px solid #1b5fa6; border-radius:6px; background:#1b5fa6; color:white; cursor:pointer; }
 html.univer-mobile #l4 :is(input[type=button],input[type=submit],button):disabled { opacity:.55; cursor:default; }
 html.univer-mobile .univer-app-data th { padding:10px!important; color:#16283b!important; background:#e9f1fb!important; font-weight:500; }
 html.univer-mobile .univer-app-empty-result { height:auto!important; min-height:64px!important; max-height:none!important; overflow:auto!important; }
@@ -1204,13 +1204,18 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
     // a layout). The sections menu, simplemodal dialogs and the news polish still read their own boxes earlier in the pass.
     function measure() {
         if (!enabled) return;
-        var boxes = Array.from(document.querySelectorAll('.univer-app-table-scroll'));
-        var wide = boxes.map(function (box) { return !!box.getClientRects().length && box.scrollWidth > box.clientWidth + 2; });
+        var boxes = Array.from(document.querySelectorAll('.univer-app-table-scroll')).filter(function (box) { return !box.closest('.univer-app-table-viewer'); });
+        // Fitted tables are measured at their own size (tables.js): unfit writes first, the widths are read, fit writes after.
+        var tables = window.__univerTablesV1;
+        if (tables) { tables.setLanguage(selectedLanguage); tables.unfit(); }
+        var sizes = boxes.map(function (box) { if (!box.getClientRects().length) return null; var scroll = box.scrollWidth, client = box.clientWidth; return scroll > client + 2 ? {client:client, scroll:scroll} : null; });
         // The dialog toolbars follow their dialogs, and the way back to the sections menu shows once the menu is above.
         var bars = Array.from(document.querySelectorAll('.univer-app-modal-toolbar')).filter(function (bar) { return bar.__univerContainer?.isConnected; });
         var shown = bars.map(function (bar) { return !!bar.__univerContainer.getClientRects().length; }), back = menuReturnHidden();
         dialogViewport();
-        scrollHints(boxes, wide);
+        var states = tables ? tables.fit(boxes, sizes) : sizes.map(function (size) { return {scrolls:!!size, expand:false}; });
+        scrollHints(boxes, states.map(function (state) { return state.scrolls; }));
+        if (tables) tables.corner(boxes, states);
         bars.forEach(function (bar, i) { if (bar.hidden !== !shown[i]) bar.hidden = !shown[i]; });
         setMenuReturn(back);
     }
@@ -1229,7 +1234,10 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             if (box.getAttribute('aria-label') !== caption) box.setAttribute('aria-label', caption);
         });
         document.querySelectorAll('.univer-app-scroll-hint').forEach(function (hint) {
-            if (!hint.nextElementSibling?.classList.contains('univer-app-table-scroll')) hint.remove();
+            // The "Expand" row of tables.js stands between a hint and its table.
+            var next = hint.nextElementSibling;
+            if (next?.classList.contains('univer-app-table-tools')) next = next.nextElementSibling;
+            if (!next?.classList.contains('univer-app-table-scroll')) hint.remove();
         });
     }
     function adaptFrames() {
@@ -1604,6 +1612,14 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
     }
     // The deferred measure of setEnabled(…, true). What was recorded meanwhile (the site's changes, the caller's stylesheets)
     // still adapts on the next pass, as before; measure's own writes do not.
+    // Writes another module makes outside a pass (a table zoomed by fingers) are not the site's changes: no pass follows.
+    function quiet(action) {
+        var pending = observer ? observer.takeRecords() : [];
+        observer?.disconnect();
+        try { action(); } finally {
+            if (enabled) { observer?.takeRecords(); watch(); if (pending.length) observed(pending); }
+        }
+    }
     function measureLater() {
         if (!enabled) return;
         var pending = observer ? observer.takeRecords() : [];
@@ -1743,6 +1759,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             if (madeViewport) viewport.remove();
             else if (originalViewport === null) viewport.removeAttribute('content');
             else viewport.setAttribute('content', originalViewport);
+            window.__univerTablesV1?.release();
             document.querySelectorAll('.univer-app-table-scroll').forEach(function (box) { box.replaceWith(...box.childNodes); });
             document.querySelectorAll('.univer-app-scroll-hint').forEach(function (hint) { hint.remove(); });
             document.querySelectorAll('.univer-app-catalog tr.file').forEach(function(row){if(catalogHidden.has(row))row.hidden=catalogHidden.get(row);}); catalogHidden=new WeakMap();
@@ -1804,7 +1821,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         adapt(later);
         return !!later && enabled;
     }
-    window.__univerMobileV1 = {setEnabled:setEnabled, measure:measureLater, setSettingsCorner:function (corner) {
+    window.__univerMobileV1 = {setEnabled:setEnabled, measure:measureLater, quiet:quiet, setSettingsCorner:function (corner) {
         if (!/^(TOP|BOTTOM)_(LEFT|RIGHT)$/.test(corner)) return;
         if (settingsCorner === corner) return;
         settingsCorner = corner; if (enabled) document.documentElement.dataset.univerCorner = settingsCorner; schedule();

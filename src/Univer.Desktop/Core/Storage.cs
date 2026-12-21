@@ -12,6 +12,9 @@ using System.Web.Script.Serialization;
 namespace Univer.Desktop.Core
 {
     internal enum BrowserProfileFlavor { Legacy, Modern }
+    // The retry of a pending PIN record removal: Wait while lock.dpapi cannot be read, Remove the named record, or
+    // Drop the marker because the record on disk is confirmed to be a different PIN (or there is none).
+    internal enum LockClearDecision { Wait, Remove, Drop }
     internal sealed class Credentials
     {
         public string Login { get; set; }
@@ -36,6 +39,15 @@ namespace Univer.Desktop.Core
         public bool SessionClearPending { get; set; }
         public bool KeptCopiesClearPending { get; set; }
         public bool NoticesClearPending { get; set; }
+        // grades.json, downloads.json and the PIN record leave with the account; these marks stay until the files are gone.
+        public bool GradesClearPending { get; set; }
+        public bool DownloadsClearPending { get; set; }
+        // The history generation of the current session: raised by every logout or account change, so a pending
+        // downloads clear removes only records older than this boundary.
+        public int DownloadsGeneration { get; set; }
+        public bool LockClearPending { get; set; }
+        // Identifies the PIN record a pending removal belongs to, so an old marker can never delete a replacement PIN.
+        public string LockClearPendingId { get; set; } = "";
         public bool Readable { get; set; } = true;
         public bool Sidebar { get; set; } = true;
         public string Profile { get; set; } = Guid.NewGuid().ToString("N");
@@ -74,7 +86,8 @@ namespace Univer.Desktop.Core
         public string StartPage { get; set; } = StartPages.Default;
         public Preferences Clone()
         {
-            return new Preferences { Language = Language, AutoLoginPaused = AutoLoginPaused, SessionClearPending = SessionClearPending, KeptCopiesClearPending = KeptCopiesClearPending, NoticesClearPending = NoticesClearPending, Readable = Readable, Sidebar = Sidebar,
+            return new Preferences { Language = Language, AutoLoginPaused = AutoLoginPaused, SessionClearPending = SessionClearPending, KeptCopiesClearPending = KeptCopiesClearPending, NoticesClearPending = NoticesClearPending,
+                GradesClearPending = GradesClearPending, DownloadsClearPending = DownloadsClearPending, DownloadsGeneration = DownloadsGeneration, LockClearPending = LockClearPending, LockClearPendingId = LockClearPendingId, Readable = Readable, Sidebar = Sidebar,
                 Profile = Profile, Zoom = Zoom, Window = Window, Tray = Tray, Animations = Animations, LegacyWarningDismissed = LegacyWarningDismissed, Theme = Theme,
                 UpdateVersion = UpdateVersion, UpdateSkipped = UpdateSkipped, UpdateChecked = UpdateChecked,
                 ExternalLinks = ExternalLinks, WebProfile = WebProfile, PinOffered = PinOffered, Reminders = Reminders, ReminderLead = ReminderLead, Grades = Grades, GradeInterval = GradeInterval,
@@ -132,16 +145,34 @@ namespace Univer.Desktop.Core
             if (!Updates.IsVersion(value.UpdateSkipped)) value.UpdateSkipped = "";
             if (value.UpdateChecked < 0) value.UpdateChecked = 0;
             value.GradeInterval = GradeNotice.Interval(value.GradeInterval);
+            if (value.DownloadsGeneration < 0) value.DownloadsGeneration = 0;
             value.DownloadsOrder = DownloadOrder.Name(DownloadOrder.Parse(value.DownloadsOrder));
             value.StartPage = StartPages.Normalize(value.StartPage);
             if (!IsProfileName(value.WebProfile)) value.WebProfile = Guid.NewGuid().ToString("N");
             return value;
         }
         // A reader never stands in the way of a save: File.Replace must be able to delete the file it replaces.
+        // The app's own files are small; one grown past these sizes is damaged or planted, and is not read into memory.
+        internal const long MaxSettingsBytes = 4L * 1024 * 1024, MaxRecordBytes = 1024L * 1024;
         private static string ReadShared(string path)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var reader = new StreamReader(stream, Encoding.UTF8, true)) return reader.ReadToEnd();
+            {
+                if (stream.Length > MaxSettingsBytes) throw new IOException("Settings file too large");
+                using (var reader = new StreamReader(stream, Encoding.UTF8, true)) return reader.ReadToEnd();
+            }
+        }
+        // File.ReadAllBytes with a size limit: a missing file still throws FileNotFoundException for the callers that look for it.
+        internal static byte[] ReadRecord(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length > MaxRecordBytes) throw new InvalidDataException("Record too large");
+                var bytes = new byte[stream.Length];
+                var read = 0;
+                while (read < bytes.Length) { var n = stream.Read(bytes, read, bytes.Length - read); if (n <= 0) throw new InvalidDataException("Record truncated"); read += n; }
+                return bytes;
+            }
         }
         // Loaded independently, so an unreadable DPAPI record (for example after a Windows password reset) keeps valid settings.
         public StoredState Load(Preferences preloaded = null)
@@ -178,7 +209,7 @@ namespace Univer.Desktop.Core
         }
         private void SavePreferences(Preferences preferences, bool onlyIfChanged)
         {
-            // A settings snapshot taken before a notice clear must not erase that clear while notices.json is still there.
+            // A settings snapshot taken before a clear must not erase that clear while its file is still there.
             // The clear itself deletes the file first, and only then may a save turn the mark off.
             KeepPendingNoticeClear(preferences);
             var path = Path.Combine(root, "preferences.json"); var text = json.Serialize(preferences);
@@ -187,13 +218,32 @@ namespace Univer.Desktop.Core
         }
         private void KeepPendingNoticeClear(Preferences preferences)
         {
-            if (preferences.NoticesClearPending || !File.Exists(Path.Combine(root, "notices.json"))) return;
+            var path = Path.Combine(root, "preferences.json");
+            if (!File.Exists(path)) return;
             try
             {
-                var path = Path.Combine(root, "preferences.json");
-                if (!File.Exists(path)) return;
                 var saved = json.Deserialize<Preferences>(ReadShared(path));
-                if (saved != null && saved.NoticesClearPending) preferences.NoticesClearPending = true;
+                if (saved == null) return;
+                if (saved.SessionClearPending && !preferences.SessionClearPending && string.Equals(saved.Profile, preferences.Profile, StringComparison.Ordinal))
+                    preferences.SessionClearPending = true;
+                if (saved.NoticesClearPending && !preferences.NoticesClearPending && File.Exists(Path.Combine(root, "notices.json")))
+                    preferences.NoticesClearPending = true;
+                if (saved.KeptCopiesClearPending && !preferences.KeptCopiesClearPending &&
+                    (File.Exists(Path.Combine(root, ScheduleFile.Name)) || File.Exists(Path.Combine(root, ExamFile.Name)) ||
+                     File.Exists(Path.Combine(root, LastGradesFile.Name)) || File.Exists(Path.Combine(root, GradeFile.Name))))
+                    preferences.KeptCopiesClearPending = true;
+                if (saved.GradesClearPending && !preferences.GradesClearPending && File.Exists(Path.Combine(root, GradeFile.Name)))
+                    preferences.GradesClearPending = true;
+                // The generation only moves forward: a snapshot taken before a logout must not put it back.
+                if (saved.DownloadsGeneration > preferences.DownloadsGeneration) preferences.DownloadsGeneration = saved.DownloadsGeneration;
+                if (saved.DownloadsClearPending && !preferences.DownloadsClearPending && HasPreviousDownloads(saved.DownloadsGeneration))
+                    preferences.DownloadsClearPending = true;
+                if (saved.LockClearPending && !preferences.LockClearPending && !string.IsNullOrEmpty(saved.LockClearPendingId) &&
+                    !string.Equals(saved.LockClearPendingId, droppedLockClearId, StringComparison.Ordinal) &&
+                    PendingLockClearDecision(saved) != LockClearDecision.Drop)
+                {
+                    preferences.LockClearPending = true; preferences.LockClearPendingId = saved.LockClearPendingId;
+                }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -208,7 +258,8 @@ namespace Univer.Desktop.Core
         {
             var credentialsPending = CredentialsRemovalPending;
             var sessionPending = preferences.SessionClearPending;
-            if (!sessionPending && !preferences.KeptCopiesClearPending && !preferences.NoticesClearPending)
+            var generationBefore = preferences.DownloadsGeneration;
+            if (!sessionPending && !preferences.KeptCopiesClearPending && !preferences.NoticesClearPending && !preferences.GradesClearPending && !preferences.DownloadsClearPending)
             {
                 if (save && credentialsPending) FinishCredentialRemoval();
                 return credentialsPending;
@@ -217,22 +268,38 @@ namespace Univer.Desktop.Core
             {
                 preferences.Profile = Guid.NewGuid().ToString("N"); preferences.WebProfile = Guid.NewGuid().ToString("N");
                 preferences.AutoLoginPaused = true; preferences.SessionClearPending = false;
-                preferences.NoticesClearPending = preferences.KeptCopiesClearPending = true;
+                preferences.DownloadsGeneration = Math.Max(0, preferences.DownloadsGeneration) + 1;
+                preferences.NoticesClearPending = preferences.KeptCopiesClearPending = preferences.GradesClearPending = preferences.DownloadsClearPending = true;
             }
             if (!save) return true;
-            if (sessionPending) TryRemoveSessionFile(GradeFile.Remove);
             var noticesRemoved = !preferences.NoticesClearPending || TryRemoveSessionFile(path => File.Delete(Path.Combine(path, "notices.json")));
+            // The kept reading and the grade check's copy go with a session or a pending kept-copy clear as well.
+            var gradesWanted = preferences.GradesClearPending || preferences.KeptCopiesClearPending || sessionPending;
+            var gradesRemoved = !gradesWanted || TryRemoveSessionFile(GradeFile.Remove);
+            // The download history belongs to the ended session as well; the downloaded files in Downloads stay. Only
+            // records older than the current generation leave, so a new account's history written meanwhile stays. An
+            // older marker without a generation gives the session a boundary now.
+            var downloadsWanted = preferences.DownloadsClearPending || sessionPending;
+            if (downloadsWanted && preferences.DownloadsGeneration <= 0) preferences.DownloadsGeneration = 1;
+            var downloadsRemoved = !downloadsWanted || TryClearDownloadHistory(preferences.DownloadsGeneration);
             // Attempt every delete, even if another copy is locked.
             var removed = !preferences.KeptCopiesClearPending ||
                 (TryRemoveSessionFile(ScheduleFile.Remove) & TryRemoveSessionFile(ExamFile.Remove) & TryRemoveSessionFile(LastGradesFile.Remove));
-            if (sessionPending || (preferences.NoticesClearPending && noticesRemoved) || (preferences.KeptCopiesClearPending && removed))
+            var updated = preferences.Clone();
+            updated.NoticesClearPending = preferences.NoticesClearPending && !noticesRemoved;
+            updated.KeptCopiesClearPending = preferences.KeptCopiesClearPending && !removed;
+            updated.GradesClearPending = gradesWanted && !gradesRemoved;
+            updated.DownloadsClearPending = downloadsWanted && !downloadsRemoved;
+            if (sessionPending || updated.NoticesClearPending != preferences.NoticesClearPending ||
+                updated.KeptCopiesClearPending != preferences.KeptCopiesClearPending || updated.GradesClearPending != preferences.GradesClearPending ||
+                updated.DownloadsClearPending != preferences.DownloadsClearPending || preferences.DownloadsGeneration != generationBefore)
             {
-                var updated = preferences.Clone();
-                updated.NoticesClearPending = !noticesRemoved;
-                updated.KeptCopiesClearPending = !removed;
                 SavePreferences(updated);
                 preferences.NoticesClearPending = updated.NoticesClearPending;
                 preferences.KeptCopiesClearPending = updated.KeptCopiesClearPending;
+                preferences.GradesClearPending = updated.GradesClearPending;
+                preferences.DownloadsClearPending = updated.DownloadsClearPending;
+                preferences.DownloadsGeneration = updated.DownloadsGeneration;
             }
             // Even a locked credential file must leave the ended session's browser profiles behind.
             if (credentialsPending) FinishCredentialRemoval();
@@ -244,6 +311,17 @@ namespace Univer.Desktop.Core
             try { remove(root); return true; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+        }
+        private bool TryClearDownloadHistory(int generation)
+        {
+            try { return new DownloadHistory(root).ClearPreviousFile(generation); }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+        private bool HasPreviousDownloads(int generation)
+        {
+            try { return new DownloadHistory(root).HasPreviousRecords(generation); }
+            catch (Exception) { return File.Exists(Path.Combine(root, "downloads.json")); }
         }
         // A plain account lives in credentials.dpapi. A login whose password is sealed under the PIN lives in account.dpapi,
         // which older builds (and the installed app, sharing this folder) do not read: they would send its missing password
@@ -263,7 +341,7 @@ namespace Univer.Desktop.Core
         private Credentials ReadCredentials(string path)
         {
             if (!File.Exists(path)) return null;
-            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
+            var bytes = ProtectedData.Unprotect(ReadRecord(path), Entropy, DataProtectionScope.CurrentUser);
             try { return json.Deserialize<Credentials>(Encoding.UTF8.GetString(bytes)); }
             finally { Array.Clear(bytes, 0, bytes.Length); }
         }
@@ -306,7 +384,7 @@ namespace Univer.Desktop.Core
             var markerPath = Path.Combine(root, "credentials.remove");
             // Captured before anything is deleted: a lock written after this is a new PIN, not the account being removed.
             var markerWritten = File.GetLastWriteTimeUtc(markerPath);
-            var marker = File.ReadAllBytes(markerPath);
+            var marker = ReadRecord(markerPath);
             File.Delete(Path.Combine(root, "credentials.dpapi"));
             File.Delete(Path.Combine(root, "account.dpapi"));
             var removeLock = marker.Length > 0 && marker[0] == 1;
@@ -344,6 +422,106 @@ namespace Univer.Desktop.Core
         }
         // The app PIN's check and guess counter (Core/AppLock.cs), protected like the credentials under an entropy of its own.
         private static readonly byte[] LockEntropy = Encoding.UTF8.GetBytes("Univer.Desktop.lock.v1");
+        // The identity of the PIN record on disk: a readable record is named by its salt and sealed key/hash, which every
+        // new PIN changes; a readable file that is not a valid record by its bytes. While the file cannot be opened (another
+        // program holds it) the identity is its file metadata, the same fallback PendingLockClearDecision compares later.
+        // Empty when no record exists.
+        public string LockIdentity()
+        {
+            string identity;
+            if (TryReadLockIdentity(out identity)) return identity;
+            return HeldLockIdentity();
+        }
+        internal static string LockIdentityOf(LockRecord record)
+        {
+            if (record == null) return "";
+            var text = (record.Salt ?? "") + "\n" + (record.Key ?? record.Hash ?? "");
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "");
+        }
+        // File metadata for a record that cannot be opened right now; both LockIdentity and the retry compare this form.
+        private string HeldLockIdentity()
+        {
+            var path = Path.Combine(root, "lock.dpapi");
+            try
+            {
+                // GetAttributes tells a missing file from one that cannot be read; File.Exists says false for both.
+                File.GetAttributes(path);
+                var info = new FileInfo(path);
+                return "file:" + info.Length + ":" + info.LastWriteTimeUtc.Ticks;
+            }
+            catch (FileNotFoundException) { return PinMarked ? "pin-mark" : ""; }
+            catch (DirectoryNotFoundException) { return PinMarked ? "pin-mark" : ""; }
+            catch (Exception) { return "unknown"; }
+        }
+        // Reads the identity of the record from its contents. False only when the file exists but cannot be opened now
+        // (another program holds it): the record is not known to be a replacement then, so a pending removal must wait.
+        private bool TryReadLockIdentity(out string identity)
+        {
+            identity = "";
+            var path = Path.Combine(root, "lock.dpapi");
+            try
+            {
+                var record = ReadLock();
+                identity = record == null ? (PinMarked ? "pin-mark" : "") : LockIdentityOf(record);
+                return true;
+            }
+            catch (FileNotFoundException) { identity = PinMarked ? "pin-mark" : ""; return true; }
+            catch (DirectoryNotFoundException) { identity = PinMarked ? "pin-mark" : ""; return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (Exception) { }
+            // The file is readable but not a valid record (damaged, tampered, another user's DPAPI): its bytes still name it.
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var sha = SHA256.Create())
+                {
+                    identity = "raw:" + BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                    return true;
+                }
+            }
+            catch (FileNotFoundException) { identity = PinMarked ? "pin-mark" : ""; return true; }
+            catch (DirectoryNotFoundException) { identity = PinMarked ? "pin-mark" : ""; return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+        // Reads the identity of the record on disk. Kept as the content identity of the file; file-metadata fallback
+        // markers are compared separately in PendingLockClearDecision.
+        public bool TryLockIdentity(out string identity)
+        {
+            return TryReadLockIdentity(out identity);
+        }
+        // A pending removal applies only to the exact PIN record it was written for; a replacement PIN is left alone.
+        public bool PendingLockClearApplies(Preferences preferences)
+        {
+            return PendingLockClearDecision(preferences) == LockClearDecision.Remove;
+        }
+        // What the retry of a pending PIN record removal does now: Wait while the record cannot be read (another program
+        // holds it), Remove when the record is the one named by the marker, Drop when the record on disk is confirmed to
+        // be a different (replacement) PIN or no record exists. An older marker taken while the file was held named the
+        // file by its size and write time; that metadata is compared once the record can be read again.
+        public LockClearDecision PendingLockClearDecision(Preferences preferences)
+        {
+            if (preferences == null || !preferences.LockClearPending || string.IsNullOrEmpty(preferences.LockClearPendingId)) return LockClearDecision.Drop;
+            var marker = preferences.LockClearPendingId;
+            string identity;
+            if (!TryLockIdentity(out identity)) return LockClearDecision.Wait;
+            if (string.Equals(identity, marker, StringComparison.Ordinal)) return LockClearDecision.Remove;
+            // A marker taken while the file was held named it by size and write time. A new PIN is written only after
+            // the marker is taken off (MainForm DropPendingLockClearAsync), so a readable record under it is the
+            // original, even when a guess has since rewritten its counter and write time; no record means nothing to remove.
+            if (marker.StartsWith("file:", StringComparison.Ordinal))
+                return string.IsNullOrEmpty(identity) || identity == "pin-mark" ? LockClearDecision.Drop : LockClearDecision.Remove;
+            // An old marker with no identity at all cannot confirm the record; never remove on a guess.
+            if (string.Equals(marker, "unknown", StringComparison.Ordinal)) return LockClearDecision.Wait;
+            return LockClearDecision.Drop;
+        }
+        // A marker the app takes off on purpose (a new PIN is about to be written) must not come back from the file
+        // through a save of preferences: the new record would then be removed by the old marker.
+        private volatile string droppedLockClearId;
+        public void DropLockClearMarker(string id) { droppedLockClearId = string.IsNullOrEmpty(id) ? null : id; }
+        public void KeepLockClearMarker() { droppedLockClearId = null; }
         public bool LockExists { get { return File.Exists(Path.Combine(root, "lock.dpapi")); } }
         // lock.pin marks that a PIN is set (it holds nothing secret). It is written after lock.dpapi and deleted before it,
         // so the app itself never leaves the mark without the record: a mark without lock.dpapi means the PIN file was
@@ -360,8 +538,12 @@ namespace Univer.Desktop.Core
         private LockRecord ReadLock()
         {
             var path = Path.Combine(root, "lock.dpapi");
-            if (!File.Exists(path)) return null;
-            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(path), LockEntropy, DataProtectionScope.CurrentUser);
+            byte[] raw;
+            // Only a missing file is no record; a file that cannot be read now throws, so callers wait instead of dropping.
+            try { raw = ReadRecord(path); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            var bytes = ProtectedData.Unprotect(raw, LockEntropy, DataProtectionScope.CurrentUser);
             try { return json.Deserialize<LockRecord>(Encoding.UTF8.GetString(bytes)) ?? throw new InvalidDataException("Empty lock record"); }
             finally { Array.Clear(bytes, 0, bytes.Length); }
         }

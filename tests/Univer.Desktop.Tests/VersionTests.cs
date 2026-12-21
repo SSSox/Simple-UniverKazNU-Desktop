@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -44,6 +45,43 @@ namespace Univer.Desktop.Tests
             var extension = Regex.Match(manifest, "\"version\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
             Assert.Matches(@"^\d+\.\d+\.\d+(\.\d+)?$", extension);
             Assert.Equal(version, string.Join(".", extension.Split('.').Take(3)));
+        }
+
+        // BUILD.md promises NU1903 is not suppressed: the Legacy Chromium 109 advisory is real.
+        [Fact]
+        public void DependencyAuditWarningIsNotSuppressed()
+        {
+            var root = Root();
+            var appDirectory = Path.Combine(root, "src", "Univer.Desktop");
+            var files = new List<string> { Path.Combine(appDirectory, "Univer.Desktop.csproj") };
+            for (var directory = new DirectoryInfo(appDirectory); directory != null; directory = directory.Parent)
+            {
+                foreach (var path in Directory.GetFiles(directory.FullName, "Directory.Build.*"))
+                    if (!files.Contains(path)) files.Add(path);
+                if (string.Equals(directory.FullName.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) break;
+            }
+            foreach (var file in files)
+            {
+                var document = XDocument.Load(file);
+                foreach (var element in document.Descendants())
+                {
+                    if (IsWarningSuppression(element.Name.LocalName))
+                        AssertNoNu1903Suppression(file, element.Name.LocalName, element.Value);
+                    foreach (var attribute in element.Attributes())
+                        if (IsWarningSuppression(attribute.Name.LocalName))
+                            AssertNoNu1903Suppression(file, attribute.Name.LocalName, attribute.Value);
+                }
+            }
+        }
+        private static bool IsWarningSuppression(string name)
+        {
+            return string.Equals(name, "NoWarn", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "WarningsNotAsErrors", StringComparison.OrdinalIgnoreCase);
+        }
+        private static void AssertNoNu1903Suppression(string file, string name, string value)
+        {
+            var tokens = value.Split(new[] { ';', ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.False(tokens.Any(token => string.Equals(token.Trim(), "NU1903", StringComparison.OrdinalIgnoreCase)),
+                Path.GetFileName(file) + " suppresses NU1903 in " + name + ".");
         }
     }
 }

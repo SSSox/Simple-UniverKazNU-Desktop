@@ -38,6 +38,14 @@ namespace Univer.Desktop
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run(string[] args)
         {
+            // Faults outside the UI message loop still leave one cleaned line in this run's diagnostics log.
+            AppDomain.CurrentDomain.UnhandledException += (sender, error) =>
+                MainForm.NoteProcessException("unhandled", error.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (sender, error) =>
+            {
+                MainForm.NoteProcessException("task", error.Exception);
+                error.SetObserved();
+            };
             var selfTest = Array.IndexOf(args, "--self-test") >= 0;
 #if QA_REVIEW
             var reviewAll = Array.IndexOf(args, "--review-all") >= 0;
@@ -77,7 +85,7 @@ namespace Univer.Desktop
                 var errorLanguage = "ru";
                 try
                 {
-                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                    TlsChoice.Apply(Environment.OSVersion.Version);
 #if LEGACY_ENGINE
                     Cef.EnableHighDPISupport();
 #endif
@@ -140,6 +148,10 @@ namespace Univer.Desktop
                     // Chromium 109's bundled roots predate the site's current Sectigo chain.
                     // Use Windows' certificate verifier and trust store, retaining full TLS validation.
                     settings.CefCommandLineArgs.Add("disable-features", "ChromeRootStoreUsed,CalculateNativeWinOcclusion,SpareRendererForSitePerProcess");
+                    // Legacy renders only Univer's own pages and never opens other sites inside the app (MainForm.OpensInside);
+                    // turn off 3D/WebGL APIs the site does not use so the old engine has less attack surface.
+                    settings.CefCommandLineArgs.Add("disable-3d-apis", "1");
+                    settings.CefCommandLineArgs.Add("disable-webgl", "1");
 #else
                     settings.CefCommandLineArgs.Add("disable-features", "CalculateNativeWinOcclusion,SpareRendererForSitePerProcess");
 #endif

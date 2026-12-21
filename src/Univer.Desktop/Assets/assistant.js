@@ -38,7 +38,14 @@
             style.textContent = '.univer-app-assistant-state{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--u-surface,#fff);color:var(--u-ink,#16283b);font:15px/1.45 "Segoe UI",system-ui,sans-serif;border-radius:inherit}' +
                 '.univer-app-assistant-state[hidden]{display:none}.univer-app-assistant-state b{font-weight:600;font-size:16px}.univer-app-assistant-state span{color:var(--u-muted,#5b6b7c)}' +
                 '.univer-app-assistant-state button{min-height:36px;padding:0 18px;border:1px solid var(--u-brand,#1b5fa6);border-radius:8px;background:var(--u-brand,#1b5fa6);color:#fff;font:inherit;cursor:pointer}' +
-                '.univer-app-assistant-state button:hover{filter:brightness(1.08)}.univer-app-assistant-state button:focus-visible{outline:2px solid var(--u-brand,#1b5fa6);outline-offset:2px}';
+                '.univer-app-assistant-state button:hover{filter:brightness(1.08)}.univer-app-assistant-state button:focus-visible{outline:2px solid var(--u-brand,#1b5fa6);outline-offset:2px}' +
+                // The site's own close control, restyled as a plain round × (no grey disc in the corner).
+                '.univer-app-assistant-close{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:32px!important;height:32px!important;min-width:0!important;margin:0 0 0 8px!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:inherit!important;font:inherit!important;line-height:1!important;cursor:pointer!important;box-shadow:none!important;transition:background-color .15s ease!important}' +
+                '.univer-app-assistant-close:hover{background:rgba(127,140,155,.18)!important}' +
+                '.univer-app-assistant-close:focus-visible{outline:2px solid currentColor!important;outline-offset:2px!important}' +
+                '.univer-app-assistant-close svg{width:16px;height:16px;display:block}' +
+                // While the window is dragged to close it, it follows the pointer without a lag.
+                '.univer-app-assistant-drag{transition:none!important;will-change:transform}';
             (document.head || document.documentElement).appendChild(style);
         }
         function place(entry) {
@@ -77,13 +84,92 @@
             css();
             var box = document.createElement('div'); box.className = 'univer-app-assistant-state'; box.setAttribute('data-univer-assistant', '');
             document.documentElement.appendChild(box);
-            var entry = {frame: frame, box: box, failed: false, timer: 0};
+            var entry = {frame: frame, box: box, failed: false, timer: 0, shell: null, close: null};
             watched.set(frame, entry); render(entry); place(entry); arm(entry);
+            dress(entry);
             // Without the app (the browser extension) nothing runs inside the frame to say so: its load is the sign.
             if (!APP) frame.addEventListener('load', function () { done(frame); });
         }
         function scan() { Array.from(document.querySelectorAll('iframe')).forEach(watch); watched.forEach(function (entry, frame) { if (!frame.isConnected) forget(frame); else place(entry); }); }
-        function forget(frame) { var entry = watched.get(frame); if (!entry) return; clearTimeout(entry.timer); entry.box.remove(); watched.delete(frame); }
+        function forget(frame) {
+            var entry = watched.get(frame); if (!entry) return;
+            clearTimeout(entry.timer); entry.box.remove(); undress(entry); watched.delete(frame);
+        }
+        // The window around the frame belongs to the site: its close control and its header are found from the frame, and
+        // only the look of the close control and a drag from the header change. Nothing is found, nothing is touched.
+        function dress(entry) {
+            var frame = entry.frame, shell = frame.closest('[id="kc-root"],[id^="kc-"],[class*="kc-"]') || frame.parentElement;
+            if (!shell || shell === document.body || shell === document.documentElement || !shell.contains(frame)) return;
+            entry.shell = shell;
+            var close = Array.prototype.find.call(shell.querySelectorAll('button,[role=button],span,div,a'), function (el) {
+                if (el.contains(frame) || frame.contains(el) || el.children.length || el.closest('[hidden]')) return false;
+                var label = (el.getAttribute('aria-label') || el.getAttribute('title') || '').toLowerCase();
+                return /^[×✕✖xX]$/.test(el.textContent.trim()) || /close|закр|жап/.test(label);
+            });
+            if (!close) return;
+            entry.close = {node: close, text: close.textContent, cls: close.className};
+            close.classList.add('univer-app-assistant-close'); close.textContent = '';
+            close.setAttribute('aria-label', closeWord());
+            var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2.2'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('aria-hidden', 'true');
+            ['M6 6l12 12', 'M18 6L6 18'].forEach(function (d) { var path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.appendChild(path); });
+            close.appendChild(svg);
+            entrance(shell);
+            swipe(entry);
+        }
+        function undress(entry) {
+            if (entry.close) { entry.close.node.textContent = entry.close.text; entry.close.node.className = entry.close.cls; entry.close = null; }
+            if (entry.drag) { entry.drag.remove(); entry.drag = null; }
+            entry.shell = null;
+        }
+        function closeWord() { return {ru: 'Закрыть', kz: 'Жабу', en: 'Close'}[LANG] || 'Закрыть'; }
+        // The window eases in (a short rise and fade), unless the app's animations are off or the system asks for less.
+        function entrance(shell) {
+            var still = window.__univerMotion === false || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+            if (still || !shell.animate || shell.__univerIn) return;
+            shell.__univerIn = true;
+            shell.animate([{opacity: 0, transform: 'translateY(14px) scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 300, easing: 'cubic-bezier(.22,1,.36,1)'});
+        }
+        // A drag from the window's header (not from its buttons) follows the pointer. Released past 90 px down or sideways, the
+        // window closes through its own close control; released short of that, it springs back.
+        function swipe(entry) {
+            var shell = entry.shell, close = entry.close && entry.close.node, header = close && close.parentElement;
+            if (!header || !header.contains(close) || !shell.contains(header)) return;
+            var start = null, dx = 0, dy = 0, drag = null;
+            function move(event) {
+                if (!start || event.pointerId !== start.id) return;
+                dx = event.clientX - start.x; dy = Math.max(0, event.clientY - start.y);
+                if (!drag && Math.abs(dx) + dy < 6) return;
+                if (!drag) { drag = shell; drag.classList.add('univer-app-assistant-drag'); }
+                drag.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+            }
+            function end(event) {
+                if (!start || event.pointerId !== start.id) return;
+                var moved = drag, away = Math.abs(dx) > 90 || dy > 90; start = null;
+                if (!moved) return;
+                if (away) {
+                    // The window is closed by the site's own control; the drag marks are cleared first, so a window that stays
+                    // open (or is shown again) is not left displaced.
+                    moved.classList.remove('univer-app-assistant-drag'); moved.style.transform = '';
+                    close.click(); return;
+                }
+                moved.classList.remove('univer-app-assistant-drag');
+                var still = window.__univerMotion === false || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+                if (moved.animate && !still) moved.animate([{transform: moved.style.transform}, {transform: 'none'}], {duration: 220, easing: 'cubic-bezier(.22,1,.36,1)'});
+                moved.style.transform = '';
+            }
+            header.addEventListener('pointerdown', function (event) {
+                if (event.button !== undefined && event.button !== 0) return;
+                if (event.target.closest('button,a,input,textarea,select')) return;
+                start = {id: event.pointerId, x: event.clientX, y: event.clientY}; dx = 0; dy = 0; drag = null;
+                // The pointer stays with the header while it moves, however far it goes.
+                if (header.setPointerCapture) { try { header.setPointerCapture(event.pointerId); } catch (_) {} }
+            });
+            header.addEventListener('pointermove', move);
+            header.addEventListener('pointerup', end);
+            header.addEventListener('pointercancel', end);
+            entry.drag = {remove: function () { header.replaceWith(header.cloneNode(true)); }};
+        }
         function onMessage(event) {
             if (event.origin !== CHAT || !event.data || event.data.univerAssistant !== 'ready') return;
             watched.forEach(function (entry, frame) { if (frame.contentWindow === event.source) done(frame); });
@@ -210,7 +296,10 @@
             'html.embed .send:hover { filter:brightness(1.08); }',
             'html.embed .send:focus-visible, html.embed .reset:focus-visible, html.embed .feedback button:focus-visible { outline:2px solid var(--a-brand) !important; outline-offset:2px; }',
             'html.embed .send:disabled { opacity:.55; cursor:default; }',
-            'html.embed .error { color:#d0453a !important; }'
+            'html.embed .error { color:#d0453a !important; }',
+            // The window and each new message ease in; the system's reduced-motion setting keeps them still.
+            '@keyframes univer-a-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }',
+            '@media (prefers-reduced-motion: no-preference) { html.embed .widget { animation:univer-a-in .34s cubic-bezier(.22,1,.36,1) both; } html.embed .message { animation:univer-a-in .28s cubic-bezier(.22,1,.36,1) both; } }'
         ].join('\n');
         // At document start there may be no element to hold the style yet: it goes in as soon as there is one.
         function dress() {

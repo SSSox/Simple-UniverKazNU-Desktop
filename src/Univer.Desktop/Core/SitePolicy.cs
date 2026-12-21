@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Univer.Desktop.Core
@@ -23,7 +24,7 @@ namespace Univer.Desktop.Core
         private static readonly Regex OnlineTestPath = Path(@"^/student/AuthorizationOnOnlineTestForm/?$");
         public const string OnlineTestHost = "online-test.kaznu.kz";
         private static readonly Regex LanguagePath = new Regex(@"^/lang/change/(ru|kz|en)/?$", RegexOptions.CultureInvariant);
-        private static readonly Regex LogoutPath = new Regex(@"^/user/logout/?$", RegexOptions.CultureInvariant);
+        private static readonly Regex LogoutPath = new Regex(@"^/user/logout/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex LoginPath = Path(@"^/user/login/?$");
         // user or lang as a whole segment name: anything but a letter, digit, _ or - after it ends the name (/user;x, /user%00,
         // /user. all reach the same page on a lenient server), while /userfiles and /language stay ordinary paths.
@@ -43,7 +44,15 @@ namespace Univer.Desktop.Core
         // A child frame may load Univer's own documents and the site's AI assistant window (its «student» page on the
         // university's own host). Neither gets automation or native privileges: Trusted() still names only Univer, so the
         // assistant frame is styled by assistant.js and nothing else (the blank window of 11 Dec 2026 was this refusal).
-        public static bool ChildFrame(string url) { return Trusted(url) || AssistantFrame(url); }
+        // Legacy's outdated Chromium 109 renders only Univer's own documents, never the assistant frame.
+        public static bool ChildFrame(string url)
+        {
+#if LEGACY_ENGINE
+            return Trusted(url);
+#else
+            return Trusted(url) || AssistantFrame(url);
+#endif
+        }
         public const string AssistantOrigin = "https://aichatbot.kaznu.kz";
         public static bool AssistantFrame(string url)
         {
@@ -84,6 +93,9 @@ namespace Univer.Desktop.Core
         }
         // Univer's own hand-off to Moodle; the signed redirect is opened in the user's browser.
         public static bool SingleSignOn(string url) { return TrustedPath(url, SingleSignOnPath); }
+        // The student's own click on the Moodle sign-in route arms the hand-off window; a scripted GET or a redirect does not.
+        public static bool SingleSignOnClick(string url, string method, bool userGesture, bool isRedirect)
+        { return userGesture && !isRedirect && string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && SingleSignOn(url); }
         // «Онлайн тест»: the site's route that signs the student in to the test portal with a server redirect.
         public static bool OnlineTest(string url) { return TrustedPath(url, OnlineTestPath); }
         // That portal: HTTPS on port 443 at exactly online-test.kaznu.kz, without a user name.
@@ -118,7 +130,14 @@ namespace Univer.Desktop.Core
             return string.Equals(a.AbsolutePath.TrimEnd('/'), b.AbsolutePath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase) && a.Query == b.Query;
         }
         // The site's full-page login form, where a request of an ended session is sent.
-        public static bool LoginPage(string url) { return TrustedPath(url, LoginPath); }
+        public static bool LoginPage(string url) { return SitePage(url, LoginPath); }
+        // A trusted address whose server-read path matches.
+        private static bool SitePage(string url, Regex path)
+        {
+            if (!Trusted(url)) return false;
+            var read = Collapsed(url);
+            return read != null && path.IsMatch(read);
+        }
         // A section page worth reopening after an automatic sign-in: not the start or news route (it passes the read notice
         // again), account, language or notice addresses, files or printed documents.
         public static bool Resumable(string url)
@@ -136,17 +155,18 @@ namespace Univer.Desktop.Core
             return path == null || AccountPath.IsMatch(path);
         }
         private static string Collapsed(string url) { return ReadPath(new Uri(url).AbsolutePath); }
-        // %XX and IIS-style %uXXXX decoded until nothing changes (null when still encoded after 16 rounds), full-width
-        // ASCII as ASCII, backslashes as slashes; in each segment a ;parameter is dropped and trailing dots and spaces are
-        // trimmed (as Windows servers read names), ASP.NET cookieless segments such as (S(x)) are skipped, repeated slashes
-        // join and dot segments resolve; a trailing slash stays. Only the ASCII a path check reads matters, so bytes are
-        // decoded singly. readPath in the extension's downloads.js does the same.
+        // %XX and IIS-style %uXXXX decoded until nothing changes (null when still encoded after 16 rounds), valid UTF-8
+        // percent runs as their characters while invalid bytes stay single characters, full-width ASCII as ASCII,
+        // backslashes as slashes; in each segment a ;parameter is dropped and trailing dots and spaces are trimmed first,
+        // then "." and ".." (or a segment of two or more dots and spaces) resolve; ASP.NET cookieless segments such as
+        // (S(x)) are skipped, repeated slashes join and a trailing slash stays. readPath in the extension's downloads.js
+        // does the same.
         internal static string ReadPath(string absolutePath)
         {
             var path = absolutePath;
             for (var i = 0; ; i++)
             {
-                var next = Escaped.Replace(path, m => ((char)Convert.ToInt32(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, 16)).ToString());
+                var next = DecodeEscapes(path);
                 if (next == path) break;
                 if (i == 16) return null;
                 path = next;
@@ -157,17 +177,95 @@ namespace Univer.Desktop.Core
             var parts = new List<string>();
             foreach (var raw in path.Split('/'))
             {
-                if (raw == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
                 var semicolon = raw.IndexOf(';');
-                var part = (semicolon < 0 ? raw : raw.Substring(0, semicolon)).TrimEnd('.', ' ');
-                if (part.Length > 0 && !Cookieless.IsMatch(part)) parts.Add(part);
+                var segment = semicolon < 0 ? raw : raw.Substring(0, semicolon);
+                var part = segment.TrimEnd('.', ' ');
+                if (part.Length == 0 && segment.Length > 0)
+                {
+                    var dots = 0;
+                    var onlyDotsAndSpaces = true;
+                    foreach (var c in segment)
+                    {
+                        if (c == '.') dots++;
+                        else if (c != ' ') { onlyDotsAndSpaces = false; break; }
+                    }
+                    if (onlyDotsAndSpaces) part = dots >= 2 ? ".." : ".";
+                }
+                if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
+                if (part.Length > 0 && part != "." && !Cookieless.IsMatch(part)) parts.Add(part);
             }
             return "/" + string.Join("/", parts) + (parts.Count > 0 && path.EndsWith("/", StringComparison.Ordinal) ? "/" : "");
         }
+        private static string DecodeEscapes(string text)
+        {
+            var result = new StringBuilder(text.Length);
+            for (var i = 0; i < text.Length;)
+            {
+                if (text[i] == '%' && i + 5 < text.Length && (text[i + 1] == 'u' || text[i + 1] == 'U') && IsHex(text, i + 2, 4))
+                {
+                    result.Append((char)Convert.ToInt32(text.Substring(i + 2, 4), 16));
+                    i += 6;
+                    continue;
+                }
+                if (text[i] == '%' && i + 2 < text.Length && IsHex(text, i + 1, 2))
+                {
+                    var bytes = new List<byte>();
+                    while (i + 2 < text.Length && text[i] == '%' && IsHex(text, i + 1, 2))
+                    {
+                        bytes.Add((byte)Convert.ToInt32(text.Substring(i + 1, 2), 16));
+                        i += 3;
+                    }
+                    AppendUtf8(result, bytes);
+                    continue;
+                }
+                result.Append(text[i]);
+                i++;
+            }
+            return result.ToString();
+        }
+        private static void AppendUtf8(StringBuilder result, List<byte> bytes)
+        {
+            for (var i = 0; i < bytes.Count;)
+            {
+                var first = bytes[i];
+                if (first < 0x80) { result.Append((char)first); i++; continue; }
+                int length, codePoint;
+                if (first >= 0xC2 && first <= 0xDF) { length = 2; codePoint = first & 0x1F; }
+                else if (first >= 0xE0 && first <= 0xEF) { length = 3; codePoint = first & 0x0F; }
+                else if (first >= 0xF0 && first <= 0xF4) { length = 4; codePoint = first & 0x07; }
+                else { result.Append((char)first); i++; continue; }
+                var valid = i + length <= bytes.Count;
+                for (var k = 1; valid && k < length; k++)
+                {
+                    var next = bytes[i + k];
+                    if ((next & 0xC0) != 0x80) { valid = false; break; }
+                    codePoint = (codePoint << 6) | (next & 0x3F);
+                }
+                if (valid && length == 3 && (codePoint < 0x800 || (codePoint >= 0xD800 && codePoint <= 0xDFFF))) valid = false;
+                if (valid && length == 4 && (codePoint < 0x10000 || codePoint > 0x10FFFF)) valid = false;
+                if (!valid) { result.Append((char)first); i++; continue; }
+                if (codePoint <= 0xFFFF) result.Append((char)codePoint);
+                else
+                {
+                    codePoint -= 0x10000;
+                    result.Append((char)(0xD800 + (codePoint >> 10)));
+                    result.Append((char)(0xDC00 + (codePoint & 0x3FF)));
+                }
+                i += length;
+            }
+        }
+        private static bool IsHex(string text, int start, int count)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                var c = text[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+            }
+            return true;
+        }
         private static readonly Regex Cookieless = new Regex(@"^\([A-Za-z]\(.*\)\)$", RegexOptions.CultureInvariant);
-        private static readonly Regex Escaped = new Regex("%(?:[uU]([0-9A-Fa-f]{4})|([0-9A-Fa-f]{2}))", RegexOptions.CultureInvariant);
         public static bool UserLogout(string url, bool userGesture, bool isRedirect) { return userGesture && !isRedirect && Logout(url); }
-        public static bool Logout(string url) { return TrustedPath(url, LogoutPath); }
+        public static bool Logout(string url) { return SitePage(url, LogoutPath); }
         public static bool External(string url)
         {
             Uri uri;

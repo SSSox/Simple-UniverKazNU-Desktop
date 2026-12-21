@@ -17,7 +17,7 @@ The app's own code is distributed under GPL-3.0-or-later ([LICENSE](LICENSE)). T
 
 These components are not part of the ready-made app.
 
-- **Microsoft.NETFramework.ReferenceAssemblies.net452 / net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
+- **Microsoft.NETFramework.ReferenceAssemblies.net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
 - **xUnit 2.9.3**, runner 2.8.2, Microsoft.NET.Test.Sdk 17.11.1: tests, [xUnit](https://github.com/xunit/xunit).
 - **jsdom 22.1.0** and its dependencies: page tests, versions and hashes in `package-lock.json`; [jsdom](https://github.com/jsdom/jsdom).
 - **Inno Setup 7.1.0**: the installer compiler, [jrsoftware.org](https://jrsoftware.org/isinfo.php). It is downloaded during the build with a check of its SHA-256 and signature; its license is installed with the app as `licenses\Inno-Setup.txt`.

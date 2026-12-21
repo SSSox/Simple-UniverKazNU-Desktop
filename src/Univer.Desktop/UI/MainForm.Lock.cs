@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -42,7 +43,75 @@ namespace Univer.Desktop.UI
             SystemEvents.SessionSwitch += SessionSwitched;
         }
         private void PlaceLock() { lockView?.SetBounds(0, 0, ClientSize.Width, ClientSize.Height); }
-        private void ShowLockView() { PlaceLock(); lockView.Visible = true; lockView.BringToFront(); }
+        private void ShowLockView() { HideBehindLock(); PlaceLock(); lockView.Visible = true; lockView.BringToFront(); LocalizeTray(); }
+        private List<KeyValuePair<Control, bool>> lockHidden;
+        // While the lock is up nothing behind it is visible or in the UI Automation tree. The browsers stay alive and
+        // their own visibility is put back exactly as it was (for example a document viewer over the hidden site page).
+        private void HideBehindLock()
+        {
+            if (lockHidden != null) return;
+            lockHidden = new List<KeyValuePair<Control, bool>>();
+            var controls = new List<Control>();
+            foreach (var control in new Control[] { workspace, sidebar, toolbar, main, document })
+                if (control != null && !control.IsDisposed) controls.Add(control);
+            foreach (var control in controls) lockHidden.Add(new KeyValuePair<Control, bool>(control, PreviousVisibility(control)));
+            for (var i = lockHidden.Count - 1; i >= 0; i--) lockHidden[i].Key.Visible = false;
+        }
+        // Visible is false for every child while the form itself is hidden (the cover goes up on hide), so the controls this
+        // window toggles itself are taken from their own state; a document viewer hides the site page under it.
+        private bool PreviousVisibility(Control control)
+        {
+            if (control == main) return document == null;
+            if (control == document) return true;
+            if (control == workspace || control == sidebar || control == toolbar) return true;
+            return control.Visible;
+        }
+        private void RestoreBehindLock()
+        {
+            if (lockHidden == null) return;
+            var list = lockHidden; lockHidden = null;
+            foreach (var pair in list)
+            {
+                if (pair.Key == null || pair.Key.IsDisposed) continue;
+                // The site page's logical visibility follows the current document viewer, which may have closed while locked.
+                if (pair.Key == main) pair.Key.Visible = document == null;
+                else if (pair.Key == document) pair.Key.Visible = true;
+                else pair.Key.Visible = pair.Value;
+            }
+        }
+        private void RememberBehindLock(Control control, bool visible)
+        {
+            if (lockHidden == null || control == null) return;
+            for (var i = 0; i < lockHidden.Count; i++)
+                if (lockHidden[i].Key == control) { lockHidden[i] = new KeyValuePair<Control, bool>(control, visible); return; }
+        }
+        // A failed right-PIN counter reset stays pending in the guard; the timer and the exit write it when the file is free.
+        private void FlushPinReset()
+        {
+            if (pinGuard == null) return;
+            try { pinGuard.SavePendingReset(); } catch (Exception) { }
+        }
+        // A PIN removal that failed after an explicit end of the session is finished at the next start while its record exists.
+        // The pending marker names the exact record it was written for, so a replacement PIN is never removed by an old one.
+        // A record another program holds for a moment is not a replacement: the marker and the PIN wait for the next try.
+        private DateTime lockForgetRetryAt = DateTime.MinValue;
+        private void RetryPendingLockForget()
+        {
+            if (accountReview || storageFailed || closing || rotating || wiping || !prefs.LockClearPending) return;
+            if (DateTime.UtcNow < lockForgetRetryAt) return;
+            lockForgetRetryAt = DateTime.UtcNow.AddSeconds(5);
+            try
+            {
+                // The decision and removal happen under PinGuard's gate: a replacement PIN written meanwhile is never deleted.
+                var decision = pinGuard.RetryForget(() => storage.PendingLockClearDecision(prefs));
+                if (decision == LockClearDecision.Wait) return;
+                if (decision == LockClearDecision.Remove && (PinSet || storage.PinMarked)) return;
+                prefs.LockClearPending = false; prefs.LockClearPendingId = "";
+                try { storage.SavePreferences(prefs); } catch (Exception) { }
+            }
+            catch (IOException) { SetStatus("lockForgetFailed"); }
+            catch (UnauthorizedAccessException) { SetStatus("lockForgetFailed"); }
+        }
         private void SessionSwitched(object sender, SessionSwitchEventArgs e)
         {
             var away = e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect || e.Reason == SessionSwitchReason.RemoteDisconnect;
@@ -53,7 +122,7 @@ namespace Univer.Desktop.UI
         private void Cover()
         {
             if (closing || locked || covered || !LockArmed) return;
-            covered = true; hiddenAt = DateTime.UtcNow;
+            covered = true; hiddenAt = DateTime.UtcNow; LockGate.Engaged = true;
             lockView.Render(prefs.Language); lockView.SetUnavailable(false); lockView.Pad.Clear();
             ShowLockView(); OfflineLockChanged();
         }
@@ -67,7 +136,7 @@ namespace Univer.Desktop.UI
             covered = false;
             var away = DateTime.UtcNow - hiddenAt;
             if (away >= AutoLockAfter || away < TimeSpan.Zero) Lock();
-            else { lockView.Visible = false; OfflineLockChanged(); }
+            else { LockGate.Engaged = false; lockView.Visible = false; RestoreBehindLock(); LocalizeTray(); OfflineLockChanged(); }
         }
         private void Lock()
         {
@@ -134,7 +203,7 @@ namespace Univer.Desktop.UI
         private void Unlock()
         {
             locked = false; covered = false; LockGate.Engaged = false; StopLockCloser(); StopLockReader();
-            lockView.Visible = false; lockView.Pad.Clear();
+            lockView.Visible = false; lockView.Pad.Clear(); RestoreBehindLock(); LocalizeTray();
             // A success that arrived while locked shows now.
             RenderFeedback();
             if (WebShown) webPanel.Browser?.Focus(); else if (main != null && !main.IsDisposed) main.Focus();
@@ -207,9 +276,16 @@ namespace Univer.Desktop.UI
                 finally { commandBusy = false; if (!closing) SetCommandEnabled(true); }
                 if (closing) return;
                 if (!ended || credentials != null) { if (locked) ShowLockFailure("lockFailed"); return; }
-                try { pinGuard.Forget(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                var lockId = "";
+                try { lockId = storage.LockIdentity(); } catch (Exception) { }
+                var forgot = true;
+                try { pinGuard.Forget(); } catch (IOException) { forgot = false; } catch (UnauthorizedAccessException) { forgot = false; }
+                if (!forgot) { prefs.LockClearPending = true; prefs.LockClearPendingId = lockId; await SavePreferencesAsync(); }
+                else if (prefs.LockClearPending) { prefs.LockClearPending = false; prefs.LockClearPendingId = ""; await SavePreferencesAsync(); }
                 if (locked || covered) Unlock();
-                if (messageKey != null) SetStatus(messageKey);
+                if (!forgot) SetStatus("lockForgetFailed");
+                else if (messageKey != null) SetStatus(messageKey);
+                if (!closing) LocalizeTray();
             }
             finally { wiping = false; }
         }
@@ -248,12 +324,34 @@ namespace Univer.Desktop.UI
             }
             finally { lockDialogOpen = false; }
             var account = Unsealed;
+            var pendingId = await DropPendingLockClearAsync();
             try { await Task.Run(() => pinGuard.Enable(pin, account)); }
-            catch (Exception) { SetStatus("lockFailed"); return false; }
+            catch (Exception) { await RestorePendingLockClearAsync(pendingId); SetStatus("lockFailed"); return false; }
             await StripPlainAsync();
-            if (!prefs.PinOffered) { prefs.PinOffered = true; if (!storageFailed) QueueAsync(SavePreferencesAsync); }
-            SetStatus("lockOn"); EnterUpdates(); UpdateTrayHint();
+            var savePrefs = false;
+            if (!prefs.PinOffered) { prefs.PinOffered = true; savePrefs = true; }
+            if (savePrefs && !storageFailed) await SavePreferencesAsync();
+            SetStatus("lockOn"); EnterUpdates(); LocalizeTray();
             return true;
+        }
+        // A pending removal marker is taken off before a new PIN record is written, so while a marker exists the record on
+        // disk can only be the one it was written for (a guess rewrites that record's counter, never its PIN). If the new
+        // PIN cannot be written, the marker goes back. Returns the marker that was set, or null.
+        private async Task<string> DropPendingLockClearAsync()
+        {
+            if (!prefs.LockClearPending) return null;
+            var id = prefs.LockClearPendingId ?? "";
+            storage.DropLockClearMarker(id);
+            prefs.LockClearPending = false; prefs.LockClearPendingId = "";
+            if (!storageFailed) await SavePreferencesAsync();
+            return id;
+        }
+        private async Task RestorePendingLockClearAsync(string id)
+        {
+            if (id == null || prefs.LockClearPending) return;
+            storage.KeepLockClearMarker();
+            prefs.LockClearPending = true; prefs.LockClearPendingId = id;
+            if (!storageFailed) await SavePreferencesAsync();
         }
         private async Task<bool> ChangePinAsync(IWin32Window owner)
         {
@@ -274,15 +372,27 @@ namespace Univer.Desktop.UI
             // The new PIN seals the account this unlocked window holds; a sealed one it could not open is refused, not lost.
             if (credentials != null && !credentials.Usable()) { SetStatus("lockFailed"); return false; }
             var account = Unsealed;
+            var pendingId = await DropPendingLockClearAsync();
             try { await Task.Run(() => pinGuard.Enable(pin, account)); }
-            catch (Exception) { SetStatus("lockFailed"); return false; }
+            catch (Exception) { await RestorePendingLockClearAsync(pendingId); SetStatus("lockFailed"); return false; }
             await StripPlainAsync();
             SetStatus("lockChanged");
             return true;
         }
-        private Task<bool> DisablePinAsync(IWin32Window owner)
+        // The PIN before Settings shows the saved password as text; the guess counts toward the lock's waits and tenth-guess end.
+        private Task<bool> ConfirmPinAsync(IWin32Window owner)
         {
             if (!PinSet || LockShown) return Task.FromResult(false);
+            DialogResult answer;
+            lockDialogOpen = true;
+            try { using (var dialog = new PinDialog(PinDialogMode.Confirm, prefs.Language, guess => Task.Run(() => pinGuard.Guess(guess)), SidebarZoom)) answer = dialog.ShowDialog(owner); }
+            finally { lockDialogOpen = false; }
+            if (answer == DialogResult.Abort) { EndFromSettings(owner); return Task.FromResult(false); }
+            return Task.FromResult(answer == DialogResult.OK && !closing);
+        }
+        private async Task<bool> DisablePinAsync(IWin32Window owner)
+        {
+            if (!PinSet || LockShown) return false;
             DialogResult answer;
             // The account goes back to the plain DPAPI file before the PIN record is removed; a failed write keeps the PIN.
             var held = Unsealed; var restored = false;
@@ -293,10 +403,11 @@ namespace Univer.Desktop.UI
             // The password is back in the plain file even when the PIN record could not then be removed: the next unlock
             // seals it again.
             if (restored) plainPassword = true;
-            if (answer == DialogResult.Abort) { EndFromSettings(owner); return Task.FromResult(false); }
-            if (answer != DialogResult.OK) return Task.FromResult(false);
-            SetStatus("lockOff"); UpdateTrayHint();
-            return Task.FromResult(true);
+            if (answer == DialogResult.Abort) { EndFromSettings(owner); return false; }
+            if (answer != DialogResult.OK) return false;
+            if (prefs.LockClearPending) { prefs.LockClearPending = false; prefs.LockClearPendingId = ""; if (!storageFailed) await SavePreferencesAsync(); }
+            SetStatus("lockOff"); LocalizeTray();
+            return true;
         }
         // Ten wrong current PINs in Settings (or a record that can no longer be read): Settings closes and the account ends.
         private void EndFromSettings(IWin32Window owner)
@@ -329,7 +440,7 @@ namespace Univer.Desktop.UI
             if (account != null && (result.Account == null || plain))
             {
                 try { await Task.Run(() => { if (result.Legacy) pinGuard.Enable(pin, account); else if (!pinGuard.StoreAccount(account)) throw new InvalidOperationException(); }); }
-                catch (Exception) { return; }
+                catch (Exception) { SetStatus("lockSealFailed"); return; }
             }
             if (account == null || closing) return;
             SyncKeptCopies();
@@ -395,6 +506,6 @@ namespace Univer.Desktop.UI
             return keyData == (Keys.Alt | Keys.F4) || plain && ((key >= Keys.D0 && key <= Keys.D9 && (keyData & Keys.Shift) == 0) || (key >= Keys.NumPad0 && key <= Keys.NumPad9) ||
                 key == Keys.Back || key == Keys.Delete || key == Keys.Tab || key == Keys.Enter || key == Keys.Space);
         }
-        private void DisposeLock() { SystemEvents.SessionSwitch -= SessionSwitched; LockGate.Engaged = false; StopLockCloser(); StopLockReader(); }
+        private void DisposeLock() { FlushPinReset(); SystemEvents.SessionSwitch -= SessionSwitched; LockGate.Engaged = false; StopLockCloser(); StopLockReader(); }
     }
 }

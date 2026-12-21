@@ -17,7 +17,7 @@
 
 Бұл компоненттер дайын қолданбаға кірмейді.
 
-- **Microsoft.NETFramework.ReferenceAssemblies.net452 / net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
+- **Microsoft.NETFramework.ReferenceAssemblies.net462 / net48 1.0.3**: [Microsoft Reference Assemblies](https://github.com/microsoft/dotnet/tree/main/releases/reference-assemblies).
 - **xUnit 2.9.3**, runner 2.8.2, Microsoft.NET.Test.Sdk 17.11.1: тесттер, [xUnit](https://github.com/xunit/xunit).
 - **jsdom 22.1.0** және оның тәуелділіктері: бет тесттері, нұсқалар мен хештер `package-lock.json` ішінде; [jsdom](https://github.com/jsdom/jsdom).
 - **Inno Setup 7.1.0**: орнатушы компиляторы, [jrsoftware.org](https://jrsoftware.org/isinfo.php). Құрастыру кезінде SHA-256 және қолтаңба тексеруімен жүктеледі; оның лицензиясы қолданбамен бірге `licenses\Inno-Setup.txt` ретінде орнатылады.

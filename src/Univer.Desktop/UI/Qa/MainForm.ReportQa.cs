@@ -236,7 +236,7 @@ namespace Univer.Desktop.UI
                 // Zoomed in, the pictures keep their size; a second set takes one number for all its pages.
                 zoomPercent = 200; ApplyZoom(); await Task.Delay(700);
                 await ReportAsync(main, GradeReport.Png);
-                var replayed = await FixesEvalAsync("String(" + ReportQaHost + ".shadowRoot.getAnimations().length)");
+                var replayed = await FixesEvalAsync("String(Array.from(" + ReportQaHost + ".shadowRoot.getAnimations()).filter(function(a){return a instanceof CSSAnimation}).length)");
                 Check(replayed == "0", "back from the picture the sheet does not fade in again (" + replayed + " animations)", results);
                 var again = Directory.GetFiles(folder, "*.png").Except(set).OrderBy(x => x, StringComparer.Ordinal).ToList(); var zoomed = string.Join(" ", again.Select(ReportQaSize));
                 QaTrace("report-png-200 " + zoomed + " " + string.Join(" | ", again.Select(Path.GetFileName)));

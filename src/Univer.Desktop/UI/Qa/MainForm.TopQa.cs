@@ -23,7 +23,7 @@ namespace Univer.Desktop.UI
             "for(var y=r.top+2;y<r.bottom;y+=6)for(var x=r.left+2;x<r.right;x+=8){var u=document.elementsFromPoint(x,y).filter(function(e){return e!==h;})[0];" +
             "var c=u&&u.closest('a[href],button,input,select,textarea,summary,label,[role=button],[onclick]');if(c){var q=c.getBoundingClientRect();if(q.width<=480&&q.right<=W+1&&hit.indexOf(c)<0)hit.push(c);}}" +
             "var t=document.elementsFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)[0];" +
-            "return JSON.stringify({host:true,on:b.classList.contains('on'),y:Math.round(scrollY),w:innerWidth,vw:Math.round(W),vh:innerHeight,room:document.documentElement.getAttribute('data-univer-top-room')||'',left:Math.round(r.left),right:Math.round(W-r.right),bottom:Math.round(H-r.bottom),width:Math.round(r.width),height:Math.round(r.height),text:b.textContent,covers:hit.length,front:t===h});})()";
+            "return JSON.stringify({host:true,on:b.classList.contains('on'),y:Math.round(scrollY),w:innerWidth,vw:Math.round(W),vh:innerHeight,room:document.documentElement.getAttribute('data-univer-top-room')||'',left:Math.round(r.left),right:Math.round(W-r.right),bottom:Math.round(H-r.bottom),width:Math.round(r.width),height:Math.round(r.height),text:b.getAttribute('aria-label'),covers:hit.length,front:t===h});})()";
         private async Task<string> TopQaAtAsync(double screens)
         {
             await FixesEvalAsync("window.scrollTo({top:Math.round(innerHeight*" + screens.ToString(System.Globalization.CultureInfo.InvariantCulture) + "),behavior:'instant'});'ok'");
@@ -32,9 +32,9 @@ namespace Univer.Desktop.UI
         }
         // Shown, in front, over no small control, and in its one place: 24 px from the right, 56 px above the bottom.
         private static bool TopQaShown(string state) { return state.Contains("\"on\":true") && state.Contains("\"covers\":0") && state.Contains("\"front\":true") && state.Contains("\"right\":24,\"bottom\":56,"); }
-        // Whether the page beside the button can spare its room: 360 px must remain, as in back-to-top.js (160 px is the room
-        // of the Russian label). Measured on the visual viewport, as the script does.
-        private static bool TopQaSpare(string state) { var width = Regex.Match(state, "\"vw\":(\\d+)"); return width.Success && int.Parse(width.Groups[1].Value) - 160 >= 360; }
+        // Whether the page beside the button can spare its room: 360 px must remain, as in back-to-top.js (144 px is the room
+        // of the round button). Measured on the visual viewport, as the script does.
+        private static bool TopQaSpare(string state) { var width = Regex.Match(state, "\"vw\":(\\d+)"); return width.Success && int.Parse(width.Groups[1].Value) - 144 >= 360; }
         // A page with a control under the button's place: room made and the button shown, or, with no room to spare, no button.
         private static bool TopQaPlaced(string end, int shown) { return TopQaSpare(end) ? !end.Contains("\"room\":\"\"") && TopQaShown(end) && shown >= 2 : end.Contains("\"room\":\"\"") && shown == 0; }
         // A long course in УМКД: four headed sections of file rows, some with a teacher's link, each with its rating stars.
@@ -144,6 +144,7 @@ namespace Univer.Desktop.UI
             await FixesEvalAsync("window.__univerMotion=false;'still'");
 
             var start = await TopQaAtAsync(0);
+            QaTrace("top start " + start);
             Check(start.Contains("\"host\":true") && start.Contains("\"on\":false"), "at the top of the page there is no Back to top button", results);
             var depths = new[] { 1.6, 2.5, 3.3, 4.1, 5.2 }; var shown = 0; var bad = new List<string>();
             foreach (var depth in depths)
@@ -153,7 +154,7 @@ namespace Univer.Desktop.UI
             }
             Check(shown >= 3 && bad.Count == 0, "well down the page the button shows and never covers a link or button (" + shown + " of " + depths.Length + " depths)", results);
             var deep = await TopQaAtAsync(2.5);
-            Check(deep.Contains("\"text\":\"Наверх\"") && deep.Contains("\"height\":40"), "the button reads «Наверх» and is 40 px tall like the page's controls", results);
+            Check(deep.Contains("\"text\":\"Наверх\"") && deep.Contains("\"width\":44,\"height\":44"), "the button is a round 44 px icon named «Наверх»", results);
             await FixesShotAsync(qa, "top-ru.png");
             // News links sit on the left: a later news page needs no room and keeps its full column (the first one is a home
             // route, which widens its side gutters whatever it holds).
@@ -212,15 +213,15 @@ namespace Univer.Desktop.UI
             await FixesEvalAsync("window.__univerMotion=false;'still'");
 
             // The site's assistant button in the corner (the live one: 60 px round, fixed at right/bottom 20 px): «Наверх» stands
-            // to its left with a gap, centred on it, and covers it nowhere.
+            // above it with a 12 px gap, centred on it, and covers it nowhere.
             await FixesEvalAsync("(function(){var b=document.createElement('button');b.id='kc-launch';b.type='button';b.textContent='AI';b.style.cssText='position:fixed;right:20px;bottom:20px;width:60px;height:60px;border-radius:30px;border:0;background:#0b5;color:#fff;z-index:900';document.body.appendChild(b);window.__univerTopV1.refresh();return 'chat';})()");
             await TopQaAtAsync(2.5); await Task.Delay(300);
             var docked = await FixesEvalAsync("(function(){var t=document.getElementById('univer-app-top').shadowRoot.querySelector('button').getBoundingClientRect(),c=document.getElementById('kc-launch').getBoundingClientRect();" +
-                "var gap=Math.round(c.left-t.right),mid=Math.abs((t.top+t.bottom)/2-(c.top+c.bottom)/2);return gap+'|'+Math.round(mid)+'|'+(t.right<=c.left)})()");
+                "var gap=Math.round(c.top-t.bottom),mid=Math.abs((t.left+t.right)/2-(c.left+c.right)/2);return gap+'|'+Math.round(mid)+'|'+(t.bottom<=c.top)})()");
             QaTrace("top chat " + docked);
             var dockParts = docked.Split('|'); int dockGap;
-            Check(dockParts.Length == 3 && int.TryParse(dockParts[0], out dockGap) && dockGap >= 8 && dockGap <= 20 && dockParts[1] == "0" && dockParts[2] == "true",
-                "beside the site's assistant button «Наверх» stands to its left with a gap, centred on it (" + docked + ")", results);
+            Check(dockParts.Length == 3 && int.TryParse(dockParts[0], out dockGap) && dockGap >= 11 && dockGap <= 13 && dockParts[1] == "0" && dockParts[2] == "true",
+                "with the site's assistant button «Наверх» stands above it with a 12 px gap, centred on it (" + docked + ")", results);
             await FixesShotAsync(qa, "top-chat.png");
             await FixesEvalAsync("document.getElementById('kc-launch').remove();window.__univerTopV1.refresh();'gone'");
 

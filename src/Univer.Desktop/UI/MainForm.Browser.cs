@@ -131,7 +131,7 @@ namespace Univer.Desktop.UI
             lastDownloadPath = null; siteTitle = siteSection = "";
             // Download records belong to the app-wide history, so updates from an ended session are still kept.
             downloads = new DownloadService(context, key => Dispatch(() => { if (epoch == sessionEpoch) SetStatus(key); }),
-                record => Dispatch(() => OnDownloadChanged(record)), id => Dispatch(() => ForgetRecord(id)));
+                record => Dispatch(() => { if (epoch == sessionEpoch) OnDownloadChanged(record); }), id => Dispatch(() => { if (epoch == sessionEpoch) ForgetRecord(id); }));
             sessionAddress = fresh ? SitePolicy.LanguageSwitch(prefs.Language) : selfTest ? "about:blank" : StartAddress();
             main = CreateBrowser(sessionAddress, false);
             canvas.Controls.Add(main); main.BringToFront(); error = false; timer.Start();
@@ -187,9 +187,9 @@ namespace Univer.Desktop.UI
                 Download = (value, gesture) => QueueAsync(() => DownloadAsync(value, userGesture: gesture)),
                 Language = value => QueueAsync(() => AdoptLanguageAsync(value)),
                 Logout = () => QueueAsync(LogoutAsync),
-                Navigating = (value, method) => { if (Active == browser) BeginNavigation(browser, viewer, value, method); },
-                BeforeNavigate = value =>
-                { if (!viewer && SitePolicy.SingleSignOn(value)) System.Threading.Interlocked.Exchange(ref signOnUntil, DateTime.UtcNow.AddSeconds(90).Ticks); },
+                Navigating = (value, method, userGesture, isRedirect) => { if (Active == browser) BeginNavigation(browser, viewer, value, method, userGesture, isRedirect); },
+                BeforeNavigate = (value, method, userGesture, isRedirect) =>
+                { if (!viewer && SitePolicy.SingleSignOnClick(value, method, userGesture, isRedirect)) System.Threading.Interlocked.Exchange(ref signOnUntil, DateTime.UtcNow.AddSeconds(90).Ticks); },
                 LoginRedirect = value => { if (!viewer) automation.ResumeAfterLogin(value); },
                 Submissions = submissions
             };
@@ -305,10 +305,10 @@ namespace Univer.Desktop.UI
             { if (!closing && Active == browser) { error = true; failureCode = "BrowserPreparation"; SetPresentation(browser, false); SetStatus("networkError"); } }
         }
         // The shown browser goes ahead with a navigation: remember it for Retry, cover the page until it is prepared.
-        private void BeginNavigation(ChromiumWebBrowser browser, bool viewer, string url, string method)
+        private void BeginNavigation(ChromiumWebBrowser browser, bool viewer, string url, string method, bool userGesture, bool isRedirect)
         {
             if (accountReview) ReviewNavigated(url, method);
-            if (SitePolicy.SingleSignOn(url) && method == "GET") BeginSignOn();
+            if (SitePolicy.SingleSignOnClick(url, method, userGesture, isRedirect)) BeginSignOn();
             // «Онлайн тест» leaves for another site and the site window loads its page again: the placeholder is that page's.
             var route = viewer && !SitePolicy.RecordBook(url) ? "document" : url;
             if (!viewer && SitePolicy.OnlineTest(url) && method == "GET")
@@ -317,6 +317,7 @@ namespace Univer.Desktop.UI
                 if (page != onlineTestReturn || page == lastGet) onlineTestReturnAt = now;
                 onlineTestReturn = page; route = page ?? url;
             }
+            pageWheel.Forget(browser);
             lastMethod = method; if (method == "GET") lastGet = url;
             var afterFlag = languageHop; if (!viewer) languageHop = SitePolicy.Language(url) != null;
             awaitingCommit = browser; awaitingSince = DateTime.UtcNow; if (viewer || !KeepsPlaceholder(url, afterFlag)) ShowRoute(route);
@@ -330,6 +331,9 @@ namespace Univer.Desktop.UI
         {
             // The site window keeps reading its sections while a printed document is shown over it.
             if (value != null && value.StartsWith(Notices.MessagePrefix, StringComparison.Ordinal)) { ReceiveNoticeMessage(browser, viewer, value, trusted, mainFrame); return; }
+            // Whether Ctrl+wheel goes to a table: taken from any browser (a page under the viewer still lets go of it), since
+            // only the shown one's claim is honoured.
+            if (trusted && pageWheel.Receive(browser, value)) return;
             if (!trusted || value == null || Active != browser) return;
             // A press in any frame of the shown page.
             if (value == "univer-wake") { PageWoken(browser); return; }
@@ -358,14 +362,15 @@ namespace Univer.Desktop.UI
             HideDownloads(); automation.Navigating();
             if (document != null) { document.Load(url); return; }
             sourceGet = lastGet; sourceMethod = lastMethod; siteTitle = siteSection = "";
-            main.Visible = false; document = CreateBrowser(url, true); canvas.Controls.Add(document); document.BringToFront(); UpdateOffline();
+            pageWheel.Forget(null); main.Visible = false; document = CreateBrowser(url, true); canvas.Controls.Add(document); document.BringToFront(); UpdateOffline();
+            RememberBehindLock(main, false); RememberBehindLock(document, true);
             presentationBegan = DateTime.UtcNow; ShowRoute(SitePolicy.RecordBook(url) ? url : "document"); SetPresentation(document, true);
             messages.BeginNavigation(); Localize();
         }
         private void CloseDocument()
         {
             if (document == null) return;
-            automation.Navigating(); var closed = document; document = null;
+            automation.Navigating(); pageWheel.Forget(null); var closed = document; document = null;
             ignoreCefCloseUntil = DateTime.UtcNow.AddSeconds(2);
             canvas.Controls.Remove(closed); closed.Dispose();
             preparedBrowsers.Remove(closed); documentScripts.Remove(closed);
@@ -373,6 +378,7 @@ namespace Univer.Desktop.UI
             // The page behind the viewer was hidden; keep the placeholder over it until it has painted again.
             if (!selfTest && !accountReview) { ShowRoute(sourceGet); loading.Visible = true; loading.BringToFront(); }
             if (main != null) { main.Visible = true; main.BringToFront(); if (loading.Visible) loading.BringToFront(); }
+            RememberBehindLock(main, true);
             SetPresentation(main, false, true);
             lastGet = sourceGet; lastMethod = sourceMethod; siteTitle = siteSection = "";
             error = false; messages.Update("ready"); Localize(); UpdateHistoryButtons(); QueueAsync(UpdateSiteTitleAsync);
@@ -388,6 +394,7 @@ namespace Univer.Desktop.UI
         }
         private void CloseBrowsers()
         {
+            // HideDownloads follows its own page state, so it also closes the preview and releases its viewer under the lock.
             HideDownloads();
             ignoreCefCloseUntil = DateTime.UtcNow.AddSeconds(2);
             foreach (var pageClient in pageClients.Values) pageClient.Dispose();

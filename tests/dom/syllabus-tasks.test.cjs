@@ -370,11 +370,12 @@ test('another student signing in on the same profile does not get the previous s
   apply(same); await until(done(same));
   assert.deepEqual(same.requests.filter(address => /\/student\/bachelor\//.test(address)), []);
   apply(same, false); same.close();
-  // Another account: the programme is read again, the plans of courses (the same for everyone) are reused.
+  // Another account: the previous student's record is ignored entirely, so the programme, course list and plans are read again.
   const other = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: saved, 'univer.app.account.v1': 'b2' } });
   apply(other); await until(done(other));
   assert.ok(other.requests.some(address => /\/student\/bachelor\//.test(address)), 'the programme is read for the new account');
-  assert.deepEqual(other.requests.filter(address => /syllabus\/print/.test(address)), [], 'course plans are reused');
+  assert.ok(other.requests.includes('/student/umkd/'), 'the course list is read for the new account');
+  assert.ok(other.requests.some(address => /syllabus\/print/.test(address)), 'the course plans are not taken from the previous account');
   assert.equal(JSON.parse(other.w.localStorage.getItem(STORE)).owner, 'b2');
   apply(other, false); other.close();
 });
@@ -1167,15 +1168,13 @@ test('own(): queued syllabi whose caller stopped waiting are dropped before they
 
 // The site's storage inside the app profile belongs to the student who signed in: until the login form has noted an
 // account the page cannot name whose programme, course list, pattern or weeks these are, so none of them reaches the
-// disk. The course plans are course content, the same for everyone, and are kept. The document itself still remembers
-// what it read, so a second pass over the same page reads the site no further.
-test('without an account mark only the shared course plans reach the disk, and a second pass in the same document reads nothing again', async () => {
+// disk. The document itself still remembers what it read, so a second pass over the same page reads the site no further.
+test('without an account mark nothing reaches the disk, and a second pass in the same document reads nothing again', async () => {
   const p = page(schedule(lessons), { routes: routes() });
   apply(p); await until(done(p));
   assert.ok(p.requests.some(address => /^\/student\/interactive\/syllabus\/print\//.test(address)), 'the syllabi were read');
-  const local = snapshot(p);
-  assert.deepEqual(Object.keys(local), [STORE], 'no week is written for an account the page cannot name');
-  assert.deepEqual(Object.keys(JSON.parse(local[STORE])), ['courses'], 'only the course plans, never a programme, course list or pattern');
+  assert.deepEqual(snapshot(p), {}, 'neither the plans nor the programme, course list or pattern are written for an account the page cannot name');
+  assert.equal(p.w.localStorage.getItem(PREFS), null, 'no preferences with course names are written either');
   const reads = p.requests.slice();
   apply(p); await until(done(p));
   assert.deepEqual(p.requests, reads, 'the same document remembers what it read and asks the site nothing again');
@@ -1192,32 +1191,112 @@ test('without an account mark another student\'s kept weeks are not read and not
   apply(p); await until(done(p));
   assert.deepEqual(topics(lessonOf(p, 'Политология', 'лекция')), ['Политическая власть и её источники'], 'the site answers, not the foreign weeks');
   assert.equal(p.w.localStorage.getItem(WEEK_CACHE), JSON.stringify(foreign), 'the foreign copy is left as it was');
-  assert.deepEqual(Object.keys(JSON.parse(p.w.localStorage.getItem(STORE))), ['courses'], 'only the shared plans are kept, nothing personal');
+  assert.equal(p.w.localStorage.getItem(STORE), null, 'nothing is written without the account mark');
+  assert.equal(p.w.localStorage.getItem(PREFS), null, 'no preferences are written without the account mark');
   apply(p, false); p.close();
 });
 
-// A desktop profile that has no account mark still reuses the course plans the site's storage holds, while the
-// programme, course list and pattern of whoever left them are neither read as this visitor's nor overwritten.
-test('without an account mark a shared course plan is reused while the kept programme and list are ignored', async () => {
+// A desktop profile that has no account mark does not reuse the course plans or any other field the site's storage
+// holds from whoever left them, and does not overwrite them either. The next signed-in student still finds their record.
+test('without an account mark the kept record is ignored and left as it was', async () => {
   const first = page(schedule(lessons, 4), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
   apply(first); await until(done(first));
-  const saved = JSON.parse(first.w.localStorage.getItem(STORE)); apply(first, false); first.close();
+  const raw = first.w.localStorage.getItem(STORE), saved = JSON.parse(raw); apply(first, false); first.close();
   assert.equal(saved.owner, 'a1');
   // The student's own fields are marked so that reading any of them shows up: the site would answer differently.
   saved.program = { at: Date.now(), code: '6B00000', division: 'owner' };
   saved.list = { at: Date.now(), language: 'ru', items: [{ id: '0000', href: 'https://univer.kaznu.kz/student/umkd/0000/2026/1', name: 'Чужой курс', type: 'Обязательная' }] };
   saved.pattern = { at: Date.now(), signature: '/2026/1|1', weeks: { 'Чужой курс|lecture': [1] } };
-  const foreign = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: JSON.stringify(saved) } });
+  const stored = JSON.stringify(saved);
+  const foreign = page(schedule(lessons, 4), { routes: routes(), local: { [STORE]: stored } });
   apply(foreign); await until(done(foreign));
-  assert.deepEqual(foreign.requests.filter(address => /syllabus\/print/.test(address)), [], 'the shared plan is reused');
+  assert.ok(foreign.requests.some(address => /syllabus\/print/.test(address)), 'the plans are read from the site, not from the unmarked disk');
   assert.ok(foreign.requests.includes('/student/bachelor/'), 'the kept programme is not read as this visitor\'s');
-  const kept = JSON.parse(foreign.w.localStorage.getItem(STORE));
-  assert.equal(kept.owner, 'a1', 'the record still belongs to the student who signed in');
-  assert.deepEqual(kept.program, saved.program, 'their programme is left as it was');
-  assert.deepEqual(kept.list, saved.list, 'their course list is left as it was');
-  assert.deepEqual(kept.pattern, saved.pattern, 'their pattern is left as it was');
-  assert.deepEqual(kept.courses, saved.courses, 'the shared plans are kept');
+  assert.equal(foreign.w.localStorage.getItem(STORE), stored, 'the foreign record is left as it was');
+  assert.equal(foreign.w.localStorage.getItem(PREFS), null, 'nothing is written without a mark');
   apply(foreign, false); foreign.close();
+});
+
+// Course names reach univer.desktop.syllabus-ui.v1 through the folded classes: that cache belongs to the marked account too.
+test('syllabus preferences belong to the marked account: no mark reads or writes nothing, another account ignores them', async () => {
+  const first = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
+  apply(first); await until(done(first));
+  const fold = lessonOf(first, 'Политология', 'лекция').querySelector('.univer-app-syl-fold');
+  click(first, fold); await new Promise(resolve => setTimeout(resolve, 20));
+  const saved = first.w.localStorage.getItem(PREFS), parsed = JSON.parse(saved);
+  assert.equal(parsed.owner, 'a1', 'the preferences carry the account mark');
+  assert.ok(Object.keys(parsed.folded).some(key => /политология\|lecture/.test(key)), 'and hold the folded course name');
+  apply(first, false); first.close();
+
+  // The same account gets its folded lecture back.
+  const same = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1', [PREFS]: saved } });
+  apply(same); await until(done(same));
+  assert.equal(lessonOf(same, 'Политология', 'лекция').querySelector('.univer-app-syl-fold').getAttribute('aria-expanded'), 'false');
+  apply(same, false); same.close();
+
+  // Another account ignores the folded class and writes its own marked preferences when it folds one.
+  const other = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'b2', [PREFS]: saved } });
+  apply(other); await until(done(other));
+  assert.equal(lessonOf(other, 'Политология', 'лекция').querySelector('.univer-app-syl-fold').getAttribute('aria-expanded'), 'true', 'another account starts unfolded');
+  click(other, lessonOf(other, 'Политология', 'семинар').querySelector('.univer-app-syl-fold')); await new Promise(resolve => setTimeout(resolve, 20));
+  const theirs = JSON.parse(other.w.localStorage.getItem(PREFS));
+  assert.equal(theirs.owner, 'b2');
+  assert.ok(Object.keys(theirs.folded).some(key => /политология\|seminar/.test(key)) && !Object.keys(theirs.folded).some(key => /политология\|lecture/.test(key)), 'only their own folded classes are kept');
+  apply(other, false); other.close();
+
+  // Without an account mark the saved preferences are neither read nor written.
+  const bare = page(schedule(lessons), { routes: routes(), local: { [PREFS]: saved } });
+  apply(bare); await until(done(bare));
+  assert.equal(lessonOf(bare, 'Политология', 'лекция').querySelector('.univer-app-syl-fold').getAttribute('aria-expanded'), 'true', 'an unmarked visit does not read the folded class');
+  click(bare, lessonOf(bare, 'Политология', 'семинар').querySelector('.univer-app-syl-fold')); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(bare.w.localStorage.getItem(PREFS), saved, 'an unmarked visit does not write its preferences');
+  assert.equal(bare.w.localStorage.getItem(STORE), null);
+  apply(bare, false); bare.close();
+
+  // The browser extension's Keep flag suppresses the preferences too.
+  const extension = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1', [PREFS]: saved }, extension: true });
+  apply(extension); await until(done(extension));
+  assert.equal(lessonOf(extension, 'Политология', 'лекция').querySelector('.univer-app-syl-fold').getAttribute('aria-expanded'), 'true', 'the extension does not read the preferences');
+  click(extension, lessonOf(extension, 'Политология', 'семинар').querySelector('.univer-app-syl-fold')); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(extension.w.localStorage.getItem(PREFS), saved, 'the extension does not write the preferences');
+  assert.equal(extension.w.localStorage.getItem(STORE), null);
+  apply(extension, false); extension.close();
+});
+
+// A class drawn for one account keeps nothing for the next: switching the mark while the page is open, then expanding and folding a class drawn before, writes no folded course under the new mark.
+test('a class drawn before the account changed writes nothing under the new mark', async () => {
+  const map = routes();
+  map['/student/interactive/syllabus/print/9004/2'] = syllabus({ groups: [group(MINE)], people: 'Учителева Анна Петровна', weeks: [week(4, [
+    entry('лекция', 'лекция 4', 'Тема лекции', 1),
+    entry('семинар', 'семинар 4', 'Первая тема семинара', 7), entry('семинар', 'семинар 4', 'Вторая тема семинара', 3), entry('семинар', 'семинар 4', 'Третья тема семинара', 2)])] });
+  const p = page(schedule(lessons), { routes: map, local: { [ACCOUNT]: 'a1' } });
+  apply(p); await until(done(p));
+  p.w.localStorage.setItem(ACCOUNT, 'b2');
+  click(p, lessonOf(p, 'Политология', 'семинар').querySelector('.univer-app-syl-rest')); await new Promise(resolve => setTimeout(resolve, 20));
+  click(p, lessonOf(p, 'Политология', 'семинар').querySelector('.univer-app-syl-fold')); await new Promise(resolve => setTimeout(resolve, 20));
+  const kept = p.w.localStorage.getItem(PREFS), parsed = kept ? JSON.parse(kept) : null;
+  assert.ok(!parsed || parsed.owner !== 'b2' || !Object.keys(parsed.folded || {}).some(key => /политология/.test(key)), 'the new account keeps no course of the old one: ' + kept);
+  apply(p, false); p.close();
+});
+
+// An account switch inside one document must not relabel the folded classes loaded for the previous account.
+test('an account mark change in the same document rejects stale preference writes', async () => {
+  const p = page(schedule(lessons), { routes: routes(), local: { [ACCOUNT]: 'a1' } });
+  apply(p); await until(done(p));
+  click(p, lessonOf(p, 'Политология', 'лекция').querySelector('.univer-app-syl-fold'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const saved = p.w.localStorage.getItem(PREFS), parsed = JSON.parse(saved);
+  assert.equal(parsed.owner, 'a1');
+  assert.ok(Object.keys(parsed.folded).some(key => /политология\|lecture/.test(key)));
+
+  // Another account signs in on the same profile while the document is still open.
+  p.w.localStorage.setItem(ACCOUNT, 'b2');
+  click(p, lessonOf(p, 'Политология', 'семинар').querySelector('.univer-app-syl-fold'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(p.w.localStorage.getItem(PREFS), saved, 'the previous account\'s preferences are left as they were');
+  assert.equal(JSON.parse(p.w.localStorage.getItem(PREFS)).owner, 'a1');
+  assert.ok(!Object.keys(JSON.parse(p.w.localStorage.getItem(PREFS)).folded).some(key => /политология\|seminar/.test(key)), 'the stale click wrote nothing');
+  apply(p, false); p.close();
 });
 
 // The exam calculator's share: the syllabus' «Баллы % содержание» table (structure seen live 11 Nov 2026, figures masked

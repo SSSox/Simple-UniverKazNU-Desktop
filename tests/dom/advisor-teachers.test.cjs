@@ -60,3 +60,34 @@ test('a sign-in page, a failed read or another page show nothing', async () => {
   other.apply(); await settle();
   assert.deepEqual(other.asked, [], 'no read outside the advisor page');
 });
+test('the teacher read is bounded and aborted on release, and the next apply asks again', async () => {
+  const p = page(() => Promise.reject(new Error('unused')));
+  let calls = 0, aborted = 0, reads = 0;
+  p.w.fetch = (url, options) => {
+    calls++;
+    options.signal.addEventListener('abort', () => aborted++);
+    return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  };
+  p.apply();
+  assert.equal(calls, 1);
+  p.w.__univerRecordsV1.release();
+  assert.equal(aborted, 1, 'release cancels the pending record-book read');
+  p.w.fetch = (url, options) => { calls++; options.signal.addEventListener('abort', () => aborted++); return ok(RECBOOK); };
+  p.w.__univerRecordsV1.apply('ru'); await settle();
+  assert.equal(calls, 2, 'the next apply reads again');
+  assert.ok(p.d.querySelector('.univer-app-teachers'), 'the retried read shows the teachers');
+  p.w.close();
+  let abandoned = null;
+  const huge = page(() => Promise.resolve({
+    ok: true, headers: { get: () => String(4 * 1024 * 1024 + 1) },
+    text: async () => { reads++; return RECBOOK; }, arrayBuffer: async () => { reads++; return new ArrayBuffer(0); }
+  }));
+  const hugeFetch = huge.w.fetch;
+  huge.w.fetch = (url, options) => { abandoned = options.signal; return hugeFetch(url, options); };
+  huge.apply(); await settle();
+  assert.equal(reads, 0, 'an oversized record book is refused before its body is read');
+  assert.ok(abandoned, 'the request was sent');
+  assert.equal(abandoned.aborted, true, 'the refused request is aborted so its body cannot keep running');
+  assert.equal(huge.d.querySelector('.univer-app-teachers'), null);
+  huge.w.close();
+});

@@ -235,12 +235,14 @@
     async function read(button, scale, auto) {
         if (reading) return;
         var w = words(), abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, 15000);
+        var late = new Promise(function (_, reject) { abort.signal.addEventListener('abort', function () { reject(new Error('read cancelled')); }, {once:true}); });
+        late.catch(function () { }); // fetch may throw before the race starts
         reading = abort; button.setAttribute('aria-busy', 'true'); write(status, w.reading); status.dataset.state = '';
         var said = '', state = 'error';
         try {
-            var response = await fetch('/student/attestation/', {credentials:'same-origin', cache:'no-store', redirect:'error', signal:abort.signal});
+            var response = await Promise.race([fetch('/student/attestation/', {credentials:'same-origin', cache:'no-store', redirect:'error', signal:abort.signal}), late]);
             if (!response.ok) throw new Error('HTTP ' + response.status);
-            var html = await response.text();
+            var html = await Promise.race([common.boundedText(response, 4 * 1024 * 1024), late]);
             if (reading !== abort) return;
             var found = attestation(html); w = words();
             if (auto && (touched || ordered().some(filledRow))) { said = ''; state = ''; }
@@ -248,7 +250,7 @@
             else if (!found.courses.length) said = w.none;
             else { var put = fill(found.courses, scale); said = w.filled(found.courses.length - put.left) + (put.waiting ? w.waiting(put.waiting) : '') + (put.left ? w.left(put.left, rows.size) : ''); state = 'done'; }
         } catch (error) { if (reading !== abort) return; said = words().failed; }
-        finally { clearTimeout(timer); if (reading === abort) { reading = null; button.removeAttribute('aria-busy'); } }
+        finally { clearTimeout(timer); abort.abort(); if (reading === abort) { reading = null; button.removeAttribute('aria-busy'); } }
         if (status && status.isConnected) { write(status, said); status.dataset.state = state; }
     }
     function css() {

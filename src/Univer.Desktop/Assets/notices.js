@@ -14,7 +14,7 @@
     var MAX_LINKS = 120, MAX_SECTIONS = 4, MAX_LISTS = 3;
     var SURVEYS = '/student/rating/', MAX_SURVEYS = 10, READ_TIMEOUT = 15000, SURVEY_FRESH = 3 * 60 * 1000, SURVEY_SHOWN = 60 * 60 * 1000;
     var ACCOUNT = 'univer.app.account.v1', SURVEY_COUNT = 'univer.desktop.survey-count.v1';
-    var badges = new Map(), presenting = false, surveyResult = null, lastCheck = null;
+    var badges = new Map(), presenting = false, surveyResult = null, lastCheck = null, presentationRun = null;
     var fetching = false, queuedRefreshes = [];
 
     function clean(value) { return String(value || '').replace(/\s+/g, ' ').trim(); }
@@ -103,7 +103,17 @@
     }
     function present(enabled) {
         presenting = enabled;
-        if (!enabled) { badges.forEach(restore); return; }
+        if (!enabled) {
+            // Back to Original: the layout's own reads stop, while native scanning continues on its own.
+            if (presentationRun) {
+                presentationRun.stopped = true;
+                presentationRun.aborts.forEach(function (abort) { abort.abort(); });
+                presentationRun.aborts.clear();
+                presentationRun = null;
+            }
+            badges.forEach(restore);
+            return;
+        }
         var current = menuBadges();
         if (!current.length && !badges.size) return;
         var mark = owner();
@@ -274,10 +284,12 @@
         if (bytes.byteLength > limit) throw new Error('Oversized response');
         return decoder.decode(bytes);
     }
-    async function load(path, timeout) {
+    async function load(path, timeout, run) {
+        if (run && run.stopped) return null;
         var abort = new AbortController(), timer = setTimeout(function () { abort.abort(); }, timeout || READ_TIMEOUT);
+        if (run) run.aborts.add(abort);
         try {
-            var response = await fetch(path, {credentials:'same-origin', redirect:'follow', cache:'no-store', signal:abort.signal});
+            var response = await fetch(path, {credentials:'same-origin', redirect:'error', cache:'no-store', signal:abort.signal});
             var type = response.headers.get('content-type') || '';
             if (!response.ok || !/text\/html/i.test(type)) return null;
             var final = new URL(response.url);
@@ -287,7 +299,7 @@
             var doc = new DOMParser().parseFromString(html, 'text/html');
             // A sign-in page or a page without the menu (the read notice) says nothing about the section's marks.
             return doc.getElementById('login_frm') || !doc.getElementById('tools') ? false : {doc:doc, url:response.url};
-        } finally { clearTimeout(timer); abort.abort(); }
+        } finally { clearTimeout(timer); abort.abort(); if (run) run.aborts.delete(abort); }
     }
     function send(result) {
         if (typeof __univerNative === 'function') __univerNative(PREFIX + JSON.stringify(result));
@@ -305,8 +317,13 @@
         if (!count || freshSurvey(mark, count) || (lastCheck && now - lastCheck.at < SURVEY_FRESH)) return;
         lastCheck = {owner:mark, count:count, at:now};
         fetching = true;
-        look(location.pathname === SURVEYS ? document : null, load).catch(function () { return null; })
-            .then(function (result) { remember(mark, count, result); }).finally(finishRead);
+        var run = presentationRun = {stopped:false, aborts:new Set()};
+        look(location.pathname === SURVEYS ? document : null, function (path, timeout) { return load(path, timeout, run); })
+            .catch(function () { return run.stopped ? undefined : null; })
+            .then(function (result) {
+                if (presentationRun === run) presentationRun = null;
+                if (!run.stopped) remember(mark, count, result);
+            }).finally(finishRead);
     }
     function applySurvey(links, survey) {
         links.forEach(function (link) {

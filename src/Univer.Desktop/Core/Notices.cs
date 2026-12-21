@@ -204,6 +204,9 @@ namespace Univer.Desktop.Core
         // the tray and the window never say what a notification is about.
         public static string Announced(int count, string heading, bool locked)
         { return count == 1 && !locked && !string.IsNullOrEmpty(heading) ? heading : null; }
+        // The tray menu's unread count stays hidden while the lock is up or a PIN is set.
+        public static int TrayUnread(int unread, bool locked)
+        { return locked ? 0 : Math.Max(0, unread); }
         public static NoticeScan Parse(string message, bool section, string generation)
         {
             if (message == null || message.Length > MaxMessage) return null;
@@ -268,7 +271,7 @@ namespace Univer.Desktop.Core
             foreach (var n in stored ?? Enumerable.Empty<SiteNotice>())
             {
                 if (n == null || string.IsNullOrEmpty(n.Key) || !keys.Add(n.Key) || (n.Kind != SiteNotice.Counter && n.Kind != SiteNotice.Blocked)) continue;
-                if (!SitePolicy.Trusted(n.Url) || SitePolicy.DocumentDownload(n.Url) || SitePolicy.Logout(n.Url)) continue;
+                if (!SitePolicy.Trusted(n.Url) || SitePolicy.DocumentDownload(n.Url) || SitePolicy.ProtectedDownload(n.Url) || SitePolicy.Logout(n.Url)) continue;
                 var copy = n.Copy();
                 copy.SurveyStatus = StoredSurveyStatus((int)copy.SurveyStatus);
                 copy.Title = Clip(copy.Title, TitleLength); copy.Text = Clip(copy.Text, TextLength); copy.Page = copy.Page ?? "";

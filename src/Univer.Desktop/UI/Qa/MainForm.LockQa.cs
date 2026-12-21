@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using CefSharp;
 using Univer.Desktop.Core;
+using Univer.Desktop.Web;
 
 namespace Univer.Desktop.UI
 {
@@ -85,9 +87,14 @@ namespace Univer.Desktop.UI
                 await Web.AutomationController.EvaluateAsync(main, "document.getElementById('q').focus();'ok'");
                 var host = main.GetBrowser().GetHost(); host.SetFocus(true); await Task.Delay(200);
                 Check(await TypeSettledAsync(host, 'a', "") == "a", "typing reaches the page while the app is open", results);
+                var addressAtLock = main.Address;
                 Lock();
                 Check(locked && LockGate.Engaged && lockView.Visible && lockView.Bounds == ClientRectangle && Controls.GetChildIndex(lockView) == 0 && ContainsFocus && !main.ContainsFocus,
                     "the lock covers the whole window, sidebar included, and takes the focus", results);
+                Check(!workspace.Visible && !sidebar.Visible && !toolbar.Visible && !main.Visible,
+                    "while locked, the workspace, sidebar, toolbar and browser are hidden from the UI Automation tree", results);
+                NavigateSection("/student/attestation/"); await Task.Delay(150);
+                Check(main.Address == addressAtLock, "while locked, navigating to a section does not change the address", results);
                 SaveBitmap(lockView, Path.Combine(qa, "lock-ru.png"));
                 // The input keeps the page's focus and Chromium gets the window's: only the lock can stop the typing.
                 await Web.AutomationController.EvaluateAsync(main, "document.getElementById('q').focus();'ok'"); host.SetFocus(true); await Task.Delay(200);
@@ -122,8 +129,8 @@ namespace Univer.Desktop.UI
                 var typed = await Web.AutomationController.EvaluateAsync(main, "document.getElementById('q').value+'|'+(document.activeElement&&document.activeElement.id)"); QaTrace("lock-typed " + typed);
                 Check(typed == "ac|q", "typing reaches the page again once unlocked", results);
 
-                Cover(); var coveredNow = covered && lockView.Visible; Resolve();
-                Check(coveredNow && !covered && !locked && !lockView.Visible, "back within the minute, the cover goes without asking", results);
+                Cover(); var coveredNow = covered && lockView.Visible && LockGate.Engaged; Resolve();
+                Check(coveredNow && !covered && !locked && !lockView.Visible && !LockGate.Engaged, "back within the minute, the cover goes without asking", results);
                 Cover(); hiddenAt = DateTime.UtcNow.AddMinutes(-2); Resolve();
                 Check(locked && lockView.Visible, "after a minute away the PIN is asked", results);
                 lockView.Pad.TypeForQa("135792"); await LockIdleQaAsync();
@@ -153,7 +160,34 @@ namespace Univer.Desktop.UI
                 }
                 Lock(); lockView.Pad.TypeForQa("135792"); await LockIdleQaAsync();
                 Check(!locked && credentials != null && credentials.Usable() && credentials.Password == "synthetic fixture", "after a new start the right PIN opens the sealed password", results);
+
+                // A document viewer open under the lock may close while locked (automation does it); unlocking still shows the site page.
+                viewerPagesForQa = new ResourceRequestHandlerFactory();
+                viewerPagesForQa.RegisterHandler(SitePolicy.Origin + "/student/transcript",
+                    ResourceHandler.GetByteArray("<!doctype html><html><head><meta charset='utf-8'><title>QA transcript</title></head><body><p>QA transcript</p></body></html>", Encoding.UTF8), "text/html", false);
+                OpenDocument(SitePolicy.Origin + "/student/transcript");
+                until = DateTime.UtcNow.AddSeconds(10);
+                while (document != null && !document.IsBrowserInitialized && DateTime.UtcNow < until) await Task.Delay(50);
+                var documentOpen = document != null && !main.Visible;
                 Lock();
+                var documentHiddenUnderLock = document != null && !document.Visible && !main.Visible;
+                CloseDocument();
+                viewerPagesForQa = null;
+                lockView.Pad.TypeForQa("135792"); await LockIdleQaAsync();
+                Check(documentOpen && documentHiddenUnderLock && document == null && !locked && main != null && main.Visible,
+                    "locking with a document open and closing it while locked still restores the site page on unlock", results);
+
+                // An open preview of a downloaded document belongs to the old session: the wipe under the lock closes it.
+                var previewPath = Path.Combine(qa, "lock-preview.txt");
+                File.WriteAllText(previewPath, "Synthetic preview for the locked session wipe");
+                var previewRecord = new DownloadRecord { Id = "qa-lock-preview", FileName = "lock-preview.txt", Path = previewPath, State = DownloadState.Completed };
+                downloadsView.SetItems(new[] { previewRecord });
+                ShowDownloads(); downloadsView.Preview(previewRecord);
+                until = DateTime.UtcNow.AddSeconds(10);
+                while (DateTime.UtcNow < until && (downloadsView.ViewerForQa == null || !downloadsView.ViewerForQa.IsBrowserInitialized)) await Task.Delay(50);
+                var previewOpen = downloadsView.Previewing && downloadsView.ViewerForQa != null;
+                Lock();
+                Check(previewOpen && !downloadsView.Visible, "a downloaded document preview is hidden under the lock", results);
 
                 // The tenth wrong PIN: the saved account ends through the usual logout and the PIN goes with it.
                 await storage.SaveCredentialsAsync(synthetic); credentials = synthetic;
@@ -163,11 +197,13 @@ namespace Univer.Desktop.UI
                 while (DateTime.UtcNow < until && (wiping || locked)) await Task.Delay(100);
                 Check(!storage.LockExists && storage.LoadCredentials() == null && credentials == null && storage.LoadPreferences().AutoLoginPaused && !locked && !LockGate.Engaged && messages.Shows("lockWiped"),
                     "the tenth wrong PIN ends the saved account through logout and removes the PIN", results);
+                Check(!downloadsView.Previewing && downloadsView.ViewerForQa == null && downloadsView.Count == 0 && !downloadsView.Visible && !DownloadsVisible && main != null && main.Visible,
+                    "ending the session while locked closes the open preview, releases its viewer and returns to the site page", results);
             }
             finally
             {
                 if (locked || covered) Unlock();
-                lockQa = false; storage.RemoveLock(); pinGuard.Forget();
+                lockQa = false; viewerPagesForQa = null; storage.RemoveLock(); pinGuard.Forget();
             }
         }
         // A whole key press, as a keyboard sends it: Chromium drops a lone character after a swallowed key until the next key-down.

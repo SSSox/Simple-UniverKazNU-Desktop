@@ -18,6 +18,7 @@ namespace Univer.Desktop.Tests
     {
         private const string Repository = Updates.Repository;
         private static readonly string SetupAddress = Updates.SetupUrl("9.9.9", "modern", "x64");
+        private static readonly byte[] SignatureBytes = { 0x51, 0x53 };
 
         private sealed class Transport : HttpMessageHandler
         {
@@ -31,19 +32,21 @@ namespace Univer.Desktop.Tests
         { var response = new HttpResponseMessage(HttpStatusCode.Found); response.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute); return response; }
         private static HttpResponseMessage Body(byte[] bytes) { return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }; }
         private static string Hex(byte[] bytes) { using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant(); }
-        private static UpdateService Service(Transport transport, string folder, string current = "0.14.0", string available = null, bool installed = true)
+        private static UpdateService Service(Transport transport, string folder, string current = "0.14.0", string available = null, bool installed = true, Func<string, byte[], bool> signatureCheck = null)
         {
             var application = Path.Combine(folder, "application.txt");
             Directory.CreateDirectory(folder); File.WriteAllText(application, "Unsigned.");
-            return new UpdateService(new UpdateClient(transport), Path.Combine(folder, "updates"), application, current, "Modern", "x64", installed, available, null, 0);
+            return new UpdateService(new UpdateClient(transport), Path.Combine(folder, "updates"), application, current, "Modern", "x64", installed, available, null, 0,
+                signatureCheck ?? ((hash, signature) => signature != null && signature.SequenceEqual(SignatureBytes)));
         }
-        private static Transport Release(byte[] setup, string checksum)
+        private static Transport Release(byte[] setup, string checksum, byte[] signature = null)
         {
             return new Transport(request =>
             {
                 var url = request.RequestUri.AbsoluteUri;
                 if (url == Updates.Latest) return Redirect(Repository + "/releases/tag/v9.9.9");
                 if (url.EndsWith(".sha256", StringComparison.Ordinal)) return Body(Encoding.UTF8.GetBytes(checksum + "  file\n"));
+                if (url.EndsWith(".sig", StringComparison.Ordinal)) return Body(signature ?? SignatureBytes);
                 return url == SetupAddress ? Redirect("https://release-assets.githubusercontent.com/file") : Body(setup);
             });
         }
@@ -89,6 +92,7 @@ namespace Univer.Desktop.Tests
             Assert.Equal("Univer-Desktop-0.15.0-modern-x64-setup.exe", Updates.SetupName("0.15.0", "Modern", "x64"));
             Assert.Equal(Repository + "/releases/download/v0.15.0/Univer-Desktop-0.15.0-legacy-x86-setup.exe", Updates.SetupUrl("0.15.0", "Legacy", "x86"));
             Assert.EndsWith("-setup.exe.sha256", Updates.ChecksumUrl("0.15.0", "Legacy", "x86"));
+            Assert.EndsWith("-setup.exe.sig", Updates.SignatureUrl("0.15.0", "Legacy", "x86"));
         }
         [Fact]
         public void OnlyAnInstalledCopyOfThisVariantInstallsUpdates()
@@ -262,6 +266,48 @@ namespace Univer.Desktop.Tests
             }
         }
         [Fact]
+        public void AReleaseSignatureIsCheckedWithTheReleaseAuthorsKey()
+        {
+            byte[] digest;
+            using (var sha = SHA256.Create()) digest = sha.ComputeHash(Encoding.UTF8.GetBytes("installer bytes"));
+            var hex = BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+            using (var rsa = new RSACryptoServiceProvider(2048))
+            {
+                rsa.PersistKeyInCsp = false;
+                var publicXml = rsa.ToXmlString(false);
+                var signature = rsa.SignHash(digest, CryptoConfig.MapNameToOID("SHA256"));
+                Assert.True(ReleaseSignature.Verify(hex, signature, publicXml));
+                Assert.True(ReleaseSignature.Verify(hex.ToUpperInvariant(), signature, publicXml));
+                Assert.False(ReleaseSignature.Verify(new string('0', 64), signature, publicXml));
+                Assert.False(ReleaseSignature.Verify(hex, new byte[signature.Length], publicXml));
+                Assert.False(ReleaseSignature.Verify("not-hex", signature, publicXml));
+                Assert.False(ReleaseSignature.Verify(hex, signature, "<not-a-key>"));
+                Assert.False(ReleaseSignature.Verify(hex, null, publicXml));
+                Assert.False(ReleaseSignature.Verify(hex, signature, ReleaseSignature.PublicKeyXml));
+                Assert.False(ReleaseSignature.VerifyInstaller(hex, new byte[256]));
+                using (var other = new RSACryptoServiceProvider(2048))
+                {
+                    other.PersistKeyInCsp = false;
+                    Assert.False(ReleaseSignature.Verify(hex, signature, other.ToXmlString(false)));
+                }
+            }
+        }
+        [Fact]
+        public async Task AnInstallerWithoutAValidReleaseSignatureIsRejected()
+        {
+            var body = Encoding.UTF8.GetBytes("setup bytes");
+            foreach (var signature in new[] { new byte[] { 0x00 }, new byte[0] })
+            {
+                var folder = Folder();
+                using (var service = Service(Release(body, Hex(body), signature), folder, available: "9.9.9"))
+                {
+                    Assert.Null(await service.DownloadAsync());
+                    Assert.Equal(UpdateFailure.Signature, service.Failure);
+                    Assert.Empty(Directory.GetFiles(Path.Combine(folder, "updates")));
+                }
+            }
+        }
+        [Fact]
         public async Task AWrongHashDeletesTheFile()
         {
             var folder = Folder();
@@ -308,6 +354,29 @@ namespace Univer.Desktop.Tests
             Assert.True(Publisher.SameApp(unsigned, unsigned));
             Assert.True(Publisher.SameApp(signed, signed));
             Assert.False(Publisher.SameApp(signed, unsigned));
+        }
+        [Fact]
+        public async Task AnInstallerOfAnotherPublisherIsRejectedBeforeItReplacesTheSetup()
+        {
+            var body = Encoding.UTF8.GetBytes("unsigned setup bytes");
+            var folder = Folder();
+            var updates = Path.Combine(folder, "updates"); Directory.CreateDirectory(updates);
+            var setup = Path.Combine(updates, Updates.SetupName("9.9.9", "Modern", "x64"));
+            Directory.CreateDirectory(setup);
+            try
+            {
+                var application = Process.GetCurrentProcess().MainModule.FileName;
+                using (var service = new UpdateService(new UpdateClient(Release(body, Hex(body))), updates, application, "0.14.0", "Modern", "x64", true, "9.9.9", null, 0,
+                    (hash, signature) => signature != null && signature.SequenceEqual(SignatureBytes)))
+                {
+                    Assert.Null(await service.DownloadAsync());
+                    Assert.Equal(UpdateFailure.Signature, service.Failure);
+                    Assert.True(Directory.Exists(setup));
+                    Assert.False(File.Exists(setup + ".part"));
+                    Assert.Empty(Directory.GetFiles(updates));
+                }
+            }
+            finally { Directory.Delete(setup, true); }
         }
         [Fact]
         public void PreferencesKeepTheUpdateState()

@@ -41,9 +41,13 @@ namespace Univer.Desktop.Core
         {
             Uri uri;
             if (string.IsNullOrEmpty(url) || url.Length > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out uri) || Regex.IsMatch(url, @"[\p{Cc}]")) return false;
-            if (SitePolicy.Trusted(url)) return !Regex.IsMatch(uri.AbsolutePath, @"^/user/(logout|login)/?$", RegexOptions.IgnoreCase);
-            // Off-site useful links open in the user's browser; only plain web addresses qualify.
-            return (uri.Scheme == "https" || uri.Scheme == "http") && SitePolicy.External(url) && !uri.Host.Equals("univer.kaznu.kz", StringComparison.OrdinalIgnoreCase);
+            if (SitePolicy.Trusted(url))
+            {
+                var path = SitePolicy.ReadPath(uri.AbsolutePath);
+                return path != null && !Regex.IsMatch(path, @"^/user/(logout|login)/?$", RegexOptions.IgnoreCase);
+            }
+            // Off-site useful links open in the user's browser; only named study hosts over http(s) qualify.
+            return SitePolicy.StudyLink(url);
         }
         public static string CleanTitle(string title)
         {

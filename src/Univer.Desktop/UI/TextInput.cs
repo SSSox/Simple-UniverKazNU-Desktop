@@ -12,6 +12,10 @@ namespace Univer.Desktop.UI
         public ModernButton Reveal { get; } = new ModernButton { Icon = UiIcon.Eye, Compact = true, Size = new Size(28, 28), TabStop = true };
         // The field draws a 34 px box with room around it for its 3 px ring, so focus never moves the text.
         public const int Ring = 3;
+        // Asked before a hidden password is shown; false keeps it hidden.
+        public Func<System.Threading.Tasks.Task<bool>> BeforeReveal { get; set; }
+        public event EventHandler RevealChanged;
+        private bool revealing;
         private float focusLevel, errorLevel;
         private Tween focusChange, errorChange;
         private bool invalid;
@@ -46,7 +50,19 @@ namespace Univer.Desktop.UI
             if (password)
             {
                 Controls.Add(Reveal);
-                Reveal.Click += (s, e) => { Input.UseSystemPasswordChar = !Input.UseSystemPasswordChar; Reveal.Icon = Input.UseSystemPasswordChar ? UiIcon.Eye : UiIcon.EyeOff; Reveal.Invalidate(); Input.Focus(); };
+                Reveal.Click += async (s, e) =>
+                {
+                    if (revealing) return;
+                    if (Input.UseSystemPasswordChar && BeforeReveal != null)
+                    {
+                        revealing = true;
+                        bool allowed;
+                        try { allowed = await BeforeReveal(); } catch (Exception) { allowed = false; } finally { revealing = false; }
+                        if (!allowed || IsDisposed) return;
+                    }
+                    Input.UseSystemPasswordChar = !Input.UseSystemPasswordChar; Reveal.Icon = Input.UseSystemPasswordChar ? UiIcon.Eye : UiIcon.EyeOff; Reveal.Invalidate(); Input.Focus();
+                    RevealChanged?.Invoke(this, EventArgs.Empty);
+                };
             }
             Input.GotFocus += (s, e) => Focusing(); Input.LostFocus += (s, e) => Focusing();
             Input.KeyDown += (s, e) => { Motion.KeyboardInput = true; var form = FindForm(); if (form != null) MotionSurface.StopTree(form); };

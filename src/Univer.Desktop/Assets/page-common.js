@@ -203,7 +203,7 @@
         value.className = 'univer-app-overview-score-value'; value.textContent = item.value || '–';
         chip.append(label, value);
         var ratio = item.max && item.value ? number(item.value) / number(item.max) : NaN;
-        if (isFinite(ratio)) { var bar = document.createElement('span'); bar.className = 'univer-app-overview-score-bar'; bar.style.setProperty('--univer-score', Math.round(Math.max(0, Math.min(1, ratio)) * 100) + '%'); chip.appendChild(bar); }
+        if (isFinite(ratio)) { var bar = document.createElement('span'); bar.className = 'univer-app-overview-score-bar'; bar.style.setProperty('--univer-score', Math.round(Math.max(0, Math.min(1, ratio)) * 100) + '%'); bar.style.setProperty('--univer-score-part', String(Math.round(Math.max(0, Math.min(1, ratio)) * 100) / 100)); chip.appendChild(bar); }
         if (found) {
             var note = bandNote(found, lang);
             if (!compact) { var next = document.createElement('span'); next.className = 'univer-app-overview-score-next'; next.textContent = note; chip.appendChild(next); }

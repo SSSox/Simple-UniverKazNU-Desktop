@@ -255,6 +255,16 @@ namespace Univer.Desktop.UI
             var scale = e.Graphics.DpiX / 96f; var area = new RectangleF(2 * scale, 0, e.Item.Width - 4 * scale, e.Item.Height);
             using (var path = Theme.Rounded(area, Kit.RadiusSmall * scale)) using (var fill = new SolidBrush(Theme.Hover)) e.Graphics.FillPath(fill, path);
         }
+        // One hairline across the menu, in the theme's border colour (the system's two-tone line vanished on dark).
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            if (!e.Vertical && e.Item.IsOnDropDown)
+            {
+                var scale = e.Graphics.DpiX / 96f; var inset = (int)Math.Round(8 * scale); var y = e.Item.Height / 2;
+                using (var pen = new Pen(Theme.Border)) e.Graphics.DrawLine(pen, inset, y, e.Item.Width - inset - 1, y);
+            }
+            else base.OnRenderSeparator(e);
+        }
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
             using (var pen = new Pen(Theme.Current.Control)) e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
@@ -267,6 +277,27 @@ namespace Univer.Desktop.UI
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Theme.Rounded(new RectangleF(area.X - 1, area.Y - 1, area.Width + 2, area.Height + 2), 4)) using (var fill = new SolidBrush(Theme.Selected)) e.Graphics.FillPath(fill, path);
             Icons.Draw(e.Graphics, UiIcon.Check, area, Theme.AccentInk);
+        }
+        // A row's second text is quieter than its name: a shortcut is muted, a count is a small tinted pill.
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            var row = e.Item is ToolStripMenuItem && e.Item.IsOnDropDown;
+            // A row's words stand on its middle line, as its icon does, whatever padding the row was given.
+            if (row) { e.TextRectangle = new Rectangle(e.TextRectangle.X, 0, e.TextRectangle.Width, e.Item.Height); e.TextFormat = (e.TextFormat & ~(TextFormatFlags.Top | TextFormatFlags.Bottom)) | TextFormatFlags.VerticalCenter; }
+            var second = row && e.Text != null && e.Text.Length > 0 && e.Text != e.Item.Text;
+            if (!second) { base.OnRenderItemText(e); return; }
+            var badge = e.Item as BadgeMenuItem;
+            if (badge == null) { if (e.Item.Enabled) e.TextColor = Theme.Muted; base.OnRenderItemText(e); return; }
+            var scale = e.Graphics.DpiX / 96f; var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            using (var font = Theme.Strong(9))
+            {
+                var text = TextRenderer.MeasureText(e.Graphics, e.Text, font, Size.Empty, flags);
+                var height = (int)Math.Round(20 * scale); var width = Math.Max(height, text.Width + (int)Math.Round(12 * scale));
+                var pill = new Rectangle(e.TextRectangle.Right - width, (e.Item.Height - height) / 2, width, height);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Theme.Rounded(pill, height / 2f)) using (var fill = new SolidBrush(Theme.Selected)) e.Graphics.FillPath(fill, path);
+                TextRenderer.DrawText(e.Graphics, e.Text, font, pill, Theme.AccentInk, flags);
+            }
         }
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { if (Theme.Dark) e.ArrowColor = Theme.Ink; base.OnRenderArrow(e); }
     }

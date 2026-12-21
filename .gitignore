@@ -320,3 +320,5 @@ DESIGN.md
 /CLAUDE.local.md
 /AGENTS.md
 /GEMINI.md
+# Local audit scans (reports *-AGY.md / *-OPENCODE.md are covered by *.md above)
+.security-review/

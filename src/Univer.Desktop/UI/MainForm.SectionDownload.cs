@@ -23,7 +23,7 @@ namespace Univer.Desktop.UI
         private async Task DownloadSectionAsync(ChromiumWebBrowser browser, string payload)
         {
             var batch = DownloadBatch.Parse(payload);
-            if (batch == null || closing || rotating || commandBusy || browser == null || browser != Active || !SitePolicy.StudyMaterials(browser.Address)) return;
+            if (LockShown || batch == null || closing || rotating || commandBusy || browser == null || browser != Active || !SitePolicy.StudyMaterials(browser.Address)) return;
             var running = sectionRun;
             var here = running != null && running.Section == batch.Section && SitePolicy.SamePage(running.Page, browser.Address);
             switch (DownloadBatch.Choose(batch.Stop, here, running != null && !here))
@@ -37,6 +37,7 @@ namespace Univer.Desktop.UI
         }
         private async Task RunSectionAsync(ChromiumWebBrowser browser, SectionRun run, IList<string> urls)
         {
+            if (LockShown || closing || rotating) return;
             var service = downloads; IList<string> refused = null;
             sectionRun = run;
             try
@@ -84,13 +85,13 @@ namespace Univer.Desktop.UI
                 else ShowSectionRun(run, true);
             }
         }
-        private bool Ended(SectionRun run, DownloadService service) { return run.Stop || service != downloads || closing || rotating; }
+        private bool Ended(SectionRun run, DownloadService service) { return run.Stop || service != downloads || closing || rotating || LockShown; }
         // The server ended the session behind the page. With saved sign-in the page reloads, the usual login signs in again
         // and the run goes on from the refused file, once; an explicit logout or a stopped guard leaves it to the student,
         // whose next click skips the files already saved.
         private bool ResumeSection(ChromiumWebBrowser browser, SectionRun run, IList<string> refused)
         {
-            if (run.Resumed || run.Stop || credentials == null || prefs.AutoLoginPaused || guard.Blocked || resumeDownload != null || browser == null || browser.IsDisposed ||
+            if (LockShown || run.Resumed || run.Stop || credentials == null || prefs.AutoLoginPaused || guard.Blocked || resumeDownload != null || browser == null || browser.IsDisposed ||
                 browser != Active || !SitePolicy.SamePage(run.Page, browser.Address)) return false;
             run.Resumed = true;
             resumeDownload = new PendingDownload { Url = refused[0], Until = DateTime.UtcNow.AddSeconds(90), Run = run, Rest = refused };
@@ -101,6 +102,7 @@ namespace Univer.Desktop.UI
         private void ResumeSectionRun(PendingDownload pending)
         {
             var browser = Active;
+            if (LockShown) { pending.Run.Stop = true; sectionResult = pending.Run; return; }
             // Signed in, but a run the student started meanwhile or another page leaves the section where it stopped: its
             // counts say so, and a click on its button goes on (saved files are skipped).
             if (sectionRun != null) return;

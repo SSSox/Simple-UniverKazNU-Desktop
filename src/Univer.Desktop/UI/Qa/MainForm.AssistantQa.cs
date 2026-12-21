@@ -56,6 +56,25 @@ namespace Univer.Desktop.UI
         }
         private async Task AssistantQaAsync(string qa, List<string> results)
         {
+#if LEGACY_ENGINE
+            // Legacy's Chromium 109 never admits the assistant frame (SitePolicy.ChildFrame): the frame stays empty and
+            // no assistant script runs in it. The step checks that refusal and finishes as done.
+            var language = prefs.Language;
+            try
+            {
+                main.LoadHtml(AssistantQaPage(SitePolicy.AssistantOrigin + "/student?embed=1"), SitePolicy.Origin + "/student/bachelor/"); await WaitQaPresentationAsync(); await ApplyPresentationAsync();
+                await Task.Delay(800);
+                var frame = await WaitForAsync("(function(){var f=document.getElementById('qa-frame');if(!f)return 'missing';try{var w=f.contentWindow,d=f.contentDocument;if(!w||!d||w.location.href!=='about:blank')return 'navigated';return !w.__univerAssistantFrame&&!d.querySelector('style[data-univer-assistant]')&&!d.querySelector('.brand-title')?'bare':'scripted';}catch(_){return 'loaded';}})()", 4000);
+                using (var admitted = AssistantQaFrameOf())
+                    Check(frame == "bare" && admitted == null, "Legacy refuses the assistant frame: it stays unloaded and no assistant script runs in it (" + frame + ")", results);
+                await FixesShotAsync(qa, "assistant-legacy.png");
+            }
+            finally
+            {
+                prefs.Language = language; await RefreshDocumentScriptsAsync();
+            }
+            return;
+#else
             if (main.ResourceRequestHandlerFactory == null) main.ResourceRequestHandlerFactory = new ResourceRequestHandlerFactory();
             var factory = (ResourceRequestHandlerFactory)main.ResourceRequestHandlerFactory;
             const string address = SitePolicy.AssistantOrigin + "/student?embed=1";
@@ -109,6 +128,7 @@ namespace Univer.Desktop.UI
                 prefs.Language = language; prefs.Theme = theme; ApplyTheme(); await RefreshDocumentScriptsAsync();
                 factory.UnregisterHandler(address);
             }
+#endif
         }
     }
 }

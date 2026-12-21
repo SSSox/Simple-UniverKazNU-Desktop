@@ -22,6 +22,9 @@ namespace Univer.Desktop.UI
         private Shape shape = Shape.Page;
         private string slowText = "";
         private float zoom = 1;
+        // Tiles on the home screen (Core/HomeLayout.Tiles), for the placeholder drawn without a captured shape.
+        private int tiles = Core.HomeLayout.DefaultTiles;
+        public int Tiles { get { return tiles; } set { if (tiles == value) return; tiles = value; picture?.Dispose(); picture = null; Invalidate(); } }
         public float Zoom { get { return zoom; } set { if (Math.Abs(zoom - value) < .001f) return; zoom = value; Invalidate(); } }
         private static Color Bone { get { return Theme.Current.Skeleton; } }
         private static Color Card { get { return Theme.Surface; } }
@@ -151,27 +154,34 @@ namespace Univer.Desktop.UI
                     x -= d(10) + d(134); block(box(x, top, d(134), control), d(12), Card, outline); bar(x + d(18), top + d(14), d(98), d(12), d(4));
                 }
             }
-            // The home tiles, four to a row on a wide window, with the dashed new-section slot after the eight; returns the y below them.
+            // The home routes' column and tiles as the page lays them out (Core/HomeLayout.cs): its sides, the tile columns
+            // and the number of tiles, with the dashed new-section slot in the next cell; returns the y below them.
+            if (shape == Shape.Home || shape == Shape.Bachelor)
+            {
+                var client = (Width - 15 * Theme.DpiScale) / s; var side = Core.HomeLayout.Side(client);
+                left = d(side); pageWidth = d(client - 2 * side); right = left + pageWidth;
+            }
             Func<float, float> Tiles = top =>
             {
-                var tileGap = d(12); var tileColumns = Math.Max(1, (int)((pageWidth + tileGap) / (d(220) + tileGap))); var tile = (pageWidth - (tileColumns - 1) * tileGap) / tileColumns;
-                for (var i = 0; i < 8; i++)
+                var tileGap = d(Core.HomeLayout.Gap); var tileColumns = Core.HomeLayout.Columns(pageWidth / s); var tile = (pageWidth - (tileColumns - 1) * tileGap) / tileColumns;
+                var tileHeight = d(Core.HomeLayout.TileHeight); var count = Math.Max(0, tiles);
+                for (var i = 0; i < count; i++)
                 {
-                    var r = box(left + i % tileColumns * (tile + tileGap), top + i / tileColumns * (d(60) + tileGap), tile, d(60)); block(r, d(12), Card, outline);
-                    bar(r.Left + d(14), r.Top + d(14), d(32), d(32), d(8)); bar(r.Left + d(58), r.Top + d(24), Math.Min(d(100), tile * .42f), d(12), d(4));
+                    var r = box(left + i % tileColumns * (tile + tileGap), top + i / tileColumns * (tileHeight + tileGap), tile, tileHeight); block(r, d(12), Card, outline);
+                    bar(r.Left + d(14), r.Top + d(14), d(32), d(32), d(8)); bar(r.Left + d(58), r.Top + d(24), Math.Min(d(100) - i % 3 * d(14), tile * .42f), d(12), d(4));
                 }
-                var slotHeight = 8 % tileColumns == 0 ? d(52) : d(60);
-                blocks.Add(new Block { Area = box(left + 8 % tileColumns * (tile + tileGap), top + 8 / tileColumns * (d(60) + tileGap), tile, slotHeight), Radius = d(12), Fill = BackColor, Line = outline, Dashed = true });
-                return top + 8 / tileColumns * (d(60) + tileGap) + slotHeight + d(24);
+                blocks.Add(new Block { Area = box(left + count % tileColumns * (tile + tileGap), top + count / tileColumns * (tileHeight + tileGap), tile, tileHeight), Radius = d(12), Fill = BackColor, Line = outline, Dashed = true });
+                var tileRows = count / tileColumns + 1;
+                return top + tileRows * tileHeight + (tileRows - 1) * tileGap + d(24);
             };
             var y = headerBottom + d(24);
             switch (shape)
             {
                 case Shape.Home:
                     y = Tiles(y);
-                    // The news are one reading column about a sheet wide, centred, its heading included; the tiles above run the page's full width.
-                    var column = Math.Min(pageWidth, d(900)); var columnLeft = left + (pageWidth - column) / 2;
-                    bar(columnLeft, y + d(12), d(104), d(22), d(5)); y += d(48);
+                    // The news are one reading column about a sheet wide, centred in the page column, its heading included.
+                    var column = Math.Min(pageWidth, d(Core.HomeLayout.News)); var columnLeft = left + (pageWidth - column) / 2;
+                    bar(columnLeft, y + d(10), d(72), d(18), d(5)); y += d(43);
                     // The news filter: search, then two quiet buttons.
                     var button = d(132); var period = d(104); var field = column - button - period - d(16);
                     block(box(columnLeft, y, field, control), d(10), Card, outline); bar(columnLeft + d(40), y + d(14), field * .3f, d(12), d(4));

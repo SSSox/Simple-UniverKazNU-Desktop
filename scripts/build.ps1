@@ -15,7 +15,7 @@ $platforms = if ($Platform -eq 'all') { @('x64','x86') } else { @($Platform) }
 $flavors = if ($BrowserFlavor -eq 'all') { @('Modern','Legacy') } elseif ($BrowserFlavor -eq 'Legacy') { @('Legacy') } else { @('Modern') }
 function Get-BuildOutput([string]$Flavor, [string]$Arch) {
     if ($OutputRoot) { return (Join-Path ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)) "$($Flavor.ToLowerInvariant())\$Arch") }
-    $framework = if ($Flavor -eq 'Legacy') { 'net452' } else { 'net462' }
+    $framework = 'net462'
     return (Join-Path $projectRoot "src\Univer.Desktop\bin\$Flavor\$Arch\Release\$framework")
 }
 function Assert-CurrentAssets([string]$Output) {
@@ -83,7 +83,7 @@ foreach ($flavor in $flavors) {
             Write-Output "Built $flavor ${arch}: $output"
             continue
         }
-        $privateFiles = @(Get-ChildItem -LiteralPath $output -Recurse -Force | Where-Object { $_.Extension -eq '.dpapi' -or $_.Name -in @('credentials.bin','preferences.json','downloads.json','installation-id.txt','Browser','Browser-Modern','DawnCache','GPUCache','Cookies','Local State') })
+        $privateFiles = @(Get-ChildItem -LiteralPath $output -Recurse -Force | Where-Object { $_.Extension -eq '.dpapi' -or $_.Name -like 'startup-*.jit' -or $_.Name -like '*-AGY.md' -or $_.Name -like '*-OPENCODE.md' -or $_.Name -eq '.security-review' -or $_.Name -in @('credentials.bin','preferences.json','downloads.json','notices.json','schedule.json','exams.json','grades.json','last-grades.json','page-shapes.json','credentials.remove','installation-id.txt','Browser','Browser-Modern','WebProfile','DawnCache','GPUCache','Cookies','Local State') })
         if ($privateFiles.Count) { throw "Local account or browser data found in build output: $flavor $arch. Use a clean build folder." }
         $packagePath = Join-Path $artifactRoot "Univer-Desktop-$version-$($flavor.ToLowerInvariant())-$arch"
         $zip = "$packagePath.zip"
@@ -100,7 +100,7 @@ foreach ($flavor in $flavors) {
         }
         Copy-Item -LiteralPath (Join-Path $projectRoot 'licenses') -Destination $packagePath -Recurse
         $requirements = if ($flavor -eq 'Legacy') { @"
-Windows 7 SP1 / 8 / 8.1; .NET Framework 4.5.2+; Visual C++ 2019 ($arch).
+Windows 7 SP1 / 8.1; .NET Framework 4.6.2+; Visual C++ 2019 ($arch).
 WARNING: Chromium 109 is unsupported and contains known vulnerabilities. Use Modern on Windows 10/11.
 "@ } else { "Windows 10 / 11; .NET Framework 4.6.2+; Visual C++ 2022 ($arch)." }
         $signing = if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $packagePath 'Univer.Desktop.exe')).SignerCertificate) { 'Signed' } else { 'Unsigned' }

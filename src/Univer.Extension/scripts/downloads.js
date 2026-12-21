@@ -11,7 +11,9 @@
     var PROGRAMS = ['.exe', '.com', '.scr', '.pif', '.bat', '.cmd', '.msi', '.msp', '.msix', '.appx', '.appxbundle', '.msixbundle', '.ps1', '.psm1',
         '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.hta', '.cpl', '.dll', '.sys', '.lnk', '.url', '.reg', '.inf', '.jar', '.application',
         '.gadget', '.scf', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.appref-ms', '.settingcontent-ms', '.library-ms',
-        '.msc', '.diagcab', '.search-ms', '.searchconnector-ms', '.wsc', '.sct'];
+        '.msc', '.diagcab', '.search-ms', '.searchconnector-ms', '.wsc', '.sct',
+        '.rdp', '.jnlp', '.xll', '.shb', '.shs', '.ps2', '.ps2xml', '.psc1', '.psc2', '.psd1', '.ps1xml', '.theme',
+        '.themepack', '.deskthemepack', '.website', '.vb', '.ws', '.mde', '.ade', '.adp', '.mst', '.ins', '.isp'];
     var MIME = {
         'application/pdf': '.pdf', 'application/msword': '.doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
         'application/vnd.ms-excel': '.xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
@@ -188,13 +190,61 @@
         return { section: message.section.slice(0, 300), urls: urls, stop: message.stop === true };
     }
     // The path as a decoding server reads it, like SitePolicy.ReadPath in the app: %XX and %uXXXX decoded until nothing
-    // changes (null when still encoded after 16 rounds), full-width ASCII as ASCII, backslashes as slashes, a segment's
-    // ;parameter dropped and trailing dots and spaces trimmed, cookieless segments such as (S(x)) skipped, repeated
-    // slashes joined, dot segments resolved, a trailing slash kept.
+    // changes (null when still encoded after 16 rounds), valid UTF-8 percent runs as their characters while invalid bytes
+    // stay single characters, full-width ASCII as ASCII, backslashes as slashes. In each segment the ;parameter is dropped
+    // and trailing dots and spaces trimmed first; then "." and ".." (or a segment of two or more dots and spaces) resolve.
+    // Cookieless segments such as (S(x)) are skipped, repeated slashes joined, and a trailing slash kept.
+    function decodePercentBytes(bytes) {
+        var out = '';
+        for (var i = 0; i < bytes.length;) {
+            var first = bytes[i];
+            if (first < 0x80) { out += String.fromCharCode(first); i++; continue; }
+            var length, point;
+            if (first >= 0xc2 && first <= 0xdf) { length = 2; point = first & 0x1f; }
+            else if (first >= 0xe0 && first <= 0xef) { length = 3; point = first & 0x0f; }
+            else if (first >= 0xf0 && first <= 0xf4) { length = 4; point = first & 0x07; }
+            else { out += String.fromCharCode(first); i++; continue; }
+            var valid = i + length <= bytes.length;
+            for (var k = 1; valid && k < length; k++) {
+                var next = bytes[i + k];
+                if ((next & 0xc0) !== 0x80) { valid = false; break; }
+                point = (point << 6) | (next & 0x3f);
+            }
+            if (valid && length === 3 && (point < 0x800 || (point >= 0xd800 && point <= 0xdfff))) valid = false;
+            if (valid && length === 4 && (point < 0x10000 || point > 0x10ffff)) valid = false;
+            if (!valid) { out += String.fromCharCode(first); i++; continue; }
+            if (point <= 0xffff) out += String.fromCharCode(point);
+            else { point -= 0x10000; out += String.fromCharCode(0xd800 + (point >> 10), 0xdc00 + (point & 0x3ff)); }
+            i += length;
+        }
+        return out;
+    }
+    function decodeEscapes(text) {
+        var out = '';
+        for (var i = 0; i < text.length;) {
+            if (text.charAt(i) === '%' && i + 5 < text.length && /[uU]/.test(text.charAt(i + 1)) && /^[0-9a-f]{4}$/i.test(text.substr(i + 2, 4))) {
+                out += String.fromCharCode(parseInt(text.substr(i + 2, 4), 16));
+                i += 6;
+                continue;
+            }
+            if (text.charAt(i) === '%' && i + 2 < text.length && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+                var bytes = [];
+                while (i + 2 < text.length && text.charAt(i) === '%' && /^[0-9a-f]{2}$/i.test(text.substr(i + 1, 2))) {
+                    bytes.push(parseInt(text.substr(i + 1, 2), 16));
+                    i += 3;
+                }
+                out += decodePercentBytes(bytes);
+                continue;
+            }
+            out += text.charAt(i);
+            i++;
+        }
+        return out;
+    }
     function readPath(pathname) {
         var path = pathname;
         for (var i = 0; ; i++) {
-            var next = path.replace(/%(?:u([0-9a-f]{4})|([0-9a-f]{2}))/gi, function (all, wide, hex) { return String.fromCharCode(parseInt(wide || hex, 16)); });
+            var next = decodeEscapes(path);
             if (next === path) break;
             if (i === 16) return null;
             path = next;
@@ -202,9 +252,19 @@
         path = path.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\\/g, '/');
         var parts = [];
         path.split('/').forEach(function (raw) {
-            if (raw === '..') { parts.pop(); return; }
-            var part = raw.split(';')[0].replace(/[. ]+$/, '');
-            if (part && !/^\([A-Za-z]\(.*\)\)$/.test(part)) parts.push(part);
+            var segment = raw.split(';')[0];
+            var part = segment.replace(/[. ]+$/, '');
+            if (!part && segment) {
+                var dots = 0, only = true;
+                for (var n = 0; n < segment.length; n++) {
+                    if (segment.charAt(n) === '.') dots++;
+                    else if (segment.charAt(n) !== ' ') { only = false; break; }
+                }
+                if (only) part = dots >= 2 ? '..' : '.';
+            }
+            if (part === '..') { parts.pop(); return; }
+            if (!part || part === '.' || /^\([A-Za-z]\(.*\)\)$/.test(part)) return;
+            parts.push(part);
         });
         return '/' + parts.join('/') + (parts.length && /\/$/.test(path) ? '/' : '');
     }

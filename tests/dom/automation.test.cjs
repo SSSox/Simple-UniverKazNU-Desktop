@@ -467,6 +467,23 @@ test('reauth rejects a different account and a failed AJAX response', () => {
   p.hooks['ajaxSuccess.univerApp'](null, { responseText: '{"code":0}' }, { url: '/user/ajl', type: 'POST' });
   assert.equal(p.api.probe().reauthOutcome, 'failure'); p.close();
 });
+test('reauth compares a non-readonly login too and fills only an empty editable field', () => {
+  const p = page(reauthHtml().replace('readonly', ''), 'https://univer.kaznu.kz/student/news'); p.w.ajl = () => {};
+  let clicks = 0;
+  p.w.document.querySelector('#modal_auth_ajl_btn').addEventListener('click', e => { e.preventDefault(); clicks++; });
+  const login = p.w.document.querySelector('#modal_auth_login'), password = p.w.document.querySelector('#modal_auth_pass'), probe = p.api.probe();
+  login.value = 'other-account';
+  assert.equal(p.api.reauthenticate(probe.document, probe.reauthChallenge, 'fixture-account', 'local-fixture-password'), 'account-mismatch');
+  assert.equal(password.value, ''); assert.equal(login.value, 'other-account', 'the visible login is left as the site wrote it');
+  assert.equal(clicks, 0); assert.equal(p.api.probe().reauthOutcome, ''); p.close();
+  const q = page(reauthHtml().replace('readonly', '').replace(' value="fixture-account"', ''), 'https://univer.kaznu.kz/student/news'); q.w.ajl = () => {};
+  let sent = 0;
+  q.w.document.querySelector('#modal_auth_ajl_btn').addEventListener('click', e => { e.preventDefault(); sent++; });
+  const empty = q.api.probe();
+  assert.equal(q.api.reauthenticate(empty.document, empty.reauthChallenge, 'fixture-account', 'local-fixture-password'), 'submitted');
+  assert.equal(q.w.document.querySelector('#modal_auth_login').value, 'fixture-account');
+  assert.equal(q.w.document.querySelector('#modal_auth_pass').value, 'local-fixture-password'); assert.equal(sent, 1); q.close();
+});
 test('agreement label split by a line break or non-breaking space is still recognised', () => {
   const p = page('<div id="modal_agreement"><form id="agree_frm" action="/user/setagree"><input id="iconfirm" type="checkbox"><label for="iconfirm">Прочитал\n  договор</label><button class="btn-confirm" onclick="agree()">Согласен</button></form></div>', 'https://univer.kaznu.kz/student/news');
   p.w.agree = () => {};
@@ -482,8 +499,22 @@ test('only the known agreement calls its own confirm handler', () => {
   p.api.checkAgreement(probe.document, probe.agreementEpisode);
   assert.equal(p.api.submitAgreement(probe.document, probe.agreementEpisode), 'submitted');
   assert.equal(p.api.submitAgreement(probe.document, probe.agreementEpisode), 'wait'); assert.equal(clicks, 1);
-  p.hooks['ajaxSuccess.univerApp'](null, {}, { url: '/user/setagree', type: 'POST' });
+  p.hooks['ajaxSuccess.univerApp'](null, { responseText: '{"code":1}' }, { url: '/user/setagree', type: 'POST' });
   assert.equal(p.api.probe().agreementOutcome, 'success'); p.close();
+});
+test('agreement success requires AJAX code 1', () => {
+  for (const [body, expected] of [['{"code":0}', 'failure'], ['{"code":"1"}', 'failure'], ['not json', 'failure'], ['{"code":1}', 'success']]) {
+    const p = page('<div id="modal_agreement"><form id="agree_frm" action="/user/setagree"><input id="iconfirm" type="checkbox"><label for="iconfirm">Прочитал договор</label><button class="btn-confirm" onclick="agree()" disabled>Согласен</button></form></div>', 'https://univer.kaznu.kz/student/news');
+    p.w.agree = () => {};
+    p.w.document.querySelector('#iconfirm').addEventListener('change', () => p.w.document.querySelector('.btn-confirm').disabled = false);
+    p.w.document.querySelector('.btn-confirm').addEventListener('click', e => e.preventDefault());
+    const probe = p.api.probe();
+    assert.equal(p.api.checkAgreement(probe.document, probe.agreementEpisode), 'checked');
+    assert.equal(p.api.submitAgreement(probe.document, probe.agreementEpisode), 'submitted');
+    p.hooks['ajaxSuccess.univerApp'](null, { responseText: body }, { url: '/user/setagree', type: 'POST' });
+    assert.equal(p.api.probe().agreementOutcome, expected, body);
+    p.close();
+  }
 });
 test('desktop mode keeps the original DOM, handlers and attendance matrix', () => {
   const p = page('<table><tr><td rowspan="2">Attendance</td><td>1</td></tr><tr><td>2</td></tr></table><input id="check" type="checkbox">', 'https://univer.kaznu.kz/student/news');

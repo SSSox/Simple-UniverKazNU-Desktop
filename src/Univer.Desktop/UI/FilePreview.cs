@@ -117,7 +117,7 @@ namespace Univer.Desktop.UI
                     var text = await Task.Run(() => PreviewText.Read(item.Path, cancellation), cancellation);
                     if (!Current(current, cancellation)) return;
                     var page = PreviewPage.Text(item.FileName, text.Text, text.Truncated ? Strings.Get("previewTextTruncated", language) : null);
-                    Show(item, new PreviewContent(() => LocalFiles.Page(PreviewTheme.Apply(page, Theme.Dark), LocalFiles.DocumentPolicy)));
+                    Show(item, new PreviewContent(() => LocalFiles.Page(PreviewTheme.Apply(page, Theme.Dark), PreviewRoutes.DocumentPolicy)));
                 }
                 // DOCX always uses the bundled renderer, even when Office is installed.
                 else if (extension == ".docx" || extension == ".docm" || extension == ".dotx")
@@ -179,7 +179,7 @@ namespace Univer.Desktop.UI
         private void ShowDocument(DownloadRecord item, PreviewDocument document)
         {
             var html = document.Html;
-            Show(item, new PreviewContent(() => LocalFiles.Page(PreviewTheme.Apply(html, Theme.Dark), LocalFiles.DocumentPolicy)).With(document));
+            Show(item, new PreviewContent(() => LocalFiles.Page(PreviewTheme.Apply(html, Theme.Dark), PreviewRoutes.DocumentPolicy)).With(document));
         }
         private void ShowReader(DownloadRecord item)
         {
