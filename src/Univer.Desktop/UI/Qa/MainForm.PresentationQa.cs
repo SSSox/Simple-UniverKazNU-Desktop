@@ -34,8 +34,10 @@ namespace Univer.Desktop.UI
             // (the app's own settings changes do this, and the old language-message check did it as a side effect).
             prefs.Language = "ru"; Localize(); await RefreshDocumentScriptsAsync();
             await AutomationController.EvaluateAsync(main, "window.addEventListener('message',function(e){if(typeof e.data==='string'&&e.data.indexOf('qa-bound:')===0)window.qaBound=e.data});var f=document.createElement('iframe');f.id='qa-opaque';f.setAttribute('sandbox','allow-scripts');f.srcdoc=\"<script>parent.postMessage('qa-bound:'+typeof __univerNativeNotify,'*');__univerNativeNotify('univer-language:en')<\\/script>\";document.body.appendChild(f);'sandbox'"); await Task.Delay(250);
-            var opaqueUntil = DateTime.UtcNow.AddSeconds(3); string opaqueBinding;
+            // A sandboxed frame starts a renderer process of its own; on a busy computer that alone takes seconds.
+            var opaqueAsked = DateTime.UtcNow; var opaqueUntil = opaqueAsked.AddSeconds(20); string opaqueBinding;
             do { opaqueBinding = await AutomationController.EvaluateAsync(main, "window.qaBound"); if (opaqueBinding != null) break; await Task.Delay(100); } while (DateTime.UtcNow < opaqueUntil);
+            QaTrace("qa-opaque " + (opaqueBinding ?? "no answer") + " after " + (int)(DateTime.UtcNow - opaqueAsked).TotalMilliseconds + " ms");
             await Task.Delay(250);
             // Modern Chromium may isolate this sandbox in another renderer with no Runtime binding.
             // Both outcomes must leave the native language unchanged; require proof that the frame ran.
@@ -186,7 +188,8 @@ namespace Univer.Desktop.UI
                 if (ready == "complete" && !loading.Visible) return;
                 await Task.Delay(100);
             }
-            throw new InvalidOperationException("Presentation did not finish within its QA deadline: ready=" + ready + " cover=" + loading.Visible +
+            var page = await AutomationController.EvaluateAsync(main, "document.readyState+' after '+Math.round(performance.now())+' ms, script='+!!window.__univerAutomationV1+', l4='+!!document.getElementById('l4')+', waits for '+Array.from(document.images).filter(function(i){return !i.complete}).map(function(i){return i.src}).join(' ')");
+            throw new InvalidOperationException("Presentation did not finish within its QA deadline: ready=" + ready + " page=(" + (page ?? "no answer") + ") cover=" + loading.Visible +
                 " awaiting=" + (awaitingCommit == main) + " loading=" + main.IsLoading + " url=" + main.Address);
         }
     }

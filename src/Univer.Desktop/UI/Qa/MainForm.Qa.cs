@@ -21,6 +21,12 @@ namespace Univer.Desktop.UI
             var results = new List<string>();
             File.Delete(Path.Combine(output, "self-test.ok")); File.Delete(Path.Combine(output, "self-test.failed"));
             var qa = Path.Combine(output, "qa"); Directory.CreateDirectory(qa);
+            AutomationController.Unanswered = why => QaTrace("evaluate-unanswered " + (why ?? "").Split('\n')[0]);
+            // A fixture page is complete only with its pictures. The real server has none of them (404), and once in a while its
+            // answer took longer than a step waits; the same answer is given here at once, unless a step registered a picture.
+            if (!liveSmoke) NavigationHandler.FixtureAnswer = (chromium, request) =>
+                !request.Url.StartsWith(SitePolicy.Origin + "/img/", StringComparison.Ordinal) || (chromium.ResourceRequestHandlerFactory as ResourceRequestHandlerFactory)?.Handlers.ContainsKey(request.Url) == true ? null
+                    : new FixtureRequest(() => new ResourceHandler("image/png", new MemoryStream(new byte[0])) { StatusCode = 404, StatusText = "Not Found", ResponseLength = 0 });
             var only = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--self-test-only=", StringComparison.Ordinal))?.Substring("--self-test-only=".Length);
             try
             {
@@ -64,7 +70,7 @@ namespace Univer.Desktop.UI
                     QaStep("notices", () => NoticesQaAsync(qa, results)),
                     QaStep("updates", () => UpdatesQaAsync(qa, results)),
                     QaStep("update-entry", () => UpdateEntryQaAsync(results)),
-                    QaStep("online-test", () => OnlineTestQaAsync(results)),
+                    QaStep("online-test", () => OnlineTestQaAsync(qa, results)),
                     QaStep("live", () => liveSmoke ? LiveQaAsync(qa, results) : Task.FromResult(true)),
                     QaStep("first-load", () => liveSmoke ? FirstLoadQaAsync(qa, results) : Task.FromResult(true)),
                     QaStep("lock", () => LockQaAsync(qa, results)),

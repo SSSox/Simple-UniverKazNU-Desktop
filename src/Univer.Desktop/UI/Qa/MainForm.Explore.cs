@@ -124,6 +124,9 @@ namespace Univer.Desktop.UI
                     if (string.IsNullOrEmpty(href) || !SitePolicy.ProtectedDownload(href)) result = "refused (no link row)";
                     else { await DownloadAsync(href); result = await WebSettledAsync(); }
                 }
+                // webfail: a site that cannot be reached, as a link shows it.
+                else if (verb == "webfail") { ShowWeb("https://no-such-host.invalid/"); result = await WebSettledAsync(); }
+                else if (verb == "webretry") { webPanel.Reload(); result = await WebSettledAsync(); }
                 else if (verb == "webshot")
                 {
                     if (!WebShown || webPanel.Browser == null) result = "no window";

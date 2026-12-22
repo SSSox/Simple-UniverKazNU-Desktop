@@ -209,7 +209,7 @@ namespace Univer.Desktop.UI
             if (closing || rotating) return;
             // Keep the same session state when rendering: a layout toggle must not uncover a pending login.
             // Explicit logout remains suspended through AutoLoginPaused.
-            await automation.TickAsync(Active, credentials, prefs, document != null);
+            await automation.TickAsync(Active, credentials, prefs, document != null); await automation.Settled;
         }
         private async Task AdoptLanguageAsync(string value)
         {
@@ -458,7 +458,7 @@ namespace Univer.Desktop.UI
             chromeZoom = zoomPercent / 100f;
             var chrome = SidebarZoom;
             UiZoom.ApplyFonts(toolbar, chrome); ArrangeShell(); sidebar.Invalidate();
-            feedback.SetZoom(chrome); toast.SetZoom(chrome); findBar.SetZoom(chrome); noticesPanel.SetZoom(chrome);
+            feedback.SetZoom(chrome); toast.SetZoom(chrome); findBar.SetZoom(chrome); noticesPanel.SetZoom(chrome); webPanel?.SetZoom(chrome);
             downloadsView?.SetZoom(chromeZoom); offlineView?.SetZoom(chromeZoom); ArrangeToolbar(); RenderNotices(); PlaceFind();
         }
         private void Back()

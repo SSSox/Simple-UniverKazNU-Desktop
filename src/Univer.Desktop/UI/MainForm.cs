@@ -76,7 +76,7 @@ namespace Univer.Desktop.UI
         {
             if (sidebar.Height < D(200)) return; // a minimised window
             var before = sidebarRows.Zoom;
-            sidebarRows = SidebarRows.Of(sidebar.Height / layoutScale, SidebarZoom, portal.Length + tools.Length, 4);
+            sidebarRows = SidebarRows.Of(sidebar.Height / layoutScale, SidebarZoom, portal.Length + tools.Length, 4, layoutScale);
             if (Math.Abs(before - sidebarRows.Zoom) > .001f) UiZoom.ApplyFonts(sidebar, sidebarRows.Zoom);
         }
         private ChromiumWebBrowser Active { get { return document ?? main; } }

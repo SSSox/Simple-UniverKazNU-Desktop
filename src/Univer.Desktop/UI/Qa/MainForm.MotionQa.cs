@@ -141,7 +141,7 @@ namespace Univer.Desktop.UI
             Motion.Enabled = false;
             SetPresentation(main, true); main.LoadHtml(heading + home, SitePolicy.Origin + "/news/student"); await WaitQaPresentationAsync();
             // The app preference controls pointer feedback; repeated navigation never animates.
-            prefs.Animations = false; await ApplyPresentationAsync();
+            var applied = System.Diagnostics.Stopwatch.StartNew(); prefs.Animations = false; await ApplyPresentationAsync(); QaTrace("animations-applied " + applied.ElapsedMilliseconds + " ms");
             Check(await AutomationController.EvaluateAsync(main, "document.documentElement.classList.contains('univer-app-still')?'still':''") == "still", "animations setting reaches the page", results);
             prefs.Animations = true; await ApplyPresentationAsync();
             Check(await AutomationController.EvaluateAsync(main, "!document.documentElement.classList.contains('univer-app-still')&&getComputedStyle(document.querySelector('.univer-app-quick>.univer-app-tile')).animationName==='none'?'ready':''") == "ready",

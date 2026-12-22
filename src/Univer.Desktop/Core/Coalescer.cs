@@ -9,6 +9,18 @@ namespace Univer.Desktop.Core
     {
         private bool busy;
         private T latest;
+        private TaskCompletionSource<bool> settled;
+        // Ends with the run under way and everything folded into it; done at once when nothing runs. A folded call returns
+        // before its run, so a caller that needs the result awaits this after RunAsync. Never await it inside a run.
+        public Task Settled
+        {
+            get
+            {
+                if (!busy) return Task.FromResult(true);
+                if (settled == null) settled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return settled.Task;
+            }
+        }
         public async Task RunAsync(T value, Func<T, Task> run, Func<T, bool> valid)
         {
             if (busy) { latest = value; return; }
@@ -22,7 +34,7 @@ namespace Univer.Desktop.Core
                     current = latest != null && valid(latest) ? latest : null;
                 }
             }
-            finally { busy = false; latest = null; }
+            finally { busy = false; latest = null; var waiting = settled; settled = null; waiting?.SetResult(true); }
         }
         // A navigation began (a viewer opened over the page, the page is being replaced): a call stored before it was made
         // for what was shown then; calls after it fold as usual.

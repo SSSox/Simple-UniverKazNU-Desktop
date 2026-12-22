@@ -23,6 +23,19 @@ namespace Univer.Desktop.Tests
                     Assert.True(plan.Step >= 26 && plan.Zoom >= .8f && plan.Zoom <= zoom);
                 }
         }
+        // The window's least size is in screen pixels, so on a scaled screen it holds fewer of the sidebar's own.
+        [Theory]
+        [InlineData(1.25f)] [InlineData(1.5f)] [InlineData(1.75f)] [InlineData(2f)]
+        public void AScaledScreenKeepsEveryRowInTheLeastWindow(float dpi)
+        {
+            for (var pixels = 581; pixels <= 1400; pixels += 7)
+                foreach (var zoom in new[] { .8f, 1f, 1.6f })
+                {
+                    var height = pixels / dpi; var plan = SidebarRows.Of(height, zoom, Rows, Groups, dpi);
+                    Assert.True(Bottom(plan) <= height - SidebarRows.Foot * plan.Zoom + .5f, pixels + " px at " + dpi + " ends at " + Bottom(plan) * dpi);
+                    Assert.True(plan.Zoom * dpi >= .8f && plan.Zoom <= zoom, "the words are no smaller than on an unscaled screen");
+                }
+        }
         [Fact]
         public void AShortWindowGivesUpTheGroupNamesBeforeTheZoom()
         {

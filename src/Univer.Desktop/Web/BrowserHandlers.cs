@@ -119,6 +119,10 @@ namespace Univer.Desktop.Web
                     LeaveDocument != null && Navigating != null && BeforeNavigate != null && LoginRedirect != null && Submissions != null;
             }
         }
+        // Self-test only: answers a request of a fixture page in place of the real server; null leaves it alone.
+        internal static Func<IWebBrowser, IRequest, IResourceRequestHandler> FixtureAnswer;
+        protected override IResourceRequestHandler GetResourceRequestHandler(IWebBrowser chromium, IBrowser browser, IFrame frame, IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
+        { return FixtureAnswer?.Invoke(chromium, request); }
         protected override bool OnBeforeBrowse(IWebBrowser chromium, IBrowser browser, IFrame frame, IRequest request, bool userGesture, bool isRedirect)
         {
             if (!Ready) return true;

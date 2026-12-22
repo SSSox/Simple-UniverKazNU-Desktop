@@ -143,6 +143,8 @@ namespace Univer.Desktop.Web
             if (!Usable(browser)) return Task.FromResult(false);
             return ticks.RunAsync(new Tick { Browser = browser, Credentials = credentials, Prefs = prefs, Viewer = viewer }, OneTickAsync, tick => Usable(tick.Browser));
         }
+        // After TickAsync: until the view the caller asked for is on the page, even when its request only joined a running tick.
+        public Task Settled { get { return ticks.Settled; } }
         private async Task OneTickAsync(Tick tick)
         {
             var epoch = generation; Probe after = null; var revealed = false;
@@ -424,19 +426,25 @@ namespace Univer.Desktop.Web
                 catch (Exception) { /* A page replaced meanwhile: the caller's delay decides. */ }
             }
         }
+        // Self-test only: told why a script gave no answer, since every caller sees the same null. The first 30 characters
+        // tell a tick from a check and hold no argument of a call.
+        internal static Action<string> Unanswered;
         internal static async Task<string> EvaluateAsync(ChromiumWebBrowser browser, string script)
         {
             if (browser == null || browser.IsDisposed || !browser.IsBrowserInitialized || !SitePolicy.Trusted(browser.Address)) return null;
             using (var frame = browser.GetMainFrame())
             {
                 if (!SitePolicy.Trusted(FrameUrl(frame))) return null;
+                var asked = DateTime.UtcNow;
                 try
                 {
                     var result = await frame.EvaluateScriptAsync(script, timeout: TimeSpan.FromSeconds(3));
+                    if (!result.Success) Unanswered?.Invoke(result.Message);
                     return result.Success ? result.Result as string : null;
                 }
                 catch (TaskCanceledException)
                 {
+                    Unanswered?.Invoke("no answer after " + (int)(DateTime.UtcNow - asked).TotalMilliseconds + " ms: " + script.Length + " characters, " + script.Substring(0, Math.Min(script.Length, 30)));
                     // CEF cancels pending IPC when navigation destroys the context or its three-second deadline passes; the bounded poll
                     // retries, so no caller token is passed.
                     return null;

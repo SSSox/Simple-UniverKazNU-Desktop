@@ -66,6 +66,25 @@ namespace Univer.Desktop.Tests
             await coalescer.RunAsync("closed", run, _ => true); again.SetResult(true); await second;
             Assert.Equal(new[] { "main" }, runs);
         }
+        // A setting changed while a tick runs: the folded call returns at once, Settled only after the run made for it.
+        [Fact]
+        public async Task SettledEndsAfterTheRunOfTheRequestFoldedIntoTheOneUnderWay()
+        {
+            var runs = new List<string>(); var hold = new TaskCompletionSource<bool>(); var coalescer = new Coalescer<string>();
+            Func<string, Task> run = async value => { if (value == "poll") await hold.Task; runs.Add(value); };
+            Assert.True(coalescer.Settled.IsCompleted);
+            var first = coalescer.RunAsync("poll", run, _ => true);
+            await coalescer.RunAsync("setting", run, _ => true); var settled = coalescer.Settled;
+            Assert.False(settled.IsCompleted); Assert.Empty(runs);
+            hold.SetResult(true); await settled;
+            Assert.Equal(new[] { "poll", "setting" }, runs); await first; Assert.True(coalescer.Settled.IsCompleted);
+            // A run that failed, or a request a navigation dropped, leaves nobody waiting.
+            hold = new TaskCompletionSource<bool>(); runs.Clear();
+            var broken = coalescer.RunAsync("poll", async value => { await hold.Task; throw new InvalidOperationException(); }, _ => true);
+            await coalescer.RunAsync("setting", run, _ => true); settled = coalescer.Settled; coalescer.Drop();
+            hold.SetResult(true); await settled; Assert.Empty(runs);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => broken);
+        }
         // Opening a document hides the main browser: a tick stored for it before that navigation must not run afterwards.
         [Fact]
         public async Task ANavigationForgetsTheRequestStoredBeforeItAndAFailedRunFreesTheNext()

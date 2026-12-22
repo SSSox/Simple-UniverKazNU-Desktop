@@ -51,7 +51,7 @@ namespace Univer.Desktop.UI
             var browser = EnsureWebBrowser(url);
             prepare?.Invoke(browser);
             PlaceWeb(); webPanel.SetLanguage(prefs.Language); webPanel.Visible = true; webShown = true; webPanel.BringToFront(); toast.BringToFront();
-            webPanel.Cover(zoomPercent / 100f);
+            webPanel.Cover(zoomPercent / 100f, url);
             if (!created) browser.Load(url);
             browser.Focus();
         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CefSharp;
@@ -22,7 +23,7 @@ namespace Univer.Desktop.UI
         private bool webInsideForQa;
         // QA: runs on the link window's new browser before Chromium creates it.
         private Action<ChromiumWebBrowser> webBrowserForQa;
-        private async Task OnlineTestQaAsync(List<string> results)
+        private async Task OnlineTestQaAsync(string qa, List<string> results)
         {
             var page = SitePolicy.Origin + "/student/TestList/";
             var route = SitePolicy.Origin + "/student/AuthorizationOnOnlineTestForm";
@@ -69,6 +70,23 @@ namespace Univer.Desktop.UI
                 Check(opened == null && WebShown && portal == "Online test|" + OnlineTestQaPortal && fixtures.Served(OnlineTestQaPortal) == 1,
                     "the student's click on «Онлайн тест» shows online-test.kaznu.kz in the app's link window (" + (portal ?? "nothing") + ")", results);
                 Check(fixtures.Served(page) == loads + 1 && SitePolicy.SamePage(main.Address, page), "behind the link window the site window is back on the page it came from", results);
+                // The window's own bar over the portal, as pictures: open and loading.
+                Action<string> look = name => QaSnapshot(Path.Combine(qa, "online-test-" + name + ".png"), webPanel.Width, webPanel.Height, bitmap => webPanel.DrawToBitmap(bitmap, new System.Drawing.Rectangle(System.Drawing.Point.Empty, webPanel.Size)));
+                look("open"); webPanel.Loading(true); look("loading");
+                // DrawToBitmap paints the browser over the card in front of it, so the card has pictures of its own.
+                Func<System.Windows.Forms.Control> card = () => webPanel.Controls.Cast<System.Windows.Forms.Control>().Single(part => part.Visible && part.Top > 0 && part.Controls.OfType<ModernButton>().Any());
+                // What the card and the bar say stays whole in every language, for both reasons, in a narrow window at 130%.
+                var cut = new List<string>(); var wide = Width; Width = MinimumSize.Width; SetZoom(130); await Task.Delay(600);
+                foreach (var words in new[] { "ru", "kz", "en" })
+                    foreach (var certificate in new[] { false, true })
+                    {
+                        webPanel.SetLanguage(words); webPanel.Failed(certificate); await Task.Delay(50);
+                        SaveBitmap(card(), Path.Combine(qa, "online-test-failed-130-" + words + (certificate ? "-unsafe" : "") + ".png"));
+                        if (card().Controls.Cast<System.Windows.Forms.Control>().Count(part => part.Visible && part.Text.Length > 0) != 4) cut.Add(words + ": the card is not complete");
+                        cut.AddRange(CutWordsQa(webPanel).Select(text => words + ": " + text));
+                    }
+                SetZoom(100); Width = wide; webPanel.SetLanguage(prefs.Language); webPanel.Loading(true); webPanel.Loading(false); await Task.Delay(300);
+                Check(cut.Count == 0, "a page that did not open keeps its words and buttons whole in every language at 130% (" + string.Join("; ", cut) + ")", results);
                 CloseWeb();
 
                 // A page script, not the student, asks for the route: the redirect to the portal opens nothing.
@@ -87,6 +105,23 @@ namespace Univer.Desktop.UI
                 // A browser Chromium is still creating is given up to 10 s before it is disposed (disposing it mid-creation can end the process).
                 for (var wait = DateTime.UtcNow.AddSeconds(10); webPanel.Browser != null && !webPanel.Browser.IsBrowserInitialized && DateTime.UtcNow < wait;) await Task.Delay(50);
                 CloseWeb();
+            }
+        }
+        // Words a control has no room for, controls outside their parent and buttons over each other.
+        private static IEnumerable<string> CutWordsQa(System.Windows.Forms.Control root)
+        {
+            var shown = root.Controls.Cast<System.Windows.Forms.Control>().Where(control => control.Visible).ToList();
+            foreach (var control in shown)
+            {
+                foreach (var deeper in CutWordsQa(control)) yield return deeper;
+                var button = control as ModernButton; var label = control as System.Windows.Forms.Label;
+                if (button == null && (label == null || label.AutoEllipsis)) continue;
+                var words = control.Text; var size = System.Windows.Forms.TextRenderer.MeasureText(words, control.Font, new System.Drawing.Size(label == null ? int.MaxValue : control.Width, int.MaxValue),
+                    System.Windows.Forms.TextFormatFlags.NoPrefix | (label == null ? System.Windows.Forms.TextFormatFlags.SingleLine : System.Windows.Forms.TextFormatFlags.WordBreak));
+                var room = button != null && button.Compact ? 0 : size.Width + (button != null && button.Icon != UiIcon.None ? control.Height / 2 : 0);
+                if (room > control.Width || label != null && size.Height > control.Height) yield return "cut «" + words + "»";
+                if (!root.ClientRectangle.Contains(control.Bounds)) yield return "outside «" + words + "»";
+                if (button != null && shown.Any(other => other != control && other is ModernButton && other.Bounds.IntersectsWith(control.Bounds))) yield return "over another button «" + words + "»";
             }
         }
         // A trusted press on the fixture's link, seen by the request it makes. DevTools input first; Chromium 109 may not route
@@ -127,11 +162,11 @@ namespace Univer.Desktop.UI
             public IResourceRequestHandler GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
             {
                 var url = request.Url; string body, target;
-                if (Pages.TryGetValue(url, out body)) { served.AddOrUpdate(url, 1, (key, count) => count + 1); return new OnlineTestQaRequest(() => ResourceHandler.FromString(body, Encoding.UTF8, false, "text/html")); }
+                if (Pages.TryGetValue(url, out body)) { served.AddOrUpdate(url, 1, (key, count) => count + 1); return new FixtureRequest(() => ResourceHandler.FromString(body, Encoding.UTF8, false, "text/html")); }
                 if (Redirects.TryGetValue(url, out target))
                 {
                     served.AddOrUpdate(url, 1, (key, count) => count + 1);
-                    return new OnlineTestQaRequest(() =>
+                    return new FixtureRequest(() =>
                     {
                         var answer = new ResourceHandler("text/html", new MemoryStream(new byte[0])) { StatusCode = 302, StatusText = "Found", ResponseLength = 0 };
                         answer.Headers.Add("Location", target);
@@ -141,10 +176,10 @@ namespace Univer.Desktop.UI
                 return inner != null && inner.HasHandlers ? inner.GetResourceRequestHandler(chromiumWebBrowser, browser, frame, request, isNavigation, isDownload, requestInitiator, ref disableDefaultHandling) : null;
             }
         }
-        private sealed class OnlineTestQaRequest : CefSharp.Handler.ResourceRequestHandler
+        private sealed class FixtureRequest : CefSharp.Handler.ResourceRequestHandler
         {
             private readonly Func<IResourceHandler> answer;
-            public OnlineTestQaRequest(Func<IResourceHandler> answer) { this.answer = answer; }
+            public FixtureRequest(Func<IResourceHandler> answer) { this.answer = answer; }
             protected override IResourceHandler GetResourceHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request) { return answer(); }
         }
     }
