@@ -34,6 +34,8 @@ namespace Univer.Desktop.UI
             Func<Task<string>> open = async () =>
             {
                 main.LoadHtml(ExamNeedFixture(), SitePolicy.Origin + "/student/attendance/full/2026/1"); await WaitQaPresentationAsync();
+                // The journal opens as a summary; the calculator stands in the opened course's card.
+                await WaitForAsync("(function(){var b=document.querySelector('.univer-app-attendance-overview li button');if(b)b.click();return b?'opened':''})()", 4000);
                 var until = DateTime.UtcNow.AddSeconds(12); var seen = "";
                 while (DateTime.UtcNow < until && !(seen = await AutomationController.EvaluateAsync(main, read) ?? "").StartsWith("1:")) await Task.Delay(150);
                 await AutomationController.EvaluateAsync(main, "(function(){var b=document.querySelector('.univer-app-exam-need');if(b)window.scrollTo({top:scrollY+b.getBoundingClientRect().top-220,behavior:'instant'});return 'shown'})()");
@@ -63,7 +65,10 @@ namespace Univer.Desktop.UI
                 var seen = await open();
                 QaTrace("exam-need " + seen);
                 Check(seen == "1:50 из 100|67 из 100|не набрать",
-                    "the course with РК1 63 and РК2 82 and a 40 % exam in its own syllabus needs 17 for 50 and 67 for 70, 90 is out of reach; the course without РК2 shows nothing", results);
+                    "the course with РК1 63 and РК2 82 and a 40 % exam in its own syllabus needs 17 for 50 and 67 for 70, 90 is out of reach", results);
+                await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-attendance-courses button:last-child').click();return 'second'})()"); await Task.Delay(300);
+                Check(await AutomationController.EvaluateAsync(main, read) == "0:", "the course without РК2 shows no exam calculator", results);
+                await AutomationController.EvaluateAsync(main, "(function(){document.querySelectorAll('.univer-app-attendance-courses button')[1].click();return 'first'})()"); await Task.Delay(300);
                 await AutomationController.EvaluateAsync(main, "(function(){document.querySelector('.univer-app-goal button[data-goal=good]').click();return 'goal'})()");
                 Check(await AutomationController.EvaluateAsync(main, read) == "1:50 из 100|67 из 100*|не набрать", "the chosen goal's mark stands out", results);
                 await look("light");

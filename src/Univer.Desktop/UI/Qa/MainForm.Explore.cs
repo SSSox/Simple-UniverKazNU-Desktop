@@ -50,6 +50,8 @@ namespace Univer.Desktop.UI
                 {
                     result = await AutomationController.EvaluateAsync(main, "history.back();'back'");
                 }
+                // refresh: what F5 and the toolbar button do.
+                else if (verb == "refresh") RefreshCurrent();
                 else if (verb == "routes")
                 {
                     // Routes and script URL templates with every number replaced by a letter shared across the whole run, so
@@ -161,6 +163,28 @@ namespace Univer.Desktop.UI
                     }
                 }
                 else if (verb == "shot") { await SaveReviewCaptureAsync(Path.Combine(output, step.ToString("D3") + "-" + System.Text.RegularExpressions.Regex.Replace(argument, @"[^\w-]", "_") + ".png")); result = "saved"; }
+                // long <name>: the shown page screen by screen in its real size, at most nine pictures; window <name>: the app's
+                // whole window (its own bar and sidebar with the page inside).
+                else if (verb == "long")
+                {
+                    var file = step.ToString("D3") + "-" + System.Text.RegularExpressions.Regex.Replace(argument, @"[^\w-]", "_"); var parts = 0;
+                    for (; parts < 9; parts++)
+                    {
+                        var more = await AutomationController.EvaluateAsync(Active, "(function(n){document.documentElement.style.scrollBehavior='auto';var step=innerHeight-90;window.scrollTo(0,n*step);return n===0||scrollY>(n-1)*step+4?'yes':'';})(" + parts + ")");
+                        if (more != "yes") break;
+                        await Task.Delay(450); await SaveReviewCaptureAsync(Path.Combine(output, file + "-" + parts + ".png"));
+                    }
+                    await AutomationController.EvaluateAsync(Active, "window.scrollTo(0,0);document.documentElement.style.scrollBehavior='';'top'"); result = "parts " + parts;
+                }
+                else if (verb == "window")
+                {
+                    await Task.Delay(300);
+                    using (var picture = new System.Drawing.Bitmap(Width, Height))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(picture)) { var device = g.GetHdc(); try { result = "printed " + PrintWindow(Handle, device, 2); } finally { g.ReleaseHdc(device); } }
+                        picture.Save(Path.Combine(output, step.ToString("D3") + "-" + System.Text.RegularExpressions.Regex.Replace(argument, @"[^\w-]", "_") + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                }
                 // hop <material address>: one session GET of a UMKD file address, redirects not followed; only the status and
                 // the target's scheme and host are kept, never the path, the body or a cookie.
                 else if (verb == "hop")

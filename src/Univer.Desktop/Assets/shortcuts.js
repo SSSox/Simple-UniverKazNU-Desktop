@@ -19,8 +19,9 @@
 /* The news page nests its body cell in the frame cell; the frame alone holds the column (and its «Наверх» room), or the
    nested cell would narrow the tiles a second time. */
 :root:root:root:root.univer-mobile.univer-app-home #l4 td.center.univer-app-home-body { padding:0!important; }
-/* Both frames add «Наверх» room only from space beyond 768px, so widening the window never narrows the tile column. */
-@media screen { :root:root:root:root:root.univer-mobile.univer-app-home #l4>td { padding-left:max(var(--u-home-gutter), calc((100% - var(--u-page)) / 2), min(var(--u-top-room, 0px), calc((100% - 768px) / 2)))!important; padding-right:max(var(--u-home-gutter), calc((100% - var(--u-page)) / 2), min(var(--u-top-room, 0px), calc((100% - 768px) / 2)))!important; } }
+/* The assistant button keeps its room on the right alone (--u-foot-room), as on every page. Without it both frames add
+   «Наверх» room only from space beyond 768px, so widening the window never narrows the tile column. */
+@media screen { :root:root:root:root:root.univer-mobile.univer-app-home #l4>td { padding-left:max(var(--u-home-gutter), calc((100% - var(--u-page)) / 2), min(var(--u-top-left, var(--u-top-room, 0px)), calc((100% - 768px) / 2)))!important; padding-right:max(var(--u-home-gutter), calc((100% - var(--u-page)) / 2), var(--u-foot-room, min(var(--u-top-room, 0px), calc((100% - 768px) / 2))))!important; } }
 :root.univer-mobile.univer-app-home #l4>td>* { max-width:var(--u-page); margin-left:auto!important; margin-right:auto!important; box-sizing:border-box; }
 :root.univer-mobile.univer-app-home .univer-app-quick { margin:0 auto 24px!important; align-items:stretch; gap:12px; }
 :root.univer-mobile.univer-app-home #l4 h1 { margin-top:24px; margin-bottom:12px; }
@@ -101,7 +102,7 @@
 :root:root.univer-mobile #l4 table.mt>tbody>tr>td.ct.univer-app-panel-head[data-univer-label] { font-size:0!important; }
 :root.univer-mobile #l4 table.mt.univer-app-panel>tbody>tr>td.ts { padding:12px 18px 0!important; }
 :root:root.univer-mobile #l4 table.mt>tbody>tr>td.ct.univer-app-panel-head[data-univer-label]::after { content:attr(data-univer-label); font-size:15px; line-height:1.3; }
-:root.univer-mobile #l4 td.univer-app-panel-head[data-univer-label]>.univer-app-link-icon { margin-inline-end:12px; }
+:root.univer-mobile #l4 td.univer-app-panel-head[data-univer-label]>.univer-app-link-icon { margin-inline-end:-12px; }
 :root.univer-mobile #l4 td.center>.univer-app-ssc-nav { margin:8px 0 16px; }
 :root.univer-mobile #l4 td.center>.univer-app-desk-cards { margin:8px 0 16px; }
 :root.univer-mobile #l4 td.center>.univer-app-overview-requests-panel { margin:0 0 16px; }
@@ -146,8 +147,15 @@
 :root.univer-mobile .univer-app-overview-card-name { color:var(--u-ink,#16283b); font-size:18px; font-weight:600; overflow-wrap:anywhere; }
 :root.univer-mobile .univer-app-overview-card-programme { color:var(--u-muted,#5b6b7c); font-size:14px; overflow-wrap:anywhere; }
 :root.univer-mobile .univer-app-overview-card-week { color:var(--u-muted,#5b6b7c); font-size:14px; margin-top:6px; }
-:root.univer-mobile .univer-app-overview-card-week:empty { display:none; }
+:root.univer-mobile :is(.univer-app-overview-card-week,.univer-app-overview-card-count):empty { display:none; }
 :root.univer-mobile .univer-app-overview-card-count { margin-top:6px; color:var(--u-ink,#16283b); font-size:14px; font-variant-numeric:tabular-nums; }
+/* The student's card, the GPA and the note about marks still to come read as one card on Бакалавр. */
+:root.univer-mobile .univer-app-overview-card:has(+.univer-app-gpa) { margin-bottom:0; padding-bottom:12px; border-bottom:0; border-radius:12px 12px 0 0; }
+:root.univer-mobile .univer-app-overview-card+.univer-app-gpa { display:flex; flex-wrap:wrap; gap:12px 40px; margin:0 0 20px; padding:14px 18px; border:1px solid var(--u-line,#dfe5ec); border-top-color:var(--u-line,#dfe5ec); border-radius:0 0 12px 12px; background:var(--u-surface,#fff); box-shadow:var(--u-shadow); }
+:root.univer-mobile .univer-app-overview-card+.univer-app-gpa>div { padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+:root.univer-mobile .univer-app-overview-card+.univer-app-gpa b { font-size:24px; }
+:root.univer-mobile .univer-app-gpa:has(+.univer-app-overview-gpa-note) { margin-bottom:0; padding-bottom:8px; border-bottom:0; border-radius:0; }
+:root.univer-mobile .univer-app-overview-gpa-note { margin:0 0 20px; padding:0 18px 14px; border:1px solid var(--u-line,#dfe5ec); border-top:0; border-radius:0 0 12px 12px; background:var(--u-surface,#fff); box-shadow:var(--u-shadow); color:var(--u-text,#33485c); font-size:14px; line-height:1.45; }
 :root.univer-mobile .univer-app-overview-head { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--u-line,#dfe5ec); background:var(--u-surface-2,#f7f9fb); }
 :root.univer-mobile .univer-app-overview-head>h2 { flex:1 1 auto; margin:0!important; color:var(--u-ink,#16283b)!important; font-size:16px!important; font-weight:600; }
 :root.univer-mobile .univer-app-overview-link { color:var(--u-brand,#1b5fa6)!important; font-size:13px!important; font-weight:600; text-decoration:none!important; white-space:nowrap; }
@@ -1017,6 +1025,8 @@
             var news = /^\/news|^\/$/.test(p);
             var glyph = /^\/student\/bachelor/i.test(p) ? glyphs.cap : news ? glyphs.home : /^\/ssc(\/|$)/i.test(p) ? glyphs.services : null;
             if (news) relabel(a, text().news);
+            // The site lights its first tab on /my/ pages too (the GPA calculator), where «Новости» would name the wrong section.
+            if (news && /^\/my\//i.test(location.pathname)) mark(a, 'univer-app-tab-elsewhere');
             if (!glyph) return;
             mark(a, 'univer-app-tab-icon'); if (a.style.getPropertyValue('--glyph') !== glyph) a.style.setProperty('--glyph', glyph);
         });
@@ -1165,7 +1175,7 @@
         var box = document.querySelector('.univer-app-gpa');
         if (!/^\/student\/bachelor\/?$/i.test(location.pathname)) { box?.remove(); return; }
         var cell = Array.from(document.querySelectorAll('#l4 .ct.message')).find(function (c) {
-            var items = Array.from(c.querySelectorAll('li')); return content(c) && items.length === 2 && items.every(function (li) { return /G[PР][AА]\s*[=:]/i.test(cleanText(li)); });
+            var items = Array.from(c.querySelectorAll('li')); return content(c) && items.length === 2 && items.every(function (li) { return /G[PР][AА][^=:]{0,40}[=:]/i.test(cleanText(li)); });
         });
         if (!cell) { box?.remove(); return; }
         var values = Array.from(cell.querySelectorAll('li')).map(function (li) { var m = cleanText(li).match(/^(.*?)\s*[=:]\s*(\S+)$/); return m ? [m[1], m[2]] : null; });
@@ -1281,7 +1291,7 @@
     function releaseHubs() {
         restoreLabels();
         marked.forEach(function (node) {
-            ['univer-app-tab-icon','univer-app-tab-hidden','univer-app-panel','univer-app-panel-head','univer-app-panel-body','univer-app-gpa-source','univer-app-gpa-source-table','univer-app-home-body','univer-app-service-card','univer-app-service-hidden','univer-app-status','univer-app-credentials-source','univer-app-credentials-host','univer-app-after-credentials'].forEach(function (name) { node.classList.remove(name); });
+            ['univer-app-tab-icon','univer-app-tab-hidden','univer-app-tab-elsewhere','univer-app-panel','univer-app-panel-head','univer-app-panel-body','univer-app-gpa-source','univer-app-gpa-source-table','univer-app-home-body','univer-app-service-card','univer-app-service-hidden','univer-app-status','univer-app-credentials-source','univer-app-credentials-host','univer-app-after-credentials'].forEach(function (name) { node.classList.remove(name); });
             if (node.hasAttribute('data-univer-label')) node.style.removeProperty('font-size');
             ['data-univer-hint','data-univer-tone','data-univer-label'].forEach(function (name) { node.removeAttribute(name); });
             node.classList.remove('univer-app-request-table', 'univer-app-service-table');

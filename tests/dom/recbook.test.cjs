@@ -135,3 +135,127 @@ test('the transcript keeps its tables: heading rows marked, numbering and filler
   assert.equal(p.d.documentElement.hasAttribute('data-univer-sheet'), false);
   assert.equal(p.all('[class*=univer-app-sheet-],[data-univer-empty]').length, 0);
 });
+
+// The end of the live transcript (22 Dec 2026): forms of underscores, the registrar's print controls, the grade scale.
+const TAIL = '<tr><td colspan="2"><b>Приказы</b></td></tr><tr><td colspan="2"><b>Дипломную работу защитил(а) на тему:</b></td></tr><tr><td colspan="2">&nbsp;</td></tr>' +
+  '<tr><td colspan="2">Постановлением комиссии (Протокол № _______ от "___" ________20___ г.) присудить степень</td></tr>' +
+  '<tr><td colspan="2" class="signers"><div>Офис регистратор <select><option>Тестова Т. Т.</option></select></div></td></tr>' +
+  '<tr><td colspan="2">* 1 академический кредит равен 1 кредиту ECTS</td></tr>' +
+  '<tr><td colspan="2"><table><tbody><tr><th>Буква</th><th>Балл</th><th>%</th></tr><tr><td>A</td><td>4,0</td><td>95-100</td></tr></tbody></table></td></tr></tbody></table>';
+
+test('the transcript leaves out unfilled forms and keeps signatures and the grade scale behind one button', () => {
+  const p = page(TRANSCRIPT.replace(/<\/tbody><\/table>$/, TAIL), '/student/transcript/'); p.apply();
+  const root = p.d.documentElement, button = p.d.querySelector('.univer-app-sheet-toggle button');
+  const row = text => p.all('tr').filter(r => r.textContent.includes(text)).pop();
+  assert.ok(row('Дипломную работу').classList.contains('univer-app-sheet-blank') && row('Постановлением').classList.contains('univer-app-sheet-blank'));
+  assert.ok(!row('Приказы').classList.contains('univer-app-sheet-more'));
+  assert.equal(p.all('tr.univer-app-sheet-more').length, 3);
+  assert.equal(button.textContent, 'Показать подписи и шкалу оценок'); assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.ok(button.closest('tr').nextElementSibling.querySelector('select'), 'the button stands where the hidden part begins');
+  button.click();
+  assert.equal(root.getAttribute('data-univer-sheet-more'), 'open'); assert.equal(button.textContent, 'Скрыть подписи и шкалу оценок'); assert.equal(button.getAttribute('aria-expanded'), 'true');
+  const before = p.d.body.innerHTML; p.apply(); assert.equal(p.d.body.innerHTML, before, 'a second pass writes nothing and keeps it open');
+  p.apply(true, 'kz'); assert.equal(button.textContent, 'Қолдар мен бағалау шкаласын жасыру');
+  button.click(); assert.equal(root.hasAttribute('data-univer-sheet-more'), false);
+  p.apply(false);
+  assert.equal(p.all('.univer-app-sheet-toggle,[data-univer-said],[class*=univer-app-sheet-]').length, 0);
+  p.w.close();
+});
+
+// The individual study plan (/student/iup/), shaped like the live page of 22 Dec 2026; people are made up.
+const course = c => '<tr>' + c.map(x => `<td>${x}</td>`).join('') + '</tr>';
+const PLAN = '<table style="width:800px"><tbody><tr><td colspan="3" class="capt">ИНДИВИДУАЛЬНЫЙ УЧЕБНЫЙ ПЛАН</td></tr><tr><td colspan="3"><table><tbody><tr><td></td><td></td><td></td><td></td></tr>' +
+  '<tr><td>Факультет:</td><td colspan="3" class="line">Факультет проверки</td></tr></tbody></table></td></tr><tr><td colspan="3"><table><tbody>' +
+  '<tr class="capt"><td colspan="8">Семестр 1</td></tr>' +
+  '<tr class="capt"><td rowspan="2">№</td><td rowspan="2">Дисциплина</td><td rowspan="2">Кредиты</td><td colspan="3">Занятия</td><td rowspan="2">ФИО преподавателя</td><td rowspan="2">Тип контроля</td></tr>' +
+  '<tr class="capt"><td>лек</td><td>сем</td><td>лаб</td></tr>' +
+  '<tr><td colspan="8">ООД.Обязательный компонентМ-1:Модуль развития</td></tr>' +
+  course(['1', 'Социология', '2', '1,50', '0,50', '0,00', 'лек: Тестов А. А.<br> сем: Тестов А. А.<br> СРО/СРОП: Тестов А. А.', '[РК1 + РК2 + Экз] (100)']) +
+  course(['2', '([Э])Учение Абая', '5', '1,70', '3,30', '0,00', 'лекция: Тестов А. А. <br> семинар: Примерова Б. Б.<br> СРО/СРОП: Тестов А. А.', '[РК1+РК2+ ГЭК] (100)']) +
+  course(['3', 'Учебная', '2', '0,00', '2,00', '0,00', 'без преподавателя', 'Защита практики']) + '</tbody></table></td></tr></tbody></table>';
+
+test('the individual plan reads in words on screen: hours, teachers, assessment; the site text stays for the printer', () => {
+  const p = page(PLAN, '/student/iup/'); p.apply();
+  const rows = p.all('table').find(t => t.rows[0].textContent === 'Семестр 1').rows, said = r => Array.from(r.cells, c => c.getAttribute('data-univer-said') || c.textContent);
+  assert.equal(said(rows[3])[0], 'Общеобразовательные дисциплины. Обязательный компонент М-1: Модуль развития');
+  assert.deepEqual(said(rows[4]), ['1', 'Социология', '2', '1,5', '0,5', '–', 'Тестов А. А.', 'Экзамен']);
+  assert.deepEqual(said(rows[5]), ['2', 'Учение Абая', '5', '1,7', '3,3', '–', 'Лекции, СРО: Тестов А. А.\nСеминары: Примерова Б. Б.', 'Гос. экзамен']);
+  assert.deepEqual(said(rows[6]), ['3', 'Учебная', '2', '–', '2', '–', 'без преподавателя', 'Защита практики'], 'what it does not know stays as written');
+  assert.equal(rows[4].cells[7].textContent, '[РК1 + РК2 + Экз] (100)');
+  const facts = p.all('table').find(t => t.rows.length === 2 && /^Факультет/.test(t.rows[1].textContent)).rows;
+  assert.equal(facts[0].className, 'univer-app-sheet-blank', 'an empty first row is no heading band');
+  assert.equal(p.d.querySelector('.noprint a').getAttribute('data-univer-said'), 'Русский');
+  const words = () => p.all('[data-univer-said]').map(n => n.getAttribute('data-univer-said')), before = words(); p.apply(true, 'en'); assert.deepEqual(words(), before, 'the words follow the document, not the app language');
+  p.apply(false); assert.equal(p.all('[data-univer-said]').length, 0); p.w.close();
+});
+test('the Kazakh plan: labels start with a capital and need no colon, teachers in Kazakh, the signature is a name', () => {
+  const p = page(PLAN.replace('Факультет:', 'факультеті:').replace(/лек: /, 'дәр: ').replace('СРО/СРОП', 'БӨЖ/БМӨЖ').replace('лекция: ', 'дәр: ').replace('семинар: ', 'сем: ').replace('СРО/СРОП', 'БӨЖ/БМӨЖ') +
+    '<table><tbody><tr><td>Студент</td><td>ТестовАлександрМаксимович</td><td>Келісілген</td></tr></tbody></table>', '/student/iup/'); p.apply(true, 'kz');
+  const said = c => c.getAttribute('data-univer-said') || c.textContent, cell = text => p.all('td').find(c => !c.children.length && c.textContent.trim() === text || c.textContent === text);
+  assert.equal(said(cell('факультеті:')), 'Факультеті'); assert.equal(said(cell('ТестовАлександрМаксимович')), 'Тестов Александр Максимович');
+  assert.equal(said(p.all('td').find(c => /Примерова/.test(c.textContent) && !c.querySelector('table'))), 'Дәріс, БӨЖ: Тестов А. А.\nСеминар: Примерова Б. Б.'); p.w.close();
+});
+
+test('a record book without grades says where this semester’s are, whatever language the document is in', () => {
+  const empty = heading => `<table><tbody><tr>${['№', heading, 'Кол-во', 'РК', 'МТ', 'ФИО', 'ПА', 'Дата', 'ФИО'].map(h => `<td class="transcript">${h}</td>`).join('')}<td class="transcript" colspan="2">Оценка</td></tr>` +
+    `<tr>${Array.from({ length: 11 }, (_, i) => `<td class="transcript">${i + 1}</td>`).join('')}</tr></tbody></table>`;
+  const none = heading => { const p = page(empty(heading), '/student/recbook/'); p.apply(true, 'ru'); const text = p.all('[data-univer-empty]').map(n => n.getAttribute('data-univer-empty')); p.w.close(); return text; };
+  const text = ['Записей пока нет. Оценки этого семестра на странице «Текущая аттестация».']; assert.deepEqual(none('Course Title'), text); assert.deepEqual(none('Наименование дисциплины'), text);
+});
+
+// A first-year's record book, shaped like the live page of 22 Dec 2026: no grades yet, three titled tables with a two-row
+// heading and no record, and the forms the university fills in at graduation.
+const titled = (title, span, cells) => `<tr><td colspan="2"><table style="width:100%"><tbody><tr><td class="transcript" colspan="${span}"><b>${title}</b></td></tr><tr>` +
+  cells.map(c => `<td class="transcript" rowspan="2">${c}</td>`).join('') + '<td class="transcript" colspan="2">Оценка</td></tr><tr>' + T('В %') + T('Букв.') + '</tr></tbody></table></td></tr>';
+const form = (title, pairs) => `<tr><td colspan="2"><table style="width:100%"><tbody><tr><td class="transcript" colspan="2"><b>${title}</b></td></tr>` + pairs.map(p => '<tr>' + p.map(T).join('') + '</tr>').join('') + '</tbody></table></td></tr>';
+const FRESH = (works = titled('Курсовые работы', 10, ['№', 'Наименование дисциплины', '<div style="width:20px">Семестр</div>'])) => '<table style="width:800px"><tbody>' +
+  '<tr><td colspan="2" style="font-weight:bold">ЗАЧЕТНАЯ КНИЖКА №1</td></tr>' +
+  '<tr><td colspan="2"><table><tbody>' + HEAD + '</tbody></table></td></tr>' + works +
+  titled('Государственные экзамены', 6, ['Наименование дисциплины', 'Дата протокола ГАК', 'ФИО членов ГАК']) +
+  '<tr><td colspan="2"><b>GPA 1,46</b></td></tr>' +
+  form('Дипломная работа', [['Тема', '<span></span>'], ['Кол-во кредитов', '0'], ['Дата', ''], ['Оценка', '0']]) +
+  form('Постановлением комиссии', [['Получил кредитов', '0'], ['Срок обучения', '4.0'], ['Дата', '"___" __________20___']]) +
+  form('Студенту', [['Выдан диплом', '№'], ['Дата', '"___" __________20___'], ['Направлен на работу', ''], ['ДЕКАН', 'Деканов Д. Д.']]) +
+  form('Выдан диплом', [['Номер', '№ 5'], ['Дата', '01.07.2030'], ['ДЕКАН', 'Тестов А. А.']]) +
+  '</tbody></table>';
+
+test('a record book without grades says so in one line per table and leaves out the forms nobody has filled in', () => {
+  const p = page(FRESH()); p.apply();
+  assert.equal(p.d.documentElement.getAttribute('data-univer-sheet'), 'recbook');
+  assert.equal(p.all('.univer-app-recbook').length, 0);
+  assert.deepEqual(p.all('[data-univer-empty]').map(n => [n.getAttribute('data-univer-empty-title'), n.getAttribute('data-univer-empty')]),
+    [['Оценки по предметам', 'Записей пока нет. Оценки этого семестра на странице «Текущая аттестация».'], ['Курсовые работы', 'Записей нет'], ['Государственные экзамены', 'Записей нет']]);
+  const hidden = text => p.all('tr.univer-app-sheet-blank').some(r => r.textContent.includes(text));
+  assert.ok(hidden('Дипломная работа') && hidden('Постановлением комиссии'), 'blank forms are left out');
+  assert.ok(hidden('Деканов'), 'a name printed there from the start fills nothing in');
+  assert.ok(p.all('tr:not(.univer-app-sheet-blank)').some(r => r.textContent.startsWith('Выдан дипломНомер')), 'a filled form stays');
+  const thesis = page(FRESH().replace('<span></span>', 'Поиск по графам')); thesis.apply();
+  assert.ok(!thesis.all('tr.univer-app-sheet-blank').some(r => r.textContent.includes('Поиск по графам')), 'one filled line shows its form');
+  const degree = page(FRESH().replace(/(Получил кредитов.*?>)0</, '$1240<')); degree.apply();
+  assert.ok(!degree.all('tr.univer-app-sheet-blank').some(r => r.textContent.includes('240')), 'an open date does not hide what is already filled in');
+  assert.equal(p.d.querySelector('tr.univer-app-sheet-fact').textContent, 'GPA 1,46');
+  const before = p.d.body.innerHTML; p.apply(); assert.equal(p.d.body.innerHTML, before, 'a second pass writes nothing');
+  p.apply(true, 'en');
+  assert.deepEqual(p.all('[data-univer-empty]').map(n => n.getAttribute('data-univer-empty')), ['No records yet. This semester’s grades are on the Current attestation page.', 'No records', 'No records']);
+  p.apply(false);
+  assert.equal(p.all('[class*=univer-app-sheet-],[data-univer-empty],[data-univer-empty-title]').length, 0);
+  p.w.close();
+});
+
+test('a titled record book table with a record keeps its rows', () => {
+  const works = titled('Курсовые работы', 10, ['№', 'Наименование дисциплины', 'Семестр']).replace('</tbody></table></td></tr>', '<tr>' + ['1', 'Социология', '2', '90', 'A-'].map(T).join('') + '</tr></tbody></table></td></tr>');
+  const p = page(FRESH(works)); p.apply();
+  const table = p.all('table.univer-app-sheet-table').find(t => /Курсовые/.test(t.textContent));
+  assert.deepEqual(Array.from(table.rows, r => (r.className.match(/univer-app-sheet-(\w+)/) || [, 'record'])[1]), ['section', 'head', 'head', 'record']);
+  assert.ok(!table.parentElement.hasAttribute('data-univer-empty'));
+  p.w.close();
+});
+
+test('the English plan: terms with a capital, who holds what in words, no «(Elective discipline)» glued to a name', () => {
+  const p = page(PLAN.replace('Семестр 1', 'semester 1').replace('Факультет:', 'Faculty:').replace('([Э])Учение Абая', '(Elective discipline)Abai Teaching').replace('лекция: ', 'lecture: ').replace('семинар: ', 'seminar: ')
+    .replace('<br> СРО/СРОП: Тестов А. А.</td><td>[РК1+РК2+ ГЭК]', '<br> IWS/IWST: Тестов А. А.</td><td>[RK1+RK2+ SAC]').replace('ИНДИВИДУАЛЬНЫЙ УЧЕБНЫЙ ПЛАН</td></tr>', 'INDIVIDUAL EDUCATIONAL PROGRAM OF STUDENT</td></tr><tr><td colspan="3" class="capt">2026 - 2027 уч. год</td></tr><tr><td colspan="3" class="signers"><div class="line"> TestovAleksandr </div></td></tr>'), '/student/iup/'); p.apply(true, 'en');
+  const rows = p.all('table').find(t => t.rows[0].textContent === 'semester 1').rows, said = c => c.getAttribute('data-univer-said') || c.textContent;
+  assert.equal(said(rows[0].cells[0]), 'Semester 1');
+  assert.equal(said(p.all('td.capt')[1]), '2026–2027 academic year'); assert.equal(said(p.d.querySelector('div.line')), 'Testov Aleksandr');
+  assert.deepEqual([said(rows[5].cells[1]), said(rows[5].cells[6]), said(rows[5].cells[7])], ['Abai Teaching', 'Lectures, IWS: Тестов А. А.\nSeminars: Примерова Б. Б.', 'State exam']); p.w.close();
+});

@@ -16,7 +16,8 @@ namespace Univer.Desktop.UI
         private enum Shape { Home, Bachelor, Schedule, Grades, Courses, Files, Table, Document, RecordBook, Page, Web, Recipe, SignIn }
         private RecipeStep[] recipe;
         // The site's header in CSS pixels: where the tray of tabs starts after the logo, and how wide it is.
-        private const int LogoBox = 128, TrayWidth = 271;
+        private const int LogoBox = 128, TrayWidth = 401, KazakhTray = 463;
+        private bool kazakh;
         private readonly Timer animation = new Timer { Interval = 500 };
         private readonly Stopwatch clock = new Stopwatch();
         private Shape shape = Shape.Page;
@@ -49,7 +50,7 @@ namespace Univer.Desktop.UI
         }
         // Which layout the placeholder draws, for self-test.
         public string ShapeName { get { return shape.ToString(); } }
-        public void SetLanguage(string language) { Text = AccessibleName = Strings.Get("loading", language); slowText = Strings.Get("loadingProgress", language); Invalidate(); }
+        public void SetLanguage(string language) { kazakh = language == "kz"; Text = AccessibleName = Strings.Get("loading", language); slowText = Strings.Get("loadingProgress", language); Invalidate(); }
         // The destination picks the placeholder layout; unknown pages get a generic heading with text blocks. "web" is another
         // site in the link window: no Univer header, only a column of text.
         public void SetRoute(string url)
@@ -126,7 +127,8 @@ namespace Univer.Desktop.UI
             var pageWidth = Math.Min(Width - 2 * gutter, d(1400)); var left = (Width - pageWidth) / 2; var right = left + pageWidth;
             var document = shape == Shape.Document || shape == Shape.RecordBook || shape == Shape.Web;
             if (!document && captured != null && captured.Fits(Width / s)) { ComposeCaptured(s, bones, blocks); DrawBlocks(g, bones, blocks); return; }
-            var headerBottom = document ? 0 : d(56);
+            // Up to 860 px the tabs stand on a line of their own under the buttons.
+            var twoRows = Width <= d(860) && shape != Shape.SignIn; var headerBottom = document ? 0 : d(twoRows ? 109 : 56);
             if (shape == Shape.SignIn)
             {
                 // The sign-in page's header: the site's name and the language flags, then the reading bar, empty there.
@@ -138,17 +140,20 @@ namespace Univer.Desktop.UI
             }
             else if (!document)
             {
-                // The site's header: its logo from 1040 px up, the two catalogues in one tray, then All sections, the
+                // The site's header: its logo from 1040 px up, the three tabs in one tray, then All sections, the
                 // language flags and the account. The logo's box is kept so nothing shifts when the page arrives.
                 using (var white = new SolidBrush(Card)) g.FillRectangle(white, 0, 0, Width, headerBottom);
                 using (var line = new Pen(Edge)) g.DrawLine(line, 0, headerBottom, Width, headerBottom);
                 var top = d(8); var tray = left;
                 if (Width >= d(1040)) { bar(left + d(8), d(20), d(66), d(16), d(4)); tray = left + d(LogoBox); }
-                block(box(tray, d(6), d(TrayWidth), d(44)), d(14), palette.Track, palette.Line);
-                bar(tray + d(4), d(10), d(126), d(36), d(10)); bar(tray + d(156), d(22), d(90), d(12), d(4));
+                var trayTop = d(twoRows ? 56 : 6);
+                // The Kazakh tabs are wider and give up room in a narrow window, as in desktop.js.
+                var trayWidth = !kazakh ? TrayWidth : Width > d(1180) || twoRows ? KazakhTray : Width > d(960) ? KazakhTray - 54 : KazakhTray - 138;
+                block(box(tray, trayTop, d(trayWidth), d(44)), d(14), palette.Track, palette.Line);
+                bar(tray + d(4), trayTop + d(4), d(128), d(36), d(10)); bar(tray + d(160), trayTop + d(16), d(96), d(12), d(4)); bar(tray + d(298), trayTop + d(16), d(80), d(12), d(4));
                 var x = right - d(124);
                 block(box(x, top, d(124), control), d(12), Card, outline); bar(x + d(18), top + d(14), d(88), d(12), d(4));
-                if (!narrow)
+                if (pageWidth > d(420))
                 {
                     x -= d(10) + d(126); block(box(x, top, d(126), control), d(12), palette.Track, palette.Line);
                     x -= d(10) + d(134); block(box(x, top, d(134), control), d(12), Card, outline); bar(x + d(18), top + d(14), d(98), d(12), d(4));
@@ -158,8 +163,8 @@ namespace Univer.Desktop.UI
             // and the number of tiles, with the dashed new-section slot in the next cell; returns the y below them.
             if (shape == Shape.Home || shape == Shape.Bachelor)
             {
-                var client = (Width - 15 * Theme.DpiScale) / s; var side = Core.HomeLayout.Side(client);
-                left = d(side); pageWidth = d(client - 2 * side); right = left + pageWidth;
+                var client = (Width - 15 * Theme.DpiScale) / s;
+                left = d(Core.HomeLayout.Left(client)); right = d(client - Core.HomeLayout.Right(client)); pageWidth = right - left;
             }
             Func<float, float> Tiles = top =>
             {
@@ -175,12 +180,27 @@ namespace Univer.Desktop.UI
                 return top + tileRows * tileHeight + (tileRows - 1) * tileGap + d(24);
             };
             var y = headerBottom + d(24);
+            // The page column under the header: the site's assistant button keeps 96 px free on the right (back-to-top.js), next to
+            // the scroll bar. The home routes and the sheets have columns of their own.
+            if (!document && shape != Shape.Home && shape != Shape.Bachelor && shape != Shape.SignIn && shape != Shape.Recipe)
+            {
+                left = Math.Max(d(narrow ? 16 : 24), (Width - d(1400)) / 2); right = Width - Math.Max(d(96) + 15 * Theme.DpiScale, (Width - d(1400)) / 2); pageWidth = right - left;
+            }
+            // The semester line: a step back, the semester shown, a step forward (the name gives way in a narrow column).
+            Action semesters = () =>
+            {
+                var step = Math.Min(d(248), (pageWidth - d(16)) / 2);
+                block(box(left, y, step, control), d(10), Card, outline); bar(left + d(18), y + d(14), step - d(36), d(12), d(4));
+                block(box(right - step, y, step, control), d(10), Card, outline); bar(right - step + d(18), y + d(14), step - d(36), d(12), d(4));
+                if (pageWidth > 2 * step + d(232)) bar(left + step + d(16), y + d(13), d(200), d(14), d(4));
+                y += control + d(12);
+            };
             switch (shape)
             {
                 case Shape.Home:
                     y = Tiles(y);
-                    // The news are one reading column about a sheet wide, centred in the page column, its heading included.
-                    var column = Math.Min(pageWidth, d(Core.HomeLayout.News)); var columnLeft = left + (pageWidth - column) / 2;
+                    // The news are one reading column, centred in the page column, its heading included.
+                    var column = d(Core.HomeLayout.NewsColumn(Width / s, pageWidth / s)); var columnLeft = left + (pageWidth - column) / 2;
                     bar(columnLeft, y + d(10), d(72), d(18), d(5)); y += d(43);
                     // The news filter: search, then two quiet buttons.
                     var button = d(132); var period = d(104); var field = column - button - period - d(16);
@@ -245,24 +265,24 @@ namespace Univer.Desktop.UI
                     }
                     break;
                 case Shape.Schedule:
-                    left += d(10); right -= d(10); pageWidth -= d(20);
-                    bar(left, y, d(250), d(20), d(5)); y += d(36);
-                    for (var i = 0; i < 2; i++) { block(box(left + i * d(180), y, d(172), control), d(10), Card, outline); bar(left + i * d(180) + d(18), y + d(14), d(136), d(12), d(4)); }
-                    y += control + d(12);
-                    // The week row: a step back, the week list and a step forward, then the site's caption of the grid.
+                    bar(left, y + d(8), d(190), d(20), d(5)); block(box(right - d(100), y, d(100), control), d(10), Card, outline); bar(right - d(82), y + d(14), d(64), d(12), d(4)); y += control + d(12);
+                    semesters();
+                    // The week row: a step back, the week list and a step forward, then the class under way.
                     var weekList = Math.Min(d(420), pageWidth - 2 * (control + d(8)));
                     block(box(left, y, control, control), d(10), Card, outline); bar(left + d(15), y + d(14), d(10), d(12), d(3));
                     block(box(left + control + d(8), y, weekList, control), d(10), Card, outline); bar(left + control + d(24), y + d(14), Math.Min(d(190), weekList - d(48)), d(12), d(4));
                     var forward = left + control + d(8) + weekList + d(8); block(box(forward, y, control, control), d(10), Card, outline); bar(forward + d(15), y + d(14), d(10), d(12), d(3));
                     y += control + d(14);
-                    bar(left + d(8), y, d(270), d(16), d(4)); y += d(40);
-                    block(box(left, y, d(196), control + d(4)), d(10), palette.Track, palette.Track); block(box(left + d(2), y + d(2), d(90), control), d(8), Card, palette.Line); y += control + d(20);
                     // The card for the class under way or the next one, then the syllabus panel: title, switch and refresh, a rule, the week's СРО.
                     var now = box(left, y, pageWidth, d(150)); block(now, d(12), Card, palette.Line);
                     bar(now.Left + d(16), now.Top + d(16), d(110), d(12), d(4)); bar(now.Right - d(16) - d(96), now.Top + d(12), d(96), d(22), d(5));
                     bar(now.Left + d(16), now.Top + d(48), Math.Min(d(320), now.Width * .5f), d(16), d(4)); bar(now.Left + d(16), now.Top + d(74), Math.Min(d(220), now.Width * .34f), d(12), d(4));
                     block(box(now.Left + d(16), now.Top + d(100), now.Width - d(32), d(6)), d(3), palette.Track, palette.Track); bar(now.Left + d(16), now.Top + d(122), d(180), d(12), d(4));
                     y += d(150) + d(16);
+                    // The view switch, with the two export buttons at the other end.
+                    block(box(left, y, d(212), control + d(4)), d(10), palette.Track, palette.Track); block(box(left + d(2), y + d(2), d(90), control), d(8), Card, palette.Line);
+                    if (pageWidth > d(460)) { block(box(right - d(94), y + d(2), d(94), control), d(10), Card, outline); block(box(right - d(208), y + d(2), d(106), control), d(10), Card, outline); }
+                    y += control + d(20);
                     var syllabus = box(left, y, pageWidth, d(120)); block(syllabus, d(12), Card, Edge);
                     bar(syllabus.Left + d(16), syllabus.Top + d(26), d(170), d(16), d(4)); bar(syllabus.Right - d(16) - d(60), syllabus.Top + d(28), d(60), d(12), d(4));
                     block(box(syllabus.Right - d(16) - d(60) - d(20) - d(190), syllabus.Top + d(24), d(34), d(20)), d(10), palette.Track, palette.Line); bar(syllabus.Right - d(16) - d(60) - d(20) - d(144), syllabus.Top + d(28), d(140), d(12), d(4));
@@ -275,7 +295,7 @@ namespace Univer.Desktop.UI
                         chipX += d(chips[i]) + d(8);
                     }
                     y += control + d(14);
-                    var dayGap = d(12); var dayColumns = Math.Max(1, (int)((pageWidth + dayGap) / (d(240) + dayGap))); var day = (pageWidth - (dayColumns - 1) * dayGap) / dayColumns;
+                    var dayGap = d(12); var dayColumns = Math.Max(1, (int)((pageWidth + dayGap) / (d(narrow ? 300 : 240) + dayGap))); var day = (pageWidth - (dayColumns - 1) * dayGap) / dayColumns;
                     for (var i = 0; i < 6; i++)
                     {
                         var row = i / dayColumns; var top = y + row * (d(204) + dayGap); if (top > Height) break;
@@ -286,37 +306,22 @@ namespace Univer.Desktop.UI
                     }
                     break;
                 case Shape.Grades:
-                    left += d(10); right -= d(10); pageWidth -= d(20);
-                    bar(left + d(8), y, d(290), d(20), d(5)); y += d(38);
-                    bar(left, y, d(74), d(12), d(4)); y += d(22);
-                    // The subject buttons wrap onto as many rows as the window needs.
-                    var courseX = left; var courses = new[] { 58, 112, 104, 128, 162, 246, 330, 150 };
-                    for (var i = 0; i < courses.Length; i++)
-                    {
-                        var courseWidth = d(courses[i]); if (courseX > left && courseX + courseWidth > right) { courseX = left; y += control + d(6); }
-                        if (i == 0) bar(courseX, y, courseWidth, control, d(8)); else { block(box(courseX, y, courseWidth, control), d(8), Card, outline); bar(courseX + d(16), y + d(14), courseWidth - d(32), d(12), d(4)); }
-                        courseX += courseWidth + d(8);
-                    }
-                    y += control + d(14); block(box(left, y, pageWidth, 1), 0, Edge, Edge); y += d(14);
-                    bar(left, y, d(86), d(12), d(4)); y += d(22);
-                    block(box(left, y, Math.Min(d(380), pageWidth), control + d(4)), d(10), palette.Track, palette.Track); block(box(left + d(2), y + d(2), d(108), control), d(8), Card, palette.Line); y += control + d(20);
-                    // The summary card lists every subject with its two scores; the subjects' own cards follow in two columns.
-                    var summaryHeight = d(54 + 8 * 47 + 10); var grades = box(left, y, pageWidth, summaryHeight); block(grades, d(12), Card, Edge);
+                    // «Сначала сводка»: the heading and the semester line, then one card with every subject and its two scores, the
+                    // term's absences and the folded list by date.
+                    bar(left, y, Math.Min(d(300), pageWidth * .8f), d(20), d(5)); y += d(34); semesters();
+                    var summaryHeight = d(54 + 34 + 9 * 48 + 8); var grades = box(left, y, pageWidth, summaryHeight); block(grades, d(12), Card, Edge);
                     block(box(grades.Left + 1, grades.Top + d(54), grades.Width - 2, 1), 0, Edge, Edge); bar(grades.Left + d(20), grades.Top + d(20), d(160), d(14), d(4));
-                    for (var n = 0; n < 8; n++)
+                    block(box(grades.Right - d(150), grades.Top + d(8), d(138), d(38)), d(10), Card, outline); bar(grades.Right - d(134), grades.Top + d(21), d(106), d(12), d(4));
+                    for (var n = 0; n < 4 && grades.Left + d(20) + (n + 1) * d(130) < grades.Right; n++) { bar(grades.Left + d(20) + n * d(130), grades.Top + d(68), d(10), d(10), d(3)); bar(grades.Left + d(36) + n * d(130), grades.Top + d(68), d(90), d(10), d(4)); }
+                    for (var n = 0; n < 9; n++)
                     {
-                        var rowTop = grades.Top + d(60) + n * d(47);
-                        bar(grades.Left + d(20), rowTop + d(15), Math.Min(grades.Width * .34f, d(260) - n % 3 * d(40)), d(12), d(4));
-                        block(box(grades.Right - d(20) - d(68), rowTop + d(7), d(68), d(34)), d(8), Card, Edge); block(box(grades.Right - d(20) - d(144), rowTop + d(7), d(68), d(34)), d(8), Card, Edge);
+                        var rowTop = grades.Top + d(88) + n * d(48);
+                        bar(grades.Left + d(20), rowTop + d(18), Math.Min(grades.Width * .4f, d(260) - n % 3 * d(40)), d(12), d(4)); bar(grades.Right - d(26), rowTop + d(18), d(8), d(12), d(3));
+                        for (var chip = 0; chip < 2; chip++) block(box(grades.Right - d(40) - d(68) * (chip + 1) - d(8) * chip, rowTop + d(7), d(68), d(34)), d(8), Card, Edge);
+                        if (n > 0) block(box(grades.Left + d(20), rowTop, grades.Width - d(40), 1), 0, Edge, Edge);
                     }
                     y += summaryHeight + d(16);
-                    var subjectColumns = pageWidth >= d(700) ? 2 : 1; var subjectWidth = (pageWidth - (subjectColumns - 1) * d(16)) / subjectColumns;
-                    for (var i = 0; y + i / subjectColumns * d(256) < Height; i++)
-                    {
-                        var subject = box(left + i % subjectColumns * (subjectWidth + d(16)), y + i / subjectColumns * d(256), subjectWidth, d(240)); block(subject, d(12), Card, Edge);
-                        bar(subject.Left + d(20), subject.Top + d(20), subjectWidth * .4f, d(16), d(4)); block(box(subject.Left + 1, subject.Top + d(54), subject.Width - 2, 1), 0, Edge, Edge);
-                        for (var n = 0; n < 4; n++) bar(subject.Left + d(20), subject.Top + d(76) + n * d(36), (subject.Width - d(40)) * (n % 2 == 0 ? .8f : .55f), d(12), d(4));
-                    }
+                    for (var i = 0; i < 2; i++) { block(box(left, y, pageWidth, d(50)), d(12), Card, Edge); bar(left + d(16), y + d(19), d(150 + i * 20), d(12), d(4)); y += d(58); }
                     break;
                 case Shape.Courses:
                     bar(left, y, d(70), d(20), d(5)); y += d(36);
@@ -385,7 +390,7 @@ namespace Univer.Desktop.UI
                 case Shape.SignIn:
                     {
                         // «Авторизация», then one card: the login form on the left, the help text beside it (under it when narrow).
-                        var page = Math.Min(Width - 2 * d(narrow ? 16 : 32), d(1400)); var pageLeft = (Width - page) / 2;
+                        var page = Math.Min(Width - 2 * d(narrow ? 16 : 24), d(1400)); var pageLeft = (Width - page) / 2;
                         y = headerBottom + d(30) + d(38); bar(pageLeft, y, d(124), d(18), d(5)); y += d(28);
                         var inner = page - d(50); var stacked = inner < d(700);
                         var form = box(pageLeft + d(25), y + d(24), stacked ? inner : d(400), d(390));
@@ -431,12 +436,14 @@ namespace Univer.Desktop.UI
             DrawBlocks(g, bones, blocks);
         }
         // A page made of parts, drawn top down until the window is full. Measures are the site's own, in CSS pixels: the page
-        // column keeps 32 px from the window (16 in a narrow one) and is at most 1400 wide.
+        // column keeps 24 px from the window (16 in a narrow one) and is at most 1400 wide.
         private void Draw(RecipeStep[] steps, List<Block> bones, List<Block> blocks, float s, float y)
         {
             Func<float, float> d = v => v * s;
             var palette = Theme.Current; var outline = palette.Control; var narrow = Width < d(900);
-            var pageWidth = Math.Min(Width - 2 * d(narrow ? 16 : 32), d(1400)); var left = (Width - pageWidth) / 2; var right = left + pageWidth;
+            // The site's assistant button keeps 96 px free on the right (back-to-top.js), next to the scroll bar.
+            Func<float, float> margin = column => Math.Max(d(narrow ? 16 : 24), (Width - d(column)) / 2);
+            var chat = d(96) + 15 * Theme.DpiScale; var left = margin(1400); var right = Width - Math.Max(chat, margin(1400)); var pageWidth = right - left;
             Action<float, float, float, float, float> bar = (x, top, w, h, r) => bones.Add(new Block { Area = new RectangleF(x, top, Math.Max(1, w), h), Radius = r });
             Action<float, float, float, float, float, Color, Color> block = (x, top, w, h, r, fill, line) => blocks.Add(new Block { Area = new RectangleF(x, top, w, h), Radius = r, Fill = fill, Line = line });
             Action<float, float, float, float, float> dashed = (x, top, w, h, r) => blocks.Add(new Block { Area = new RectangleF(x, top, w, h), Radius = r, Fill = BackColor, Line = outline, Dashed = true });
@@ -447,7 +454,7 @@ namespace Univer.Desktop.UI
                 switch (step.Part)
                 {
                     case RecipePart.Column:
-                        pageWidth = Math.Min(pageWidth, d(step.A)); left = (Width - pageWidth) / 2; right = left + pageWidth;
+                        left = margin(step.A); right = Width - Math.Max(chat, margin(step.A)); pageWidth = right - left;
                         break;
                     case RecipePart.Title:
                         bar(left, y + d(4), Math.Min(d(step.A), pageWidth * .8f), d(20), d(5)); y += d(48);
@@ -462,13 +469,13 @@ namespace Univer.Desktop.UI
                     case RecipePart.Notice:
                         // A folded help note, a tinted note with an icon, a one-line warning, or a white card ending in a button.
                         if (step.A == 0) { block(left, y, pageWidth, d(44), d(12), palette.InfoFill, palette.Line); bar(left + d(16), y + d(14), d(16), d(16), d(8)); bar(left + d(44), y + d(16), d(70), d(12), d(4)); y += d(64); break; }
-                        var card = step.B == 2; var noteHeight = d(24 + 22 * step.A + (card ? 48 : 0));
+                        var folded = step.B == 2; var card = step.B >= 2; var noteHeight = d(24 + 22 * step.A + (folded ? 48 : 0));
                         block(left, y, pageWidth, noteHeight, d(12), card ? Card : step.B == 1 ? palette.WarningFill : palette.InfoFill, card ? Edge : palette.Line);
                         var text = card ? left + d(16) : left + d(44);
                         if (!card) bar(left + d(16), y + d(13), d(16), d(16), d(8));
                         for (var l = 0; l < step.A; l++)
-                            bar(text, y + d(16 + 22 * l), (right - d(16) - text) * (step.A == 1 ? .7f : l == 0 ? .3f : l == step.A - 1 ? .45f : .92f - l % 3 * .07f), d(11), d(4));
-                        if (card) block(left + d(16), y + noteHeight - d(48), d(152), d(32), d(8), Card, outline);
+                            bar(text, y + d(16 + 22 * l), (right - d(16) - text) * (step.A == 1 ? .7f : step.B == 3 ? .3f - l * .04f : l == 0 ? .3f : l == step.A - 1 ? .45f : .92f - l % 3 * .07f), d(11), d(4));
+                        if (folded) block(left + d(16), y + noteHeight - d(48), d(152), d(32), d(8), Card, outline);
                         y += noteHeight + d(24);
                         break;
                     case RecipePart.Accordion:
@@ -484,11 +491,11 @@ namespace Univer.Desktop.UI
                                 if (step.B == 2) block(left + d(28) + label, y + d(16), d(28), d(20), d(10), palette.Track, palette.Track);
                             }
                             bar(right - d(28), y + rowHeight / 2 - d(4), d(12), d(8), d(3));
-                            y += rowHeight + d(tall ? 20 : 24);
+                            y += rowHeight + d(tall ? 20 : step.B == 2 ? 24 : 12);
                         }
                         break;
                     case RecipePart.Search:
-                        var search = Math.Min(d(456), pageWidth);
+                        var search = Math.Min(d(560), pageWidth);
                         block(left, y, search, d(40), d(10), Card, outline); bar(left + d(14), y + d(14), d(12), d(12), d(6)); bar(left + d(36), y + d(14), d(110), d(12), d(4)); y += d(56);
                         break;
                     case RecipePart.Pills:
@@ -512,11 +519,6 @@ namespace Univer.Desktop.UI
                         }
                         y += d(52);
                         break;
-                    case RecipePart.SelectCard:
-                        block(left, y, pageWidth, d(104), d(12), Card, Edge); bar(left + d(28), y + d(26), d(150), d(12), d(4));
-                        block(left + d(28), y + d(50), pageWidth - d(56), d(34), d(8), Card, outline); bar(left + d(40), y + d(61), d(60), d(12), d(4)); bar(right - d(48), y + d(64), d(10), d(6), d(3));
-                        y += d(128);
-                        break;
                     case RecipePart.Empty:
                         dashed(left, y, pageWidth, d(80), d(12)); bar(left + d(16), y + d(34), d(12), d(12), d(3)); bar(left + d(36), y + d(34), d(120), d(12), d(4)); y += d(104);
                         break;
@@ -524,11 +526,33 @@ namespace Univer.Desktop.UI
                         var step2 = Math.Min(d(240), (pageWidth - d(16)) / 2);
                         block(left, y, step2, d(36), d(10), Card, outline); bar(left + d(16), y + d(12), step2 - d(32), d(12), d(4));
                         block(right - step2, y, step2, d(36), d(10), Card, outline); bar(right - step2 + d(16), y + d(12), step2 - d(32), d(12), d(4));
+                        if (step.B == 1 && pageWidth > 2 * step2 + d(232)) bar(left + step2 + d(16), y + d(11), d(200), d(14), d(4));
                         y += d(60);
                         break;
+                    case RecipePart.Line:
+                        bar(left, y + d(2), Math.Min(d(step.A), pageWidth * .9f), d(12), d(4)); y += d(36);
+                        break;
+                    case RecipePart.Folded:
+                        // The instructions, folded: their name, what is inside, and Show at the other end.
+                        block(left, y, pageWidth, d(60), d(12), Card, Edge); bar(left + d(16), y + d(23), d(step.A), d(14), d(4));
+                        if (pageWidth > d(420)) bar(left + d(32 + step.A), y + d(25), Math.Min(d(260), pageWidth * .4f), d(10), d(4));
+                        block(right - d(106), y + d(12), d(92), d(36), d(8), Card, outline); bar(right - d(90), y + d(24), d(60), d(12), d(4)); y += d(92);
+                        break;
+                    case RecipePart.ExamDays:
+                        // The nearest exam on a tinted card, then days: a date over a card with the time, the subject and the room.
+                        block(left, y, pageWidth, d(162), d(12), palette.InfoFill, palette.Line); bar(left + d(24), y + d(24), d(120), d(10), d(4)); bar(left + d(24), y + d(46), Math.Min(d(220), pageWidth * .5f), d(17), d(4));
+                        bar(left + d(24), y + d(76), Math.Min(d(180), pageWidth * .4f), d(13), d(4)); bar(left + d(24), y + d(102), Math.Min(d(320), pageWidth * .6f), d(11), d(4)); bar(left + d(24), y + d(126), Math.Min(d(270), pageWidth * .5f), d(11), d(4));
+                        bar(right - d(24) - d(74), y + d(26), d(74), d(20), d(5)); y += d(190);
+                        for (var i = 0; i < step.A && y < Height; i++)
+                        {
+                            bar(left, y, d(150) + i % 2 * d(24), d(14), d(4)); y += d(26);
+                            block(left, y, pageWidth, d(74), d(12), Card, Edge); bar(left + d(20), y + d(16), d(42), d(14), d(4)); bar(left + d(88), y + d(16), Math.Min(d(230) - i % 3 * d(40), pageWidth * .4f), d(14), d(4));
+                            block(left + d(88), y + d(42), d(92), d(20), d(5), palette.Track, palette.Line); bar(left + d(192), y + d(47), Math.Min(d(110), pageWidth * .2f), d(10), d(4)); bar(right - d(20) - d(80), y + d(16), d(80), d(13), d(4)); y += d(100);
+                        }
+                        break;
                     case RecipePart.Facts:
-                        // Label and value pairs in a ruled grid; B = 3 is the study plan's grid of counts (a label and a number).
-                        var counts = step.B == 3; var pairs = narrow ? 1 : step.B; var factRows = narrow ? step.A * step.B : step.A;
+                        // Label and value pairs in a ruled grid.
+                        var pairs = narrow ? 1 : step.B; var factRows = narrow ? step.A * step.B : step.A;
                         var factHeight = factRows * d(48); var column = pageWidth / pairs;
                         block(left, y, pageWidth, factHeight, d(12), Card, Edge);
                         for (var c = 1; c < pairs; c++) block(left + c * column, y + 1, 1, factHeight - 2, 0, Edge, Edge);
@@ -538,8 +562,7 @@ namespace Univer.Desktop.UI
                             for (var c = 0; c < pairs; c++)
                             {
                                 var x = left + c * column;
-                                if (counts) { bar(x + d(14), rowTop + d(18), column * (.5f + (r + c) % 3 * .1f), d(11), d(4)); bar(x + column - d(26), rowTop + d(18), d(10), d(11), d(3)); }
-                                else { bar(x + d(14), rowTop + d(18), Math.Min(d(110), column * .3f), d(10), d(4)); bar(x + column * .36f, rowTop + d(17), Math.Min(d(170), column * .5f), d(12), d(4)); }
+                                bar(x + d(14), rowTop + d(18), Math.Min(d(110), column * .3f), d(10), d(4)); bar(x + column * .36f, rowTop + d(17), Math.Min(d(170), column * .5f), d(12), d(4));
                             }
                         }
                         y += factHeight + d(24);
@@ -547,29 +570,19 @@ namespace Univer.Desktop.UI
                     case RecipePart.Table:
                         // Its heading row, then rows; a table without rows shows the site's "no data" line.
                         var cells = narrow ? Math.Min(step.A, 3) : step.A; var unit = (pageWidth - d(32)) / (cells + 1);
-                        var tableHeight = d(44) + (step.B == 0 ? d(72) : step.B * d(52));
+                        var rowSize = d(step.C == 2 ? 36 : 52); var tableHeight = d(44) + (step.B == 0 ? d(72) : step.B * rowSize);
                         block(left, y, pageWidth, tableHeight, d(12), Card, Edge); rule(left + 1, y + d(44), pageWidth - 2);
                         Func<int, float> cellX = c => left + d(16) + (c == 0 ? 0 : (c + 1) * unit);
                         for (var c = 0; c < cells; c++) bar(cellX(c), y + d(16), (c == 0 ? 2 : 1) * unit * .4f, d(11), d(4));
                         if (step.B == 0) { bar(left + d(16), y + d(74), d(12), d(12), d(3)); bar(left + d(36), y + d(74), d(80), d(12), d(4)); }
-                        for (var r = 0; r < step.B && y + d(44) + r * d(52) < Height; r++)
+                        for (var r = 0; r < step.B && y + d(44) + r * rowSize < Height; r++)
                         {
-                            var rowTop = y + d(44) + r * d(52); if (r > 0) rule(left + 1, rowTop, pageWidth - 2);
+                            var rowTop = y + d(44) + r * rowSize; if (r > 0) rule(left + 1, rowTop, pageWidth - 2);
                             for (var c = 0; c < cells; c++)
-                                if (step.C == 1 && c == cells - 1) bar(cellX(c), rowTop + d(10), Math.Min(d(76), unit - d(8)), d(32), d(8));
-                                else bar(cellX(c), rowTop + d(20), (c == 0 ? 2 : 1) * unit * (c == 0 ? .7f - r % 3 * .12f : .5f), d(11), d(4));
+                                if (step.C == 1 && c == cells - 1) { var press = Math.Min(d(96), unit - d(8)); bar(right - d(16) - press, rowTop + d(10), press, d(32), d(8)); }
+                                else bar(cellX(c), rowTop + (rowSize - d(12)) / 2, (c == 0 ? 2 : 1) * unit * (c == 0 ? .7f - r % 3 * .12f : .5f), d(11), d(4));
                         }
                         y += tableHeight + d(24);
-                        break;
-                    case RecipePart.DocCards:
-                        var docColumns = pageWidth >= d(700) ? 3 : pageWidth >= d(460) ? 2 : 1; var docWidth = (pageWidth - (docColumns - 1) * d(8)) / docColumns;
-                        for (var i = 0; i < step.A; i++)
-                        {
-                            var x = left + i % docColumns * (docWidth + d(8)); var top = y + i / docColumns * d(60);
-                            block(x, top, docWidth, d(52), d(12), Card, Edge); bar(x + d(14), top + d(14), d(24), d(24), d(6));
-                            bar(x + d(50), top + d(14), docWidth * .62f, d(11), d(4)); bar(x + d(50), top + d(31), docWidth * .34f, d(11), d(4));
-                        }
-                        y += (step.A + docColumns - 1) / docColumns * d(60) + d(16);
                         break;
                     case RecipePart.DocRows:
                         for (var i = 0; i < step.A; i++)
@@ -592,50 +605,46 @@ namespace Univer.Desktop.UI
                         y += (step.A + statColumns - 1) / statColumns * d(140) + d(12);
                         break;
                     case RecipePart.News:
-                        // A date plate, the title, three lines and Show in full.
+                        // The date and the source, the title, three lines and Show in full.
                         for (var i = 0; i < step.A && y < Height; i++)
                         {
-                            block(left, y, pageWidth, d(200), d(12), Card, Edge);
-                            block(left + d(16), y + d(16), d(58), d(58), d(10), palette.InfoFill, palette.Line); bar(left + d(30), y + d(26), d(30), d(18), d(4)); bar(left + d(26), y + d(50), d(38), d(10), d(4));
-                            bar(left + d(20), y + d(86), d(50), d(9), d(4));
-                            var newsText = left + d(88); var newsWidth = right - d(16) - newsText;
-                            bar(newsText, y + d(20), newsWidth * (.7f - i % 2 * .2f), d(15), d(4));
-                            for (var l = 0; l < 3; l++) bar(newsText, y + d(56 + 20 * l), newsWidth * (l == 2 ? .5f : .95f), d(10), d(4));
-                            block(newsText, y + d(152), d(152), d(32), d(8), Card, outline);
-                            y += d(212);
+                            block(left, y, pageWidth, d(250), d(12), Card, Edge); var newsWidth = pageWidth - d(36);
+                            bar(left + d(18), y + d(22), d(120), d(10), d(4)); bar(left + d(18), y + d(54), newsWidth * (.7f - i % 2 * .2f), d(15), d(4));
+                            for (var l = 0; l < 4; l++) bar(left + d(18), y + d(100 + 22 * l), newsWidth * (l == 3 ? .5f : .96f - l % 2 * .04f), d(11), d(4));
+                            block(left + d(18), y + d(196), d(186), d(38), d(8), Card, outline); bar(left + d(34), y + d(209), d(140), d(12), d(4));
+                            y += d(264);
                         }
                         break;
                     case RecipePart.Action:
-                        bar(right - d(120), y, d(120), d(36), d(8)); y += d(48);
+                        bar(right - d(150), y, d(150), d(38), d(8)); if (step.A == 0) y += d(50);
                         break;
                     case RecipePart.Inputs:
-                        // The GPA calculator: a row of three fields per subject, Add a subject, then the result plate.
-                        var inputsHeight = d(16 + 40 + 16 + 36 + 16 + 48 + 16) + step.A * d(56); block(left, y, pageWidth, inputsHeight, d(12), Card, Edge);
-                        var inner = pageWidth - d(32); var shares = new[] { .4f, .36f, .24f }; var inputX = left + d(16);
-                        var fieldX = inputX; for (var c = 0; c < 3; c++) { bar(fieldX + d(12), y + d(30), inner * shares[c] * .4f, d(11), d(4)); fieldX += inner * shares[c]; }
-                        var inputTop = y + d(56);
-                        for (var r = 0; r < step.A; r++)
+                        // The GPA calculator: Update from the attestation, a line about it, then per subject its name, the credits, the
+                        // letter and the score, Remove at the end; the total rides at the window's bottom.
+                        var inputsHeight = d(128 + 54 * step.A + 64); block(left, y, pageWidth, inputsHeight, d(12), Card, Edge);
+                        block(left + d(16), y + d(14), d(182), d(38), d(8), Card, outline); bar(left + d(32), y + d(27), d(150), d(12), d(4)); bar(left + d(16), y + d(66), (pageWidth - d(32)) * .8f, d(11), d(4));
+                        block(left + d(16), y + d(88), pageWidth - d(32), d(40), 0, palette.Track, palette.Track);
+                        var inputX = left + pageWidth * .4f; bar(left + d(30), y + d(102), d(80), d(11), d(4)); bar(inputX, y + d(102), d(70), d(11), d(4)); bar(inputX + d(118), y + d(102), d(56), d(11), d(4));
+                        for (var r = 0; r < step.A && y + d(128 + 54 * r) < Height; r++)
                         {
-                            fieldX = inputX; for (var c = 0; c < 3; c++) { block(fieldX + d(12), inputTop + d(10), inner * shares[c] - d(24), d(34), d(8), Card, outline); fieldX += inner * shares[c]; }
-                            inputTop += d(56);
+                            var inputTop = y + d(128 + 54 * r); if (r > 0) rule(left + d(16), inputTop, pageWidth - d(32));
+                            bar(left + d(30), inputTop + d(21), Math.Min(d(230) - r % 3 * d(40), pageWidth * .34f), d(12), d(4));
+                            block(inputX, inputTop + d(8), d(90), d(38), d(8), Card, outline); block(inputX + d(118), inputTop + d(8), d(118), d(38), d(8), Card, outline); bar(inputX + d(132), inputTop + d(21), d(56), d(12), d(4));
+                            if (pageWidth > d(760)) { block(inputX + d(244), inputTop + d(8), d(72), d(38), d(8), Card, outline); block(right - d(90), inputTop + d(8), d(74), d(38), d(8), Card, outline); bar(right - d(76), inputTop + d(21), d(46), d(12), d(4)); }
                         }
-                        inputTop += d(16); block(inputX, inputTop, d(160), d(36), d(10), Card, outline); bar(inputX + d(16), inputTop + d(12), d(128), d(12), d(4)); inputTop += d(52);
-                        block(inputX, inputTop, d(152), d(48), d(12), Card, Edge); bar(inputX + d(16), inputTop + d(19), d(64), d(10), d(4)); bar(inputX + d(92), inputTop + d(14), d(44), d(20), d(5));
+                        // The total at the window's bottom covers the rows behind it.
+                        var totalTop = Math.Min(y + inputsHeight, Height) - d(58); if (totalTop > y + d(180)) { block(left + 1, totalTop, pageWidth - 2, d(58), 0, Card, Edge); bar(left + d(20), totalTop + d(24), d(76), d(11), d(4)); bar(left + d(110), totalTop + d(16), d(56), d(24), d(5)); }
                         y += inputsHeight + d(24);
                         break;
-                    case RecipePart.Video:
-                        block(left, y, pageWidth, d(122), d(6), palette.Track, palette.Track); y += d(138);
-                        break;
-                    case RecipePart.ButtonNote:
-                        block(left, y, d(200), d(40), d(10), Card, outline); bar(left + d(16), y + d(14), d(168), d(12), d(4));
-                        if (pageWidth > d(520)) { block(left + d(216), y, pageWidth - d(216), d(40), d(10), palette.SuccessTrack, palette.SuccessLine); bar(left + d(236), y + d(14), Math.Min(d(480), pageWidth - d(260)), d(12), d(4)); }
-                        y += d(72);
-                        break;
                     case RecipePart.Footer:
-                        // The site's footer: three folded sections and the copyright line.
-                        y += d(16); var footer = new[] { 80, 200, 140 };
-                        for (var i = 0; i < 3; i++) { block(left, y, pageWidth, d(44), d(12), Card, Edge); bar(left + d(16), y + d(16), d(footer[i]), d(12), d(4)); bar(right - d(28), y + d(18), d(12), d(8), d(3)); y += d(52); }
-                        bar(left + pageWidth / 2 - d(150), y + d(16), d(300), d(10), d(4)); y += d(48);
+                        // The site's footer: three folded sections in a row (under each other in a narrow window) and the copyright line.
+                        y += d(48); var footer = new[] { 80, 200, 140 }; var footColumns = pageWidth >= d(804) ? 3 : pageWidth >= d(532) ? 2 : 1; var foot = (pageWidth - (footColumns - 1) * d(12)) / footColumns;
+                        for (var i = 0; i < 3; i++)
+                        {
+                            var x = left + i % footColumns * (foot + d(12)); var top = y + i / footColumns * d(52);
+                            block(x, top, foot, d(44), d(12), Card, Edge); bar(x + d(16), top + d(16), Math.Min(d(footer[i]), foot - d(60)), d(12), d(4)); bar(x + foot - d(28), top + d(18), d(12), d(8), d(3));
+                        }
+                        y += (2 + footColumns) / footColumns * d(52); bar(left + pageWidth / 2 - d(150), y + d(16), d(300), d(10), d(4)); y += d(48);
                         break;
                     case RecipePart.Photo:
                         // Personal data: the e-mail field, the current and new photo, and the file picker.
@@ -699,10 +708,6 @@ namespace Univer.Desktop.UI
                             for (var o = 0; o < 5; o++) { var x = left + d(20) + o * option; bar(x, y + d(88), d(18), d(18), d(9)); bar(x + d(26), y + d(92), Math.Min(d(80), option - d(40)), d(10), d(4)); }
                             y += d(148);
                         }
-                        break;
-                    case RecipePart.Centred:
-                        block(left, y, pageWidth, d(52), d(12), Card, Edge); block(left + pageWidth / 2 - d(38), y + d(10), d(76), d(32), d(8), Card, outline); bar(left + pageWidth / 2 - d(24), y + d(20), d(48), d(12), d(4));
-                        y += d(76);
                         break;
                     case RecipePart.Boxed:
                         block(left, y, pageWidth, d(120), d(12), Card, Edge); bar(left + d(14), y + d(16), Math.Min(d(220), pageWidth * .5f), d(13), d(4)); rule(left + 1, y + d(40), pageWidth - 2);

@@ -37,7 +37,56 @@
             reader.releaseLock();
         }
     }
-    function fold(value) { return String(value).normalize('NFC').toLocaleLowerCase().replace(/ё/g, 'е'); }
+    // The site types look-alike letters of the other alphabet inside words: «Сiлтеме», «кезеңi», «Eскерту» with Latin ones,
+    // «Нistory», «Сontract» with a Cyrillic one (seen live, 22 Dec 2026). For comparing, such a word is read in one alphabet:
+    // Latin when it has a Latin letter with no Cyrillic twin, else Cyrillic.
+    var LATIN = 'ABCEHIKMOPTXYabcehikmoptxy', CYRILLIC = 'АВСЕНІКМОРТХҮавсенікмортху';
+    function plain(text) {
+        return String(text == null ? '' : text).replace(/\p{L}+/gu, function (word) {
+            if (!/[A-Za-z]/.test(word) || !/[\u0400-\u04ff]/.test(word)) return word;
+            var from = /[A-Za-z]/.test(word.replace(/[ABCEHIKMOPTXY]/gi, '')) ? CYRILLIC : LATIN, to = from === LATIN ? CYRILLIC : LATIN;
+            return word.replace(/./gu, function (c) { var i = from.indexOf(c); return i < 0 ? c : to[i]; });
+        });
+    }
+    function fold(value) { return plain(String(value).normalize('NFC')).toLocaleLowerCase().replace(/ё/g, 'е'); }
+    // The site's words for a list with nothing in it, in its three languages.
+    var NOTHING = new RegExp('^(?:' + ['нет данных', 'данные не найдены', 'файлы не загружены', 'в журнале нет данных', 'обращени[яе] не найден[ыо]', 'нет расписания', 'нет доступных анкет', 'не заполнено расписание \\S+',
+        '(?:деректер|мәліметтер) (?:жоқ|табылмады)', 'файлдар жүктелмеген', 'өтініш(?:тер)? табылмады', 'жауап беруге мүмкін сауалнамалар жоқ', '\\S+ кестесі толтырылмаған',
+        'no data(?: found)?', 'data not found', 'no files uploaded', 'appeals? not found', 'no profiles available', 'the schedule of \\S+ is not filled out'].join('|') + ')\\.?$', 'i');
+    function nothing(text) { return NOTHING.test(plain(text).trim()); }
+    // «28.12.2026 17:00», on the English pages «28/12/2026 17:00»: a local Date, or null.
+    // The site prints «14.12.2026 13:30»; its English pages print «14/12/2026 13:30» on one visit and «12/14/2026 1:30:00 PM»
+    // on another (seen live, 22 Dec 2026). The month leads in the American form, which says AM or PM; so does a second number no month has.
+    // Every date in the text as {at, timed}; one that no calendar has is left out.
+    function stamps(text) {
+        var found = [], pattern = /(?<!\d)(\d{1,2})([./])(\d{1,2})\2(\d{4})(?!\d)(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([AP])M\b)?)?/gi, m;
+        while ((m = pattern.exec(text || ''))) {
+            var american = m[2] === '/' && (!!m[7] || +m[3] > 12), day = +m[american ? 3 : 1], month = +m[american ? 1 : 3], hour = +(m[5] || 0);
+            if (m[7]) hour = hour % 12 + (/p/i.test(m[7]) ? 12 : 0);
+            var at = new Date(+m[4], month - 1, day, hour, +(m[6] || 0));
+            if (at.getMonth() === month - 1 && at.getDate() === day && hour < 24) found.push({at:at, timed:!!m[5]});
+        }
+        return found;
+    }
+    function moment(text) { var first = stamps(text)[0]; return first ? first.at : null; }
+    // «18.09.2026 17:59:10» → «18 сентября, 17:59»; another year is named; '' for a text without a date.
+    function when(text, lang) {
+        var first = stamps(text)[0]; if (!first) return '';
+        var two = function (n) { return (n < 10 ? '0' : '') + n; };
+        return dayMonth(first.at, lang) + (first.timed ? ', ' + two(first.at.getHours()) + ':' + two(first.at.getMinutes()) : '');
+    }
+    // Where an exam is: «Корп: ФИТ | Ауд.: 304», «Ғимарат: ФИТ | Дәрісхана: 116 а», «Bld: ФИТ | Hall: 523» as
+    // {building, room}, a part the site calls unknown empty; null for a text of another form.
+    function placeOf(text) {
+        var m = /^(?:корп|ғимарат|bld|building)[^:|]*:\s*([^|]*?)\s*\|\s*(?:ауд|дәр[іi]схана|hall|room)[^:|]*:\s*(.*?)\s*$/iu.exec(text || ''); if (!m) return null;
+        var known = function (part) { return /^(?:неизвестно|белг[іi]с[іi]з|unknown|не указан[оа]?|[-–—]*)$/iu.test(part) ? '' : part; };
+        return {building:known(m[1]), room:known(m[2])};
+    }
+    // The headings of the site's grade tables in its three languages: «РК1», «АБ1», «RK» (the English attestation names its
+    // first midterm without the number); «ПА*», «АА*», «PA*».
+    var HEADS = {exam:/^(?:па|pa|аа|aa|экз|қб|емт|гэк|мек|gak|final|exam|fc)\s*\*?$|^(?:экз|емт|exam|final)/i, first:/\D1\s*\*?$|^(?:рк|rk|аб)$/i, second:/\D2\s*\*?$/, credit:/^(?:кред|cred)/i, letter:/^(?:букв|әріп|letter)/i, gpa:/\bgpa\b/i};
+    // The journal's marks of a missed class: «н», on the Kazakh pages «ж», on the English ones «n» (seen live, 22 Dec 2026).
+    function missed(mark) { return /^[нжn]$/i.test(mark); }
     // The site writes a class as "Name(type)", then the teacher, "Faculty / Ауд.: 309" and "Период с … по …".
     function lesson(texts) {
         var head = (texts[0] || '').match(/^(.*\S)\s*\(([^()]*(?:лекц|семинар|практ|лаборат|срс|сро|дәріс|зертхана|lecture|seminar|practice|lab)[^()]*)\)\s*$/i);
@@ -47,13 +96,30 @@
             parts.kind = /лекц|дәріс|lecture/i.test(head[2]) ? 'lecture' : /семинар|seminar/i.test(head[2]) ? 'seminar' : 'other';
         }
         texts.slice(1).forEach(function (text) {
-            var room = text.match(/^(?:(.*?)\s*\/\s*)?(?:ауд(?:итория)?\.?|дәрісхана|room)\s*:?\s*(.+)$/i);
-            if (/^(период|кезең|period)(\s|:|$)/i.test(text)) parts.period = text;
+            var room = text.match(/^(?:(.*?)\s*\/\s*)?(?:ауд(?:итория)?\.?|дәр[іi]схана|hall|room)\s*:?\s*(.+)$/i);
+            if (/^(период|кезең|period)(\s|:|$)/i.test(text) || /период|кезең|period/i.test(plain(text)) && (text.match(/\d{1,2}\.\d{1,2}/g) || []).length > 1) parts.period = text;
             else if (room) { parts.faculty = (room[1] || '').trim(); parts.room = room[2].trim(); }
             else if (!parts.teacher) parts.teacher = text;
             else parts.rest.push(text);
         });
         return parts;
+    }
+    // The dates a class is held between, from its «Период с 01.09 по 12.12» line: {start, end} as the local midnights of the
+    // first and the last day. The site leaves the year out (seen live, 22 Dec 2026), so the period is the one that holds
+    // `now` or is nearest to it; a period that runs over New Year ends in the following year.
+    function period(text, now) {
+        var full = stamps(text), midnight = function (s) { return new Date(s.at.getFullYear(), s.at.getMonth(), s.at.getDate()).getTime(); };
+        if (full.length > 1) return {start:midnight(full[0]), end:midnight(full[full.length - 1])};
+        var dates = (String(text || '').match(/\d{1,2}\.\d{1,2}(?:\.\d{4})?/g) || []).map(function (d) { return d.split('.').map(Number); });
+        if (dates.length < 2) return null;
+        var a = dates[0], b = dates[dates.length - 1], at = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        var span = function (from, to) { return {start:new Date(from, a[1] - 1, a[0]).getTime(), end:new Date(to, b[1] - 1, b[0]).getTime()}; };
+        var wraps = b[1] < a[1] || b[1] === a[1] && b[0] < a[0] ? 1 : 0;
+        if (b[2]) return span(a[2] || b[2] - wraps, b[2]);
+        if (a[2]) return span(a[2], a[2] + wraps);
+        var away = function (p) { return at < p.start ? p.start - at : at > p.end ? at - p.end : 0; };
+        return [-1, 0, 1].map(function (n) { var year = now.getFullYear() + n; return span(year, year + wraps); })
+            .reduce(function (best, p) { return away(p) < away(best) ? p : best; });
     }
     var umkd = null, umkdAbort = null;
     // The observed course list: rows are tr.link[id], and the site's dblclick handler opens /student/umkd/ + id + /year/term.
@@ -137,13 +203,33 @@
     }
     // Kazakh puts the dative ending on the mark itself.
     var BAND_WORDS = {
-        ru: { low: 'Недобор', fair: 'Удовлетворительно', good: 'Хорошо', top: 'Отлично', goal: 'Цель', noGoal: 'Нет', reached: 'Цель достигнута', left: function (n, mark) { return 'ещё ' + n + ' до ' + mark; } },
-        kz: { low: 'Жеткіліксіз', fair: 'Қанағаттанарлық', good: 'Жақсы', top: 'Өте жақсы', goal: 'Мақсат', noGoal: 'Жоқ', reached: 'Мақсатқа жетті', left: function (n, mark) { return mark + ({ 50: '-ге', 70: '-ке', 90: '-ға' }[mark] || '') + ' дейін ' + n + ' балл'; } },
-        en: { low: 'Insufficient', fair: 'Satisfactory', good: 'Good', top: 'Excellent', goal: 'Goal', noGoal: 'None', reached: 'Goal reached', left: function (n, mark) { return n + (n === '1' ? ' point' : ' points') + ' to ' + mark; } }
+        ru: { failed: 'Не сдано', low: 'Недобор', fair: 'Удовлетворительно', good: 'Хорошо', top: 'Отлично', goal: 'Цель', noGoal: 'Нет', reached: 'Цель достигнута', left: function (n, mark) { return 'ещё ' + n + ' до ' + mark; } },
+        kz: { failed: 'Тапсырылмаған', low: 'Жеткіліксіз', fair: 'Қанағаттанарлық', good: 'Жақсы', top: 'Өте жақсы', goal: 'Мақсат', noGoal: 'Жоқ', reached: 'Мақсатқа жетті', left: function (n, mark) { return mark + ({ 50: '-ге', 70: '-ке', 90: '-ға' }[mark] || '') + ' дейін ' + n + ' балл'; } },
+        en: { failed: 'Not passed', low: 'Insufficient', fair: 'Satisfactory', good: 'Good', top: 'Excellent', goal: 'Goal', noGoal: 'None', reached: 'Goal reached', left: function (n, mark) { return n + (n === '1' ? ' point' : ' points') + ' to ' + mark; } }
     };
+    // A course whose exam has no mark yet: the site writes 0 for the exam and F for the letter, and counts the course as 0
+    // in the GPA (nine live courses, 22 December 2026). It is not a failed course until the exam is marked.
+    function examWaits(exam, letter) { return failed(letter) && !(number(String(exam || '').replace('*', '')) > 0); }
+    function examWaitNote(count, lang) {
+        if (lang === 'en') return (count === 1 ? '1 course has' : count + ' courses have') + ' no exam mark yet. Until then the site shows F and counts the course as 0, so the GPA is lower for now.';
+        if (lang === 'kz') return count + ' пән бойынша емтихан бағасы әлі қойылмаған. Оған дейін сайт F көрсетіп, пәнді 0 деп есептейді, сондықтан GPA қазір төмен.';
+        return 'У ' + count + (count % 10 === 1 && count % 100 !== 11 ? ' предмета' : ' предметов') + ' пока нет оценки за экзамен. До неё сайт показывает F и считает предмет за 0, поэтому GPA сейчас занижен.';
+    }
+    // A day in words: «18 сентября»; another year is named unless `bare`.
+    var MONTHS = {
+        ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+        kz: ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'],
+        en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    };
+    function dayMonth(date, lang, bare) {
+        var text = date.getDate() + ' ' + (MONTHS[lang] || MONTHS.ru)[date.getMonth()];
+        return bare || date.getFullYear() === new Date().getFullYear() ? text : text + ' ' + date.getFullYear();
+    }
     var RANGES = { low: '0–49', fair: '50–69', good: '70–89', top: '90–100' };
     function figure(value, lang) { var text = String(value); return lang === 'en' ? text : text.replace('.', ','); }
     function bandWords(lang) { return BAND_WORDS[lang] || BAND_WORDS.ru; }
+    // F and FX are a failed course whatever its number: 56 with a failed exam is not «satisfactory».
+    function failed(letter) { return /^F/i.test(letter || ''); }
     // What the band says in a few words: what is left to the next mark (to the goal's, when one is chosen), that the goal
     // is reached, or the band's name at the top.
     function bandNote(found, lang) { var words = bandWords(lang); return found.next ? words.left(figure(found.left, lang), found.next) : found.reached ? words.reached : words.top; }
@@ -216,7 +302,19 @@
         Array.from(chip.children).forEach(function (child) { child.setAttribute('aria-hidden', 'true'); });
         return chip;
     }
+    // «ООД.Обязательный компонентМ-1:Модуль …» as the plans write it: the missing spaces, and the cycle in the site's own words.
+    function moduleTitle(text, lang) {
+        var said = text.replace(/\.(?=\p{L})/gu, '. ').replace(/([\p{Ll})])(?=[МM]-\d)/gu, '$1 ').replace(/:(?=\S)/g, ': ').replace(/\s+/g, ' ').trim();
+        if (lang === 'ru') said = said.replace(/^ООД\.\s*/, 'Общеобразовательные дисциплины. ').replace(/^БД\.\s*/, 'Базовые дисциплины. ').replace(/^ПД\.\s*/, 'Профилирующие дисциплины. ');
+        return said;
+    }
+    // The next frame. A method of the window, called on it: Firefox refuses a bare call in the extension's own world.
+    function frame(run) { return window.requestAnimationFrame ? window.requestAnimationFrame(run) : setTimeout(run, 0); }
+    function unframe(id) { if (window.requestAnimationFrame) window.cancelAnimationFrame?.(id); else clearTimeout(id); }
     window.__univerCommonV1 = Object.freeze({
+        frame: frame,
+        unframe: unframe,
+        moduleTitle: moduleTitle,
         band: band,
         goal: goal,
         goalMark: goalMark,
@@ -224,6 +322,10 @@
         goalPicker: goalPicker,
         goalPressed: goalPressed,
         bandWords: bandWords,
+        failed: failed,
+        examWaits: examWaits,
+        examWaitNote: examWaitNote,
+        dayMonth: dayMonth,
         bandNote: bandNote,
         bandRange: function (name) { return RANGES[name] || ''; },
         figure: figure,
@@ -234,6 +336,15 @@
         examHow: examHow,
         scoreChip: scoreChip,
         lesson: lesson,
+        plain: plain,
+        nothing: nothing,
+        moment: moment,
+        stamps: stamps,
+        when: when,
+        placeOf: placeOf,
+        heads: HEADS,
+        missed: missed,
+        period: period,
         umkdHref: umkdHref,
         umkdCourses: umkdCourses,
         pendingUmkdCourses: function () { return umkdAbort ? umkd : null; },
@@ -241,7 +352,7 @@
         boundedText: boundedText,
         // An element's text with runs of white space collapsed.
         clean: function (node) { return (node?.textContent || '').replace(/\s+/g, ' ').trim(); },
-        // Text for matching a search: composed, lower case, "ё" read as "е".
+        // Text for matching a search: composed, one alphabet to a word, lower case, "ё" read as "е".
         fold: fold,
         // The rows of a table without the rows of tables nested in its cells.
         ownRows: function (table) { return Array.from(table.rows).filter(function (row) { return row.closest('table') === table; }); },

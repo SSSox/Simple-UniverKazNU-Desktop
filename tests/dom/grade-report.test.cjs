@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const read=name=>fs.readFileSync('src/Univer.Desktop/Assets/'+name,'utf8');
-const script=['page-common.js','attendance.js','grade-report.js'].map(read).join('\n');
+const script=['page-common.js','overview.js','attendance.js','grade-report.js'].map(read).join('\n');
 const matrix=(id,total)=>`<div class="inner"><table class="inner" id="${id}"><tr><th rowspan="2">РК1 (100)</th><th>06.10</th><th>Сумма</th></tr><tr><td>2</td><td>${total}</td></tr></table></div>`;
 const lesson=(id,name,total)=>`<tr><td class="ts"><a class="lt" href="/student/attendance/show/1/2026/1">${name} - Преподаватель</a></td></tr><tr><td>${matrix(id,total)}</td></tr>`;
 const fixture=(a='<b>РК1 (100): </b>63 <b>РК2 (100): </b>12',b='<b>РК1 (100): </b>91 <b>РК2 (100): </b>')=>`<table><tr id="l4"><td><table class="mt"><tr><td class="ct" id="course-a">История Казахстана ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>${lesson('a','лекция','10')}<tr><td class="ct" id="total-a">${a}</td></tr><tr><td class="ct" id="course-b">Иностранный язык ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>${lesson('b','семинар','8')}<tr><td class="ct" id="total-b">${b}</td></tr></table></td></tr></table>`;

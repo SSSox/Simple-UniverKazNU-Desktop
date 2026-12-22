@@ -78,7 +78,8 @@
                 var title=document.createElement('div'); title.className='univer-app-course-title';
                 var name=document.createElement('span'); name.className='univer-app-course-name'; name.textContent=parts[1]; title.appendChild(name);
                 var meta=document.createElement('div'); meta.className='univer-app-course-meta';
-                [parts[3],parts[2]].filter(Boolean).forEach(value=>{var line=document.createElement('span');line.textContent=value;meta.appendChild(line);});title.appendChild(meta);
+                // The site's formula («([РК1 + РК2 + Экз] (100))») says nothing to a reader; it stays in the hidden source, where the totals read it.
+                var dates=document.createElement('span');dates.textContent=parts[3];meta.appendChild(dates);title.appendChild(meta);
                 var button=document.createElement('button');button.type='button';button.className='univer-app-course-syllabus';button.setAttribute('aria-expanded','false');
                 header.append(title,button);cell.append(original,header);
                 record={original,header,title,name,button,course:null,link:null};headings.set(cell,record);
@@ -207,18 +208,7 @@
         if (record.panel.hidden) move();
         else if (!busy(list)) { if (window.__univerMotionUI) window.__univerMotionUI.reflow(list,move); else move(); }
     }
-    // An open syllabus list spans the whole grid row so it leaves no empty column beside a narrower card; the clicked
-    // button stays at the same place in the window, and the grid slides around it when motion is enabled.
-    var opened=new Set();
-    function cardRow(panel) {
-        var tr=panel.closest('tr');
-        return tr?.tagName==='TR' && tr.querySelector(':scope>td.ct>.univer-app-attendance-summary') ? tr : null;
-    }
-    function setOpenCard(tr,on) {
-        if (!tr) return;
-        if (on) { tr.setAttribute('data-univer-syllabi-open',''); opened.add(tr); }
-        else { tr.removeAttribute('data-univer-syllabi-open'); opened.delete(tr); }
-    }
+    // The clicked button stays at the same place in the window while the list under it comes and goes.
     function compensate(anchor,mutate) {
         var top=anchor?.isConnected?anchor.getBoundingClientRect().top:null;
         var out=mutate();
@@ -231,22 +221,6 @@
         }
         return out;
     }
-    function placeCard(panel,anchor,animate,mutate) {
-        var tr=cardRow(panel), grid=tr?.parentElement, motion=window.__univerMotionUI;
-        var moving=animate && !!motion && window.__univerMotion!==false && !motion.reduced?.();
-        if (grid && motion?.reflow) {
-            var out;
-            if (moving) motion.reflow(grid,()=>{ out=mutate(tr); },{anchor});
-            else out=compensate(anchor,()=>mutate(tr));
-            return out;
-        }
-        return compensate(anchor,()=>mutate(tr));
-    }
-    // A list about to grow is held at nothing, padding included, while the cards around it are measured: its padding
-    // alone would move them down and the growth would then start by throwing them back.
-    function holdShut(panel) {
-        panel.style.maxHeight='1px'; panel.style.overflow='hidden'; panel.style.paddingTop=panel.style.paddingBottom='0px';
-    }
     async function show(link, force, event) {
         var record=panels.get(link);
         var animate=event?.detail>0;
@@ -257,13 +231,12 @@
             link.setAttribute('aria-expanded',String(opening));
             if (!opening) {
                 motion?.stop(record.panel);
-                // The list folds shut before it is hidden, then the card slides back into its column.
+                // The list folds shut before it is hidden.
                 var hide=()=>{
                     if (!record.closing) return;
                     record.closing=false;
-                    placeCard(record.panel,link,animate,tr=>{
+                    compensate(link,()=>{
                         record.panel.hidden=true;
-                        setOpenCard(tr,false);
                         var draw=record.afterClose; record.afterClose=null; draw?.();
                     });
                 };
@@ -286,15 +259,8 @@
             // A lookup that failed is asked again when the list opens again.
             if (record.ownFailed) { record.ownFailed=false; markOwn(record,generation); }
             placeOwn(record);
-            var panel=record.panel, prevStyle=panel.getAttribute('style'), target=0;
-            placeCard(panel,link,animate,tr=>{
-                setOpenCard(tr,true); panel.hidden=false;
-                if (moving) { target=panel.getBoundingClientRect().height; holdShut(panel); }
-            });
-            if (moving) {
-                if (prevStyle===null) panel.removeAttribute('style'); else panel.setAttribute('style',prevStyle);
-            }
-            if (animate) { motion?.resize(panel,1,target>0?{target}:undefined); motion?.reveal(panel,'content'); }
+            compensate(link,()=>{ record.panel.hidden=false; });
+            if (animate) { motion?.resize(record.panel,1); motion?.reveal(record.panel,'content'); }
             return;
         }
         if (!record) {
@@ -304,24 +270,14 @@
         }
         var epoch=generation, panel=record.panel; record.closing=false; motion?.stop(panel); link.setAttribute('aria-expanded','true');
         var status=document.createElement('p'); status.setAttribute('role','status'); status.className='univer-app-pending'; status.textContent=text().loading;
-        var prevStyle=panel.getAttribute('style'), initTarget=0;
-        placeCard(panel,link,animate,tr=>{
-            setOpenCard(tr,true); panel.hidden=false; panel.textContent=''; panel.appendChild(status);
-            if (moving) { initTarget=panel.getBoundingClientRect().height; holdShut(panel); }
-        });
-        if (moving) {
-            if (prevStyle===null) panel.removeAttribute('style'); else panel.setAttribute('style',prevStyle);
-        }
-        if (animate) { motion?.resize(panel,1,initTarget>0?{target:initTarget}:undefined); motion?.reveal(panel,'content'); }
+        compensate(link,()=>{ panel.hidden=false; panel.textContent=''; panel.appendChild(status); });
+        if (animate) { motion?.resize(panel,1); motion?.reveal(panel,'content'); }
         var course, items;
         try {
             await loadCourses(); if (!enabled || generation!==epoch) return;
             course=courseFor(link); if (!course) throw new Error('Course not found');
             items=(await loadItems(course,force)).map(item=>({...item}));
         } catch (_) { items=null; }
-        // A card still widening would give the list's height at a passing width: it is drawn when the card stands.
-        var widening=(cardRow(panel)?.getAnimations?.()||[]).filter(run=>run.playState==='running');
-        if (widening.length) await Promise.all(widening.map(run=>run.finished.catch(()=>{})));
         if (!enabled || generation!==epoch || !panel.isConnected) return;
         var draw=()=>{
             var before=0;
@@ -374,13 +330,11 @@
             if (record.tag && record.tag.textContent!==ownText()) record.tag.textContent=ownText();
             if (record.ownStatus && record.ownStatus.textContent!==ownPendingText()) record.ownStatus.textContent=ownPendingText();
         });
-        panels.forEach(record=>{ var tr=cardRow(record.panel); if (tr && !record.panel.hidden) setOpenCard(tr,true); });
     }
     function release() {
         enabled=false; generation++; controllers.forEach(abort=>abort.abort()); controllers.clear();
         courses=pending=null; attempted=false; warming=false; materials.clear();
         panels.forEach(record=>{record.afterClose=null;window.__univerMotionUI?.stop(record.panel);record.panel.remove();}); panels.clear();
-        opened.forEach(tr=>tr.removeAttribute('data-univer-syllabi-open')); opened.clear();
         headings.forEach(record=>{record.header.remove();record.original.replaceWith(...record.original.childNodes);});headings.clear();
         changed.forEach((attrs,link)=>attrs.forEach(a=>{ if (a[1]===null) link.removeAttribute(a[0]); else link.setAttribute(a[0],a[1]); })); changed.clear();
     }

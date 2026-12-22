@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const read=name=>fs.readFileSync('src/Univer.Desktop/Assets/'+name,'utf8');
-const script=['page-common.js','attendance.js','grade-report.js'].map(read).join('\n');
+const script=['page-common.js','overview.js','attendance.js','grade-report.js'].map(read).join('\n');
 // A class's journal: dates with marks, «н» where the student was absent, and the server's sum.
 const matrix=(id,marks,total)=>`<div class="inner"><table class="inner" id="${id}"><tr><th rowspan="2">РК1 (100)</th>${marks.map((_,i)=>`<th>0${i+1}.10</th>`).join('')}<th>Сумма</th></tr><tr>${marks.map(m=>`<td>${m}</td>`).join('')}<td>${total}</td></tr></table></div>`;
 const lesson=(id,name,marks,total)=>`<tr><td class="ts"><a class="lt" href="/student/attendance/show/1/2026/1">${name} - Преподаватель</a></td></tr><tr><td>${matrix(id,marks,total)}</td></tr>`;
@@ -12,8 +12,14 @@ const fixture=(a='<b>РК1 (100): </b>63 <b>РК2 (100): </b>',b='<b>РК1 (100)
  lesson('a1','лекция',['н','2','Н'],'10')+lesson('a2','семинар',['н','3'],'20')+`<tr><td class="ct" id="total-a">${a}</td></tr>`+
  `<tr><td class="ct" id="course-b">Философия ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>`+
  lesson('b1','лекция',['2','нб','5'],'30')+`<tr><td class="ct" id="total-b">${b}</td></tr></table></td></tr></table>`;
-// The class-log motion is about the grid rows: these tests show each course's grid first (it is folded under a button now).
-function showGrid(p){p.d.querySelectorAll('.univer-app-attendance-grid-toggle').forEach((_,i)=>p.d.querySelectorAll('.univer-app-attendance-grid-toggle')[i].click());}
+// The page opens as the summary; a course chosen there stands alone as a card with its class log open.
+function choose(p,course){const button=p.d.querySelectorAll('.univer-app-attendance-courses button')[course==='course-a'?1:2];if(button.getAttribute('aria-pressed')!=='true')button.click();}
+// The class-log motion is about the grid rows (folded under a button of their own): these tests show the course's grid
+// first and start from a closed log.
+function showGrid(p,course='course-a'){
+ choose(p,course);const grid=p.d.querySelector('.univer-app-attendance-grid-toggle');if(grid&&grid.getAttribute('aria-expanded')!=='true')grid.click();
+ const toggle=p.d.querySelector('.univer-app-attendance-details-toggle');if(toggle.getAttribute('aria-expanded')==='true')toggle.click();
+}
 function page(html=fixture(),before) {
  const dom=new JSDOM(html,{url:'https://univer.kaznu.kz/student/attendance/full/',runScripts:'outside-only'});
  if(before)before(dom.window);
@@ -23,8 +29,8 @@ function page(html=fixture(),before) {
  dom.window.__univerAttendanceV1.apply('ru');
  return {w:dom.window,d:dom.window.document,close:()=>dom.window.close()};
 }
-// Each course's totals card, in page order (course-a, course-b).
-const card=(p,course)=>p.d.querySelectorAll('.univer-app-attendance-summary')[course==='course-a'?0:1];
+// A course's totals card: the course is opened first when it is not the open one.
+const card=(p,course)=>{choose(p,course);return p.d.querySelector('.univer-app-attendance-summary');};
 const total=(p,course)=>Array.from(card(p,course).querySelectorAll('.univer-app-score-total .univer-app-score'));
 const goalButton=(root,name)=>root.querySelector(`.univer-app-goal button[data-goal=${name}]`);
 
@@ -188,40 +194,12 @@ test('a pointer opens a class log by growing its block rows (not the table) and 
  p.w.__univerAttendanceV1.release();assert.equal(p.d.querySelector('[data-univer-journal]'),null);p.close();
 });
 
-test('the course grid slides with a class log on both opening and closing, and the card\'s room before the next course grows with it',async()=>{
- const p=page(),calls=[],rooms=[];let finish=[]; showGrid(p);
- const end=()=>p.d.querySelector('[data-univer-journal-end]');
- p.w.HTMLElement.prototype.animate=function(frames){if(frames.some(f=>'marginBottom' in f))rooms.push([this,[...frames].map(f=>f.marginBottom)]);return {cancel(){}};};
- const real=p.w.getComputedStyle;p.w.getComputedStyle=n=>n.hasAttribute?.('data-univer-journal-end')?{marginBottom:'24px'}:real(n);
- p.w.__univerMotionUI={reduced:()=>false,reveal(){},stop(){},resize(){},collapse(n,done){finish.push(done);},
-  reflow(parent,mutate){calls.push(['reflow',parent,!!p.d.querySelector('[data-univer-journal]')]);mutate();calls.push(['after',!!p.d.querySelector('[data-univer-journal]')]);
-   shutWhileMeasured.push(...Array.from(p.d.querySelectorAll('[data-univer-journal=head],[data-univer-journal=body]'),r=>r.style.maxHeight));}};
- const shutWhileMeasured=[];
- const toggle=()=>card(p,'course-a').querySelector('.univer-app-attendance-details-toggle'),grid=toggle().closest('tbody');
- toggle().dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- assert.deepEqual(calls,[['reflow',grid,false],['after',true]],'the grid slides as the course widens');
- assert.deepEqual(shutWhileMeasured,['1px','1px','1px','1px'],'the class rows are shut while the grid measures, so the courses below move once');
- await new Promise(r=>setTimeout(r,20));
- assert.ok(Array.from(p.d.querySelectorAll('[data-univer-journal]')).every(r=>!r.hasAttribute('style')),'then they grow, their own style as it was');
- assert.deepEqual(rooms,[[end(),['0px','24px']]],'the room before the next course grows from nothing');
- calls.length=0;toggle().dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- assert.deepEqual(calls,[],'the grid waits for the fold');
- finish.forEach(done=>done());
- assert.deepEqual(calls,[['reflow',grid,true],['after',false]],'then slides the course back into its column');
- // Reduced motion and a key: no slide and no growing room.
- p.w.__univerMotionUI.reduced=()=>true;calls.length=0;rooms.length=0;finish=[];
- toggle().dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- assert.deepEqual(calls,[]);assert.deepEqual(rooms,[]);
- toggle().click();toggle().click();assert.deepEqual(calls,[]);assert.deepEqual(rooms,[]);
- p.w.__univerAttendanceV1.release();p.close();
-});
-
 test('a class log grows and folds as one block: every row runs at the pace of the whole log, its room too',async()=>{
  const p=page(),grows=[],folds=[],rooms=[];let finish=[]; showGrid(p);
  p.w.HTMLElement.prototype.animate=function(frames,options){if(frames.some(f=>'marginBottom' in f))rooms.push(options);return {cancel(){}};};
  p.w.HTMLElement.prototype.getBoundingClientRect=function(){return {top:0,left:0,width:300,height:this.hasAttribute('data-univer-journal')?40:100};};
  const real=p.w.getComputedStyle;p.w.getComputedStyle=n=>n.hasAttribute?.('data-univer-journal-end')?{marginBottom:'24px'}:real(n);
- p.w.__univerMotionUI={reduced:()=>false,reveal(){},stop(){},span:d=>1000+d,easing:'shared',reflow(parent,mutate){mutate();},
+ p.w.__univerMotionUI={reduced:()=>false,reveal(){},stop(){},span:d=>1000+d,easing:'shared',
   resize(n,before,options){grows.push(options);},collapse(n,done,options){folds.push(options);finish.push(done);}};
  const toggle=()=>card(p,'course-a').querySelector('.univer-app-attendance-details-toggle');
  toggle().dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
@@ -230,34 +208,29 @@ test('a class log grows and folds as one block: every row runs at the pace of th
  const rows=grows.length,distance=rows*40;
  assert.ok(rows>1);
  assert.equal(JSON.stringify(grows),JSON.stringify(Array(rows).fill({distance})),'each row grows at the pace of the whole log');
- assert.deepEqual(rooms.map(o=>[o.duration,o.easing]),[[1000+distance,'shared']],'the room before the next course keeps the same pace');
+ assert.deepEqual(rooms.map(o=>[o.duration,o.easing]),[[1000+distance,'shared']],'the room under the last class keeps the same pace');
  toggle().dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
  assert.equal(JSON.stringify(folds),JSON.stringify(Array(rows).fill({distance})),'and folds at it');
  finish.forEach(done=>done());
  p.w.__univerAttendanceV1.release();p.close();
 });
 
-test('opening a class log passes its toggle as scroll anchor and syncs growing journal rows with the widening card',async()=>{
- const p=page(),anchors=[],widths=[],scrolls=[]; let y=300; showGrid(p);
+test('the class log button keeps its place in the window, and its rows wait shut until the next frame',async()=>{
+ const p=page(),scrolls=[];let y=300; showGrid(p);
  Object.defineProperty(p.w,'scrollY',{configurable:true,get:()=>y});
  p.w.scrollTo=o=>{scrolls.push(o.top);y=o.top;};
- const row=p.d.getElementById('course-a').closest('tr');
- row.getBoundingClientRect=()=>({left:row.hasAttribute('data-univer-journal')?0:620,top:200,width:row.hasAttribute('data-univer-journal')?1200:580,height:240});
- p.w.HTMLElement.prototype.animate=function(frames,options){if(frames.some(f=>'maxWidth' in f))widths.push([this.getAttribute('data-univer-journal'),JSON.parse(JSON.stringify(frames)),options?.duration]);return {cancel(){}};};
- p.w.__univerMotionUI={reduced:()=>false,reveal(){},stop(){},resize(){},collapse(n,done){done();},span:()=>280,easing:'shared',
-  reflow(parent,mutate,settings){anchors.push(settings?.anchor);mutate();}};
- const toggle=card(p,'course-a').querySelector('.univer-app-attendance-details-toggle');
+ const rows=()=>Array.from(p.d.querySelectorAll('[data-univer-journal=head],[data-univer-journal=body]')),finish=[];
+ p.w.__univerMotionUI={reduced:()=>false,reveal(){},stop(){},resize(){},collapse(n,done){finish.push(done);}};
+ const toggle=card(p,'course-a').querySelector('.univer-app-attendance-details-toggle'),opened=()=>!!p.d.querySelector('[data-univer-journal]');
+ toggle.getBoundingClientRect=()=>({top:opened()?200:360,left:0,width:160,height:38});
  toggle.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- assert.equal(anchors[0],toggle,'opening passes the toggle button as scroll anchor');
+ assert.deepEqual(scrolls,[140],'opening keeps the button where it was pressed');
+ assert.deepEqual(rows().map(r=>r.style.maxHeight),['1px','1px','1px','1px']);
  await new Promise(r=>setTimeout(r,20));
- assert.equal(widths.length,4,'each journal row widens alongside the card');
- assert.equal(widths[0][1][0].maxWidth,'580px'); assert.equal(widths[0][1][1].maxWidth,'1200px');
- assert.equal(widths[0][1][0].transform,'translateX(620px)');
- assert.equal(widths[0][2],300,'width animation duration matches reflow so card top and journal rows move in lockstep');
- // Keyboard activation skips reflow animation but still compensates scroll when the button moves.
- toggle.getBoundingClientRect=()=>({top:row.hasAttribute('data-univer-journal')?200:360,left:0,width:160,height:38});
- toggle.click();
- assert.deepEqual(scrolls,[460],'keyboard closing keeps the toggle at the same viewport position');
+ assert.ok(rows().every(r=>!r.hasAttribute('style')),'then they grow, their own style as it was');
+ toggle.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));finish.forEach(done=>done());
+ assert.deepEqual(scrolls,[140,300],'closing too, once the rows are folded');
+ toggle.click();toggle.click();assert.deepEqual(scrolls,[140,300,140,300],'a key does the same without motion');
  p.w.__univerAttendanceV1.release();p.close();
 });
 
@@ -267,7 +240,7 @@ test('closing a class log before its open frame fires cancels the open cleanly, 
  const click=()=>toggle.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
  p.w.HTMLElement.prototype.getBoundingClientRect=function(){return {top:0,left:0,width:300,height:collapsing?18:60};};
  p.w.__univerMotionUI={
-  reduced:()=>false,reveal(){},stop(){},reflow(parent,mutate){mutate();},
+  reduced:()=>false,reveal(){},stop(){},
   resize(n,before,opts){resizes.push([before,opts?.distance]);},
   collapse(n,done){collapsing=true;finish.push(done);}
  };
@@ -290,78 +263,5 @@ test('closing a class log before its open frame fires cancels the open cleanly, 
  assert.equal(toggle.getAttribute('aria-expanded'),'true');
  assert.equal(resizes.length,4,'mid-close reversal smoothly resizes rows back open');
  assert.equal(resizes[0][0],18,'starts from live mid-collapse height');
- p.w.__univerAttendanceV1.release();p.close();
-});
-
-test('opening a class log with real reflow captures final width before backwards-filled animation and syncs header and lesson rows',async()=>{
- const desktop=read('desktop.js');
- const p=page(fixture(),w=>{w.eval(desktop);}); showGrid(p);
- p.d.documentElement.classList.add('univer-mobile');
- p.w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
- const active=new Map(), anims=[];
- p.w.HTMLElement.prototype.getAnimations=function(){return Array.from(active.get(this)||[]);};
- p.w.HTMLElement.prototype.animate=function(frames,options){
-  const rec={node:this,frames:JSON.parse(JSON.stringify(frames)),options:Object.assign({},options),startTime:100,playState:'running',
-   cancel(){active.get(this.node)?.delete(this);this.playState='idle';this.oncancel?.();},
-   finish(){active.get(this.node)?.delete(this);this.playState='finished';this.onfinish?.();}};
-  if(!active.has(this))active.set(this,new Set());
-  active.get(this).add(rec); anims.push(rec); return rec;
- };
- const baseRect=(left,width,height)=>({left,top:200,bottom:200+height,width,height});
- const liveRect=(node,base)=>{
-  let {left,top,bottom,width,height}=base;
-  for(const a of active.get(node)||[]){
-   if(a.options.fill!=='backwards')continue;
-   const f=a.frames[0]||{};
-   if(f.maxWidth)width=Math.min(width,parseFloat(f.maxWidth));
-   const m=String(f.transform||'').match(/translate(?:X)?\((-?\d+(?:\.\d+)?)px(?:,\s*(-?\d+(?:\.\d+)?)px)?\)/);
-   if(m){left+=parseFloat(m[1]);if(m[2]){top+=parseFloat(m[2]);bottom+=parseFloat(m[2]);}}
-  }
-  return {left,top,bottom,width,height};
- };
- const rowA=p.d.getElementById('course-a').closest('tr');
- const rowB=p.d.getElementById('course-b').closest('tr');
- // Case 1: right-column card widens from left=620, width=580 to left=0, width=1200.
- rowA.getBoundingClientRect=()=>liveRect(rowA,rowA.hasAttribute('data-univer-journal')?baseRect(0,1200,240):baseRect(620,580,240));
- rowB.getBoundingClientRect=()=>liveRect(rowB,rowB.hasAttribute('data-univer-journal')?baseRect(0,1200,240):baseRect(0,580,240));
- p.d.querySelectorAll('tr').forEach(tr=>{
-  if(tr!==rowA&&tr!==rowB)tr.getBoundingClientRect=()=>liveRect(tr,tr.hidden?baseRect(0,0,0):baseRect(0,1200,48));
- });
- const toggleA=card(p,'course-a').querySelector('.univer-app-attendance-details-toggle');
- toggleA.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- await new Promise(r=>setTimeout(r,20));
- const cardAnimA=anims.find(a=>a.node===rowA&&a.frames.some(f=>'maxWidth' in f));
- assert.ok(cardAnimA,'real reflow installs a backwards-filled width animation on the card header');
- assert.equal(rowA.getBoundingClientRect().width,580,'Chromium live rect reflects the backwards-filled start width');
- const rowAnimsA=anims.filter(a=>a.node!==rowA&&a.node.hasAttribute('data-univer-journal')&&a.frames.some(f=>'maxWidth' in f));
- assert.equal(rowAnimsA.length,4,'every lesson row widens in lockstep with the header despite backwards-filled card rect');
- rowAnimsA.forEach(a=>{
-  assert.equal(a.frames[0].maxWidth,cardAnimA.frames[0].maxWidth);
-  assert.equal(a.frames[1].maxWidth,cardAnimA.frames[1].maxWidth);
-  assert.equal(a.frames[0].transform,'translateX(620px)');
-  assert.equal(a.frames[1].transform,'none');
-  assert.equal(a.options.duration,cardAnimA.options.duration);
-  assert.equal(a.options.easing,cardAnimA.options.easing);
-  assert.equal(a.options.fill,'backwards');
-  assert.equal(a.startTime,cardAnimA.startTime,'lesson rows sync animation clock with header');
- });
- // Case 2: left-column card widens from left=0, width=580 to left=0, width=1200 with no mismatched reveal jump.
- anims.forEach(a=>a.finish()); anims.length=0;
- const toggleB=card(p,'course-b').querySelector('.univer-app-attendance-details-toggle');
- toggleB.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
- await new Promise(r=>setTimeout(r,20));
- const cardAnimB=anims.find(a=>a.node===rowB&&a.frames.some(f=>'maxWidth' in f));
- assert.ok(cardAnimB,'left-column card header widens via real reflow');
- const rowAnimsB=anims.filter(a=>a.node.getAttribute('data-univer-journal')&&a.node.getAttribute('data-univer-journal')!=='top'&&a.frames.some(f=>'maxWidth' in f));
- assert.equal(rowAnimsB.length,2,'left-column lesson rows also widen with the header');
- rowAnimsB.forEach(a=>{
-  assert.equal(a.frames[0].maxWidth,'580px');
-  assert.equal(a.frames[1].maxWidth,'1200px');
-  assert.equal(a.options.duration,cardAnimB.options.duration);
-  assert.equal(a.options.easing,cardAnimB.options.easing);
-  assert.equal(a.options.fill,'backwards');
- });
- const revealY=anims.filter(a=>a.node!==rowB&&a.node.hasAttribute('data-univer-journal')&&a.frames.some(f=>String(f.transform||'').includes('translateY')));
- assert.equal(revealY.length,0,'widening lesson rows do not run a separate translateY reveal that tears them from the header');
  p.w.__univerAttendanceV1.release();p.close();
 });

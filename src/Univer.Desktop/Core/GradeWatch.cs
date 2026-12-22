@@ -60,11 +60,11 @@ namespace Univer.Desktop.Core
             return null;
         }
         // Scores are the control columns, the exam and the total; credits, GPA, the letter and its word follow from them.
-        // The names cover the ones study-pages.js knows in the three languages of the site; a total may have a second word
+        // The names cover the ones page-common.js (`heads`) knows in the three languages of the site; a total may have a second word
         // («Жалпы балл», «Total score»).
         private static readonly Regex ScoreHeading = new Regex(
             @"^(?:(?:РК|RK|РА|RA|АБ|МБ|БК|MT|RC|Mid(?:term)?)\.?\s*\d?\s*\*?|" +
-            @"(?<final>(?:ПА|PA|ИК|IC|FC|Экз(?:амен)?|Емт(?:ихан)?|Exam)\.?\s*\d?\s*\*?|" +
+            @"(?<final>(?:ПА|PA|АА|AA|ГЭК|МЕК|GAK|ИК|IC|FC|Экз(?:амен)?|Емт(?:ихан)?|Exam)\.?\s*\d?\s*\*?|" +
             @"(?:Сумма|Sum|Total|Score|Балл|Жалпы|Жиыны|Барлығы|Қорытынды|Итог)[\p{L} .]*\*?))$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex ZeroScore = new Regex(@"^0+(?:[.,]0+)?\*?$");

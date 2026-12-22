@@ -170,6 +170,17 @@ test('requests on the Е-услуги desk are kept the same way, and only the s
   }
 });
 
+test('the English desk lists requests whose dates the site prints the American way, newest first', async () => {
+  const line = (id, name, when) => `<tr id="${id}"><td>${name}</td><td>${when}</td><td>Завершена</td></tr>`;
+  const page = `<html><body><div id="l4"><table><tr><th>Service</th><th>date</th><th>Status</th></tr>${line(1, 'A', '9/18/2026 5:59:10 PM')}${line(2, 'B', '10/13/2026 5:18:29 PM')}</table></div></body></html>`;
+  const p = visit({path: '/ssc/', language: 'en', pages: {...SITE, '/ssc/StatementList': page}});
+  try {
+    await p.settle();
+    assert.deepEqual(p.requests(), ['/ssc/StatementPage?statementId=2', '/ssc/StatementPage?statementId=1']);
+    assert.match(p.node('a.univer-app-overview-request').textContent, /^B13 October, 17:18/);
+  } finally { p.close(); }
+});
+
 test('the site\'s sign-out link removes the record; other links leave it', async () => {
   const storage = await record();
   const p = visit({storage, hold: true});

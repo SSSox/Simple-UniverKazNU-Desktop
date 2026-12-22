@@ -17,7 +17,8 @@ namespace Univer.Desktop.UI
             "/student/rating/", "/student/rating/57", "/student/rating/57/go", "/student/mydata", "/student/practik", "/student/advicer",
             "/student/contract", "/student/academcalendar", "/student/myexam", "/student/mymidterm", "/student/educplan", "/student/profile",
             "/student/stud/rating/anket/", "/student/stud/rating/anket/achievements/add", "/student/testlist", "/student/fail",
-            "/student/failfx", "/student/gpaincrease", "/student/attestation", "/user/login", "/student/bachelor", "/news/student"
+            "/student/failfx", "/student/gpaincrease", "/student/attestation", "/student/advfiles", "/ssc/UserServiceList", "/ssc/StatementList",
+            "/student/attendance/full", "/student/myschedule", "/student/umkd", "/user/login", "/student/bachelor", "/news/student"
         };
         private async Task SkeletonQaAsync(string qa, List<string> results)
         {

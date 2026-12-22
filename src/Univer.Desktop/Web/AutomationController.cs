@@ -20,7 +20,7 @@ namespace Univer.Desktop.Web
         private const int LanguageAttempts = 3;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         // Page scripts in load order, read once per process and reused by every session and registration.
-        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "gpa-calc.js", "records.js", "assistant.js", "tables.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
+        private static readonly Lazy<string> Bundle = new Lazy<string>(() => Scripts("paint-gate.js", "page-common.js", "univer-automation.js", "news.js", "study-links.js", "study-pages.js", "course-tasks.js", "syllabus-tasks.js", "attendance.js", "grade-report.js", "overview.js", "shortcuts.js", "notices.js", "page-polish.js", "gpa-calc.js", "records.js", "exam-page.js", "plan-pages.js", "site-pages.js", "assistant.js", "tables.js", "univer-layout.js", "theme.js", "kit.js", "back-to-top.js", "desktop.js"));
         private readonly string bundle = Bundle.Value;
         // The assistant's frame is another site's process, which the document-start registration never reaches: it gets only
         // assistant.js (labels and spacing, no sender, no automation) once its document has loaded.

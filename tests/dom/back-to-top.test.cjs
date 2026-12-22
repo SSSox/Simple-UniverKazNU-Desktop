@@ -7,8 +7,8 @@ const script = fs.readFileSync('src/Univer.Desktop/Assets/back-to-top.js', 'utf8
 const desktop = fs.readFileSync('src/Univer.Desktop/Assets/desktop.js', 'utf8');
 // A 1000×800 window (or `view`) over a page `height` px tall; `controls` are links in #l4 whose rectangles are given in
 // page coordinates and reported against the current scroll position.
-function page(body, controls = [], height = 6000, view = { width: 1000, height: 800 }) {
-  const dom = new JSDOM('<!doctype html><html><body>' + body + '<div id="l4"></div></body></html>', { url: 'https://univer.kaznu.kz/news/', runScripts: 'outside-only', pretendToBeVisual: true });
+function page(body, controls = [], height = 6000, view = { width: 1000, height: 800 }, path = '/news/') {
+  const dom = new JSDOM('<!doctype html><html><body>' + body + '<div id="l4"></div></body></html>', { url: 'https://univer.kaznu.kz' + path, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, d = w.document;
   Object.defineProperty(w, 'innerWidth', { configurable: true, value: view.width });
   Object.defineProperty(w, 'innerHeight', { configurable: true, value: view.height });
@@ -54,6 +54,15 @@ test('the button waits until the page is well down, then shows a little above th
   p.scroll(600); p.top.refresh();
   assert.equal(b.classList.contains('on'), false, 'back near the top it hides');
   p.w.close();
+});
+
+test('the grades and the exams have the room from the start, so opening a course never narrows them', () => {
+  for (const path of ['/student/attendance/full/', '/student/attendance/full/2026/1/', '/student/myexam/schedule/', '/student/mymidterm/schedule/']) {
+    const p = page(site, [], 700, undefined, path); p.top.configure(true, 'ru');
+    assert.equal(p.room(), '144', path); p.top.configure(false, 'ru'); assert.equal(p.room(), null, 'Original has none'); p.w.close();
+  }
+  const other = page(site, [], 700, undefined, '/student/testlist/'); other.top.configure(true, 'ru'); assert.equal(other.room(), null, 'other pages only when a control needs it'); other.w.close();
+  const narrow = page(site, [], 700, { width: 480, height: 800 }, '/student/attendance/full/'); narrow.top.configure(true, 'ru'); assert.equal(narrow.room(), null, 'a narrow window keeps its column'); narrow.w.close();
 });
 
 test('labels follow the app language', () => {
@@ -259,8 +268,8 @@ test('in a narrow window with a control under the button, the result is memoized
 
 test('desktop.js narrows the page column by the room, and the schedule only on the right', () => {
   for (let n = 144; n <= 240; n += 16) assert.ok(desktop.includes('[data-univer-top-room="' + n + '"] { --u-top-room:' + n + 'px; }'), String(n));
-  assert.match(desktop, /\[data-univer-top-room\]:not\(\.univer-app-schedule-page\) #l4 td\.center \{ padding-left:max\(32px, calc\(\(100% - var\(--u-page\)\) \/ 2\), var\(--u-top-room\)\)!important; padding-right:max\(/);
-  assert.match(desktop, /\.univer-app-schedule-page\[data-univer-top-room\] #l4 td\.center \{ padding-right:max\(32px, var\(--u-top-room\)\)!important; \}/);
+  assert.match(desktop, /\[data-univer-top-room\]:not\(\.univer-app-schedule-page\) #l4 td\.center \{ padding-left:max\(24px, calc\(\(100% - var\(--u-page\)\) \/ 2\), var\(--u-top-left, var\(--u-top-room\)\)\)!important; padding-right:max\(/);
+  assert.match(desktop, /\.univer-app-schedule-page\[data-univer-top-room\] #l4 td\.center \{ padding-right:max\(24px, var\(--u-top-room\)\)!important; \}/);
   // Right only at every width (a fractional 899.5 px viewport too), on screen only: the rules above outweigh it from 900 px.
   assert.match(desktop, /@media screen \{\s*:root:root\.univer-mobile\[data-univer-top-room\] #l4 td\.center \{ padding-right:max\(16px, var\(--u-top-room\)\)!important; \}\s*\}/);
   // Every rule that pads the page for the room sits in screen media (the button is not printed): the style sheet is read
@@ -406,16 +415,29 @@ test('home pages request the room when their shared column starts to make space 
   other.w.close();
 });
 
-test('the home frame holds the same centred column on both sides at every width, outweighing every room rule', () => {
+test('the home frame gives the assistant button its room on the right alone and stays centred without it, outweighing every room rule', () => {
   const shortcuts = fs.readFileSync('src/Univer.Desktop/Assets/shortcuts.js', 'utf8');
   const rule = /@media screen \{ ((?::root)+)\.univer-mobile\.univer-app-home #l4>td \{ padding-left:([^;]+)!important; padding-right:([^;]+)!important; \} \}/.exec(shortcuts);
   assert.ok(rule, 'one screen rule for the frame of both routes, not gated on a window width');
-  assert.equal(rule[2], rule[3], 'left and right are the same');
+  // Without the button --u-top-left and --u-foot-room are not set, and both sides read the same.
+  assert.equal(rule[2].replace('var(--u-top-left, var(--u-top-room, 0px))', 'var(--u-top-room, 0px)'), rule[3].replace('var(--u-foot-room, min(var(--u-top-room, 0px), calc((100% - 768px) / 2)))', 'min(var(--u-top-room, 0px), calc((100% - 768px) / 2))'));
+  assert.ok(rule[2].includes('var(--u-top-left, ') && rule[3].includes('var(--u-foot-room, '));
   for (const part of ['var(--u-home-gutter)', 'calc((100% - var(--u-page)) / 2)', 'var(--u-top-room, 0px)']) assert.ok(rule[2].includes(part), part);
   // Classes and pseudo-classes of each room rule that can reach the frame cell (td.center directly under #l4).
   const weight = (selector) => (selector.match(/:root|\.[\w-]+|\[[^\]]+\]/g) || []).length;
   const home = weight(rule[1] + '.univer-mobile.univer-app-home');
   for (const m of desktop.matchAll(/([^{}\n]*\[data-univer-top-room\][^{}\n]*#l4 td\.center) \{/g)) assert.ok(home > weight(m[1]), m[1].trim() + ' ' + weight(m[1]) + ' >= ' + home);
+});
+
+test('a home page with the assistant button keeps its room in a window too small for a centred one', () => {
+  const chat = '<button id="kc-launch" style="position:fixed;right:20px;bottom:20px">AI</button>';
+  for (const [width, room] of [[1229, '96'], [805, '96'], [600, '96'], [440, null]]) {
+    const p = page(site + chat, [], 6000, { width, height: 800 }); p.d.documentElement.classList.add('univer-app-home');
+    const button = p.d.getElementById('kc-launch'); button.getBoundingClientRect = () => ({ left: width - 78, right: width - 20, top: 722, bottom: 780, width: 58, height: 58 }); button.getClientRects = () => [button.getBoundingClientRect()];
+    p.top.configure(true, 'ru');
+    assert.equal(p.room(), room, width + ' px');
+    p.w.close();
+  }
 });
 
 test('with the site\'s assistant button «Наверх» stands above it, centred on it, and hides while the assistant is open', () => {
@@ -441,14 +463,26 @@ test('with the site\'s assistant button «Наверх» stands above it, centre
   p.w.close();
 });
 
-test('a control under the docked place (above the assistant button) gets the room', () => {
+test('a page with the assistant button keeps that corner free from the start, however short it is', () => {
   const chat = '<button id="kc-launch" style="position:fixed">AI</button>';
-  const p = page(site + chat, [{ left: 1300, top: 3000, width: 70, height: 36 }], 6000, { width: 1400, height: 800 });
-  const launch = p.d.getElementById('kc-launch');
-  launch.getBoundingClientRect = () => ({ left: 1320, top: 720, width: 60, height: 60, right: 1380, bottom: 780 });
+  for (const height of [700, 6000]) {
+    const p = page(site + chat, [], height, { width: 1400, height: 800 });
+    const launch = p.d.getElementById('kc-launch');
+    let open = false;
+    launch.getBoundingClientRect = () => open ? { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 } : { left: 1320, top: 720, width: 60, height: 60, right: 1380, bottom: 780 };
+    launch.getClientRects = () => open ? [] : [1];
+    p.top.configure(true, 'ru');
+    assert.equal(p.room(), '96', 'its 80 px and a gap: less than the usual room');
+    assert.ok(desktop.includes('[data-univer-top-room="96"] { --u-top-room:96px; --u-top-left:0px; --u-foot-room:96px; }'), 'on the right only');
+    // Its window opens and the button goes away with it: the column stays as it was.
+    open = true; p.top.refresh(); assert.equal(p.room(), '96');
+    open = false; p.top.refresh(); assert.equal(p.room(), '96');
+    p.top.configure(false, 'ru'); assert.equal(p.room(), null, 'Original has none');
+    p.w.close();
+  }
+  const narrow = page(site + chat, [], 700, { width: 420, height: 800 }), launch = narrow.d.getElementById('kc-launch');
+  launch.getBoundingClientRect = () => ({ left: 340, top: 720, width: 60, height: 60, right: 400, bottom: 780 });
   launch.getClientRects = () => [1];
-  p.top.configure(true, 'ru'); p.top.refresh();
-  const room = +p.room();
-  assert.equal(room, 144, 'the docked button is as wide as the usual one: the least room');
-  p.w.close();
+  narrow.top.configure(true, 'ru'); assert.equal(narrow.room(), null, 'a phone\'s width keeps its column');
+  narrow.w.close();
 });

@@ -23,7 +23,7 @@ function page(html = AUTUMN, language = 'ru') {
   const dom = new JSDOM(html, {url: 'https://univer.kaznu.kz/student/attendance/full/2026/1', runScripts: 'outside-only'});
   const w = dom.window;
   Object.defineProperty(w.document, 'readyState', {value: 'complete', configurable: true});
-  ['page-common.js', 'attendance.js'].forEach(name => w.eval(read(name)));
+  ['page-common.js', 'overview.js', 'attendance.js'].forEach(name => w.eval(read(name)));
   const apply = () => w.__univerAttendanceV1.apply(language);
   const $ = s => w.document.querySelector(s), all = s => Array.from(w.document.querySelectorAll(s));
   const open = () => $('.univer-app-calendar-toggle').click();

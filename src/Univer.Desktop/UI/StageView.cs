@@ -171,12 +171,13 @@ namespace Univer.Desktop.UI
             Say(g, Strings.Get("stageFile1", language), body, x + 42 * s, y + 12 * s, width - 54 * s, ink);
             Say(g, Strings.Get("stageSaved", language), small, x + 42 * s, y + 34 * s, width - 54 * s, muted);
         }
-        // Downloads with nothing in them: files keep arriving at the top of a ruled list and the oldest runs off the crop.
+        // An empty list: rows keep arriving at the top of a ruled list and the oldest runs off the crop. The rows are bars, not
+        // names: a made-up file or notice in an empty list was read as a real one.
         private void PaintConveyor(Graphics g, long now, float s)
         {
             var cycle = (int)(now / ConveyorStep); var phase = (int)(now % ConveyorStep);
             var shift = Beat(phase, 0, ConveyorMove); var row = 44 * s; var kinds = new[] { "PDF", "PDF", "DOC" };
-            var names = scene == StageScene.Notices ? new[] { "stageNotice1", "stageNotice2", "stageNotice3" } : new[] { "stageFile1", "stageFile2", "stageFile3" };
+            var lengths = new[] { .46f, .62f, .38f };
             var width = Math.Min(Width, (int)(380 * s)); var x = (Width - width) / 2f;
             for (var i = 0; i < 4; i++)
             {
@@ -185,10 +186,11 @@ namespace Univer.Desktop.UI
                 var enter = i == 0 ? shift : 1;
                 var fade = Math.Max(0, Math.Min(1, 1.15f - y / (Height - row * .4f)));
                 var level = enter * fade;
-                var ink = Motion.Mix(Ground, Theme.Ink, level); var muted = Motion.Mix(Ground, Theme.Muted, level); var edge = Motion.Mix(Ground, Theme.Border, level);
+                var muted = Motion.Mix(Ground, Theme.Muted, level); var edge = Motion.Mix(Ground, Theme.Border, level); var filler = Motion.Mix(Ground, Theme.Current.Skeleton, level);
                 if (scene == StageScene.Notices) Icons.Draw(g, UiIcon.Bell, new RectangleF(x + 16 * s, y + 13 * s, 16 * s, 16 * s), Motion.Mix(Ground, Theme.AccentInk, level));
                 else Stamp(g, kinds[index], small, x + 4 * s, y + 12 * s, 20 * s, s, muted, edge, Ground);
-                Say(g, Strings.Get(names[index], language), body, x + 56 * s, y + 12 * s, width - 120 * s, ink);
+                Bar(g, x + 56 * s, y + 13 * s, (width - 72 * s) * lengths[index], 8 * s, filler);
+                Bar(g, x + 56 * s, y + 26 * s, (width - 72 * s) * lengths[(index + 1) % 3] * .6f, 6 * s, filler);
                 using (var pen = new Pen(edge)) g.DrawLine(pen, x, y + row - 1, x + width, y + row - 1);
             }
         }

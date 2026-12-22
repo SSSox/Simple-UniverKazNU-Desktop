@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const common=fs.readFileSync('src/Univer.Desktop/Assets/page-common.js','utf8');
-const script=common+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/attendance.js','utf8');
+const script=common+'\n'+['overview.js','attendance.js'].map(name=>fs.readFileSync('src/Univer.Desktop/Assets/'+name,'utf8')).join('\n');
 // A lesson table with `absent` cells reading «н» among its dates.
 function matrix(id,absent) {
  const dates=Array.from({length:absent+1},(_,i)=>`<th>${String(i+1).padStart(2,'0')}.10</th>`).join('');

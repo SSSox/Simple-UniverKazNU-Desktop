@@ -479,6 +479,24 @@ test('a later week opened directly names its first class and a past week hides t
   p.close();
 });
 
+test('the site countdown that ticks every second starts no adapter pass', async () => {
+  const p = page(shell, 'https://univer.kaznu.kz/student/qa');
+  let passes = 0;
+  const observe = p.w.MutationObserver.prototype.observe;
+  p.w.MutationObserver.prototype.observe = function () { passes++; return observe.apply(this, arguments); };
+  apply(p);
+  const clock = p.d.createElement('span'); clock.dataset.timer = '100'; clock.textContent = '1 д'; p.d.body.appendChild(clock);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  passes = 0;
+  clock.dataset.timer = '99'; clock.textContent = '23 ч'; clock.firstChild.data = '22 ч';
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(passes, 0, 'a tick of the countdown is not a change of the page');
+  clock.dataset.timer = '98'; p.d.body.appendChild(p.d.createElement('p'));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.ok(passes > 0, 'a real change beside the tick still adapts');
+  p.close();
+});
+
 test('a site animation that only rewrites an inline style is adapted a few times a second; structure still adapts at once', async () => {
   const p = page(shell, 'https://univer.kaznu.kz/student/qa');
   let passes = 0;

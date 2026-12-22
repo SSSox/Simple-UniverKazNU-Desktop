@@ -59,21 +59,25 @@ namespace Univer.Desktop.UI
         internal void ReadAllForQa() { readAll.PerformClick(); }
         internal void CloseForQa() { close.PerformClick(); }
         internal string StatusForQa { get { return summary.Text; } }
+        internal string EmptyForQa { get { return emptyTitle.Visible ? emptyTitle.Text : ""; } }
         internal Color[] RowColorsForQa { get { return rows.Select(r => r.BackColor).ToArray(); } }
         // Draws the list; rows are rebuilt only when what they show changes, so the reader's focus stays on them.
         public void Render(IList<SiteNotice> notices, string value, bool busy, bool withoutSignIn, bool checkFailed)
         {
             var languageChanged = language != value; language = value; checking = busy; signedOut = withoutSignIn; failed = checkFailed && !busy && !withoutSignIn;
             title.Text = Strings.Get("notices", language); AccessibleName = title.Text;
-            var status = checking ? Strings.Get("noticesChecking", language) : failed ? Strings.Get("noticesCheckFailed", language) : "";
-            if (status != summary.Text && status.Length > 0 && Visible) AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
-            summary.Text = status; summary.ForeColor = failed ? Theme.Danger : Theme.Muted; AccessibleDescription = status;
+            // With nothing to show, the failure takes the place of «no notifications»: an unread site is not an empty list.
+            var unknown = failed && notices.Count == 0;
+            var status = checking ? Strings.Get("noticesChecking", language) : failed && !unknown ? Strings.Get("noticesCheckFailed", language) : "";
+            var said = unknown ? Strings.Get("noticesUnknown", language) : status;
+            if (said != AccessibleDescription && said.Length > 0 && Visible) AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+            summary.Text = status; summary.ForeColor = failed ? Theme.Danger : Theme.Muted; AccessibleDescription = said;
             refresh.Enabled = !checking && !signedOut;
             Tip(refresh, "noticesRefresh"); Tip(close, "noticesClose");
             readAll.Text = readAll.AccessibleName = Strings.Get("noticesReadAll", language);
             unread = notices.Any(n => !n.Read); readAll.Visible = unread;
-            emptyTitle.Text = Strings.Get("noticesEmpty", language);
-            emptyText.Text = Strings.Get(signedOut ? "noticesSignedOut" : "noticesEmptyText", language);
+            emptyTitle.Text = Strings.Get(unknown ? "noticesUnknown" : "noticesEmpty", language);
+            emptyText.Text = Strings.Get(signedOut ? "noticesSignedOut" : unknown ? "noticesUnknownText" : "noticesEmptyText", language);
             var signature = language + "\n" + string.Join("\n", notices.Select(n => n.Key + "|" + n.Title + "|" + Notices.Shown(n) + "|" + n.Read + "|" + n.Text + "|" +
                 string.Join(";", n.Details.Select(d => d.Title + "/" + d.Until))));
             if (signature != drawn || languageChanged)

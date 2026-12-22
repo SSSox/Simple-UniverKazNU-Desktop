@@ -54,17 +54,18 @@ namespace Univer.Desktop.UI
                 Row("<td class='tt'><div class='inner'><table class='inner'><tr><th width='3%'></th><th>Название файла</th><th>Описание</th><th>Язык. гр.</th><th>Размер</th><th>Дата загрузки</th><th>Оцените качество материала</th></tr>" +
                     rows + "</table></div></td>")));
         }
-        // The attendance journal of a full term: twelve courses, each with its lecture, seminar and СРО matrices.
+        // The attendance journal of one course with a long class log: twelve lecture, seminar and СРО matrices each (several
+        // courses would open as a short summary).
         private static string TopQaAttendance()
         {
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             var courses = "<div id='l4'><table class='inner'><tr class='link' id='321'><td>1</td><td>Курс 1</td><td>Обязательная</td></tr></table></div>";
             var syllabi = "<div id='l4'><a href='/student/interactive/syllabus/print/22/2'>Силлабус QA</a></div>";
             var body = new StringBuilder();
+            body.Append("<tr><td class='ct'>Курс 1 ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>");
             for (var i = 0; i < 12; i++)
-                body.Append("<tr><td class='ct'>Курс " + (i + 1) + " ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr>" +
-                    AttendanceQaLesson("top" + i + "l", "лекция", "10") + AttendanceQaLesson("top" + i + "s", "семинар", "26") + AttendanceQaLesson("top" + i + "r", "СРО/СРОП", "15") +
-                    "<tr><td class='ct'><b>РК1 (100): </b>51 <b>РК2 (100): </b>0</td></tr>");
+                body.Append(AttendanceQaLesson("top" + i + "l", "лекция", "10") + AttendanceQaLesson("top" + i + "s", "семинар", "26") + AttendanceQaLesson("top" + i + "r", "СРО/СРОП", "15"));
+            body.Append("<tr><td class='ct'><b>РК1 (100): </b>51 <b>РК2 (100): </b>0</td></tr>");
             return "<script>window.qaAttendanceClicks=0;window.fetch=async function(path){return {status:200,url:new URL(path,location.origin).href,headers:{get:function(){return null}},text:async function(){return path.includes('/0/')?" +
                 json.Serialize(courses) + ":" + json.Serialize(syllabi) + ";}}};sessionStorage.removeItem('univer.desktop.attendance-kind.v1');</script>" +
                 "<table class='wrappertable'><tr id='l4'><td class='center'><table class='mt'><tr><td class='ct'>Журнал посещений и успеваемости</td></tr>" + body + "</table></td></tr></table>";
@@ -133,6 +134,9 @@ namespace Univer.Desktop.UI
         }
         private async Task TopQaAsync(string qa, List<string> results)
         {
+            // The step may run alone: the scripts reach only a prepared browser, and a paused sign-in keeps the page as the site drew it.
+            while (!preparedBrowsers.Contains(main)) await Task.Delay(50);
+            prefs.AutoLoginPaused = false;
             var rows = new StringBuilder();
             for (var i = 0; i < 48; i++)
                 rows.Append(NewsQaRow((28 - i % 28).ToString("00"), "<strong>Объявление " + (i + 1) + "</strong>", "<a href='/news/view/" + (1000 + i) + "/'>Подробнее о новости " + (i + 1) + "</a>"));

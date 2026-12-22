@@ -22,10 +22,13 @@ namespace Univer.Desktop.UI
                     "function k(a,b){var x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}var c=Array.from(document.querySelectorAll('.univer-app-attendance-overview .univer-app-overview-score'));" +
                     "return c.map(function(n){var bg=getComputedStyle(n).backgroundColor;return n.dataset.univerBand+':'+Math.round(L(bg)*1000)+':'+k(getComputedStyle(n.querySelector('.univer-app-overview-score-value')).color,bg).toFixed(1)+':'+k(getComputedStyle(n.querySelector('.univer-app-overview-score-label')).color,bg).toFixed(1)}).join('|')})()";
         private const string ReportQaHost = "document.getElementById('univer-app-report')";
+        // Opens the first course of the journal's summary: the totals, the goal's plates and the absences are in its card.
+        private const string ReportQaCourse = "(function(){var b=document.querySelector('.univer-app-attendance-overview li button');if(b)b.click();return b?'course':''})()";
         // The goal level and the absences, on the page (both themes, wide and narrow) and on the sheet and its picture.
         // The goal is set back to none at the end: the long journal below is checked without one.
         private async Task ReportQaGoalAsync(string qa, string folder, List<string> results)
         {
+            await FixesEvalAsync(ReportQaCourse); await Task.Delay(300);
             var absences = await FixesEvalAsync("(function(){var a=document.querySelectorAll('.univer-app-attendance-absences');return a.length+'|'+(a[0]?a[0].textContent:'')})()");
             QaTrace("report-absences " + absences);
             Check(absences == "1|ПропускиБез уважительной причины2", "a course card counts the journal's «н» marks, a course without one shows none (" + absences + ")", results);
@@ -111,15 +114,17 @@ namespace Univer.Desktop.UI
                 var parts = bands.Split('|').Select(x => x.Split('~')).ToList();
                 Check(parts.Count == 6 && parts.All(x => x.Length == 3) && string.Join(",", parts.Select(x => x[0])) == "fair,low,top,low,good,fair" && parts[0][1] != parts[1][1] && parts[1][1] != parts[4][1] && parts[2][2].StartsWith("Отлично", StringComparison.Ordinal) && parts[0][2].EndsWith("Ещё 7 до 70", StringComparison.Ordinal),
                     "score chips take their band's tint and say what is left to the next mark (" + bands + ")", results);
-                var total = await FixesEvalAsync("(function(){var s=document.querySelector('.univer-app-score-total [data-univer-band]');if(!s)return '';var b=s.querySelector('.univer-app-score-bar'),f=getComputedStyle(b,'::after').backgroundColor;return s.dataset.univerBand+'|'+f+'|'+s.querySelector('.univer-app-score-next').textContent+'|'+Math.round(b.getBoundingClientRect().width)})()");
-                QaTrace("report-total " + total);
-                Check(total.StartsWith("fair|rgb(229, 184, 98)|ещё 7 до 70|72", StringComparison.Ordinal), "a course total shows its band's fill, the marks and what is left (" + total + ")", results);
                 using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "report-bands.png"), (await client.Page.CaptureScreenshotAsync()).Data);
                 var light = await FixesEvalAsync(ReportQaContrast); QaTrace("report-light " + light);
                 Check(light.Split('|').Select(x => x.Split(':')).Count(x => x.Length == 4 && double.Parse(x[2], System.Globalization.CultureInfo.InvariantCulture) >= 4.5 && double.Parse(x[3], System.Globalization.CultureInfo.InvariantCulture) >= 4.5) == 6, "every band's number and label keep 4.5:1 on its tint (" + light + ")", results);
+                // The totals stand in an open course's card: the page itself opens as a summary.
+                await FixesEvalAsync(ReportQaCourse); await Task.Delay(400);
+                var total = await FixesEvalAsync("(function(){var s=document.querySelector('.univer-app-score-total [data-univer-band]');if(!s)return '';var b=s.querySelector('.univer-app-score-bar'),f=getComputedStyle(b,'::after').backgroundColor;return s.dataset.univerBand+'|'+f+'|'+s.querySelector('.univer-app-score-next').textContent+'|'+Math.round(b.getBoundingClientRect().width)})()");
+                QaTrace("report-total " + total);
+                Check(total.StartsWith("fair|rgb(229, 184, 98)|ещё 7 до 70|72", StringComparison.Ordinal), "a course total shows its band's fill, the marks and what is left (" + total + ")", results);
                 await FixesEvalAsync("document.querySelector('.univer-app-score-total').scrollIntoView({block:'center'});'ok'"); await Task.Delay(200);
                 using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "report-total.png"), (await client.Page.CaptureScreenshotAsync()).Data);
-                await FixesEvalAsync("scrollTo(0,0);'ok'");
+                await FixesEvalAsync("document.querySelector('.univer-app-attendance-courses button').click();scrollTo(0,0);'all'"); await Task.Delay(300);
                 // A narrow window: the filter row wraps, nothing runs past the page, the button stays whole.
                 Width = 900; await Task.Delay(300);
                 var narrow = await FixesEvalAsync("(function(){var b=document.querySelector('.univer-app-attendance-report').getBoundingClientRect();return (document.documentElement.scrollWidth<=innerWidth+2)+'|'+(b.right<=innerWidth&&b.height>=36)})()");

@@ -63,6 +63,10 @@ test('a syllabus row matches the journal label by its name, a combined СРО/С
   assert.equal(matchWork(rows, 'СРО 1.').topic, 'Эссе', 'spaces and dots aside');
   assert.equal(matchWork(rows, 'СРО/СРОП 8').topic, 'Проект', 'the independent work of week 8');
   assert.equal(matchWork(rows, 'СРОП 4'), null, 'a consultation is not graded work');
+  assert.equal(matchWork(rows, 'seminar 2').topic, 'Тема 2', 'the English page names the class in English');
+  assert.equal(matchWork(rows, 'БӨЖ/БМӨЖ 8').topic, 'Проект', 'the Kazakh page');
+  assert.equal(matchWork(rows, 'IWS/IWST 8').topic, 'Проект', 'the English page');
+  assert.equal(matchWork(rows, 'lecture 2'), null);
   assert.equal(matchWork(rows, 'семинар 12'), null);
   assert.equal(matchWork(rows, 'семинар 20'), null);
   dom.window.close();
@@ -76,8 +80,8 @@ test('an open course lists its grades and absences by control period, kind and n
     'the label stands alone until the syllabus is read; an absence is a row of its own');
   await p.settle(); p.apply();
   assert.equal(p.note().dataset.state, 'ready');
-  assert.equal(p.note().textContent, 'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.');
-  assert.deepEqual(p.rows(), ['РК1 сумма 27 из 100', 'Семинар 2 19.10 Источники по истории степи 20 из 25', 'Семинар 9 23.10 в силлабусе нет такого занятия 7',
+  assert.equal(p.note().textContent, 'Темы взяты из вашего силлабуса. Где темы нет, такого занятия в силлабусе нет.', 'said once above the list, not under every grade');
+  assert.deepEqual(p.rows(), ['РК1 сумма 27 из 100', 'Семинар 2 19.10 Источники по истории степи 20 из 25', 'Семинар 9 23.10 7',
     'Семинар 3 30.10 н пропуск', 'РК2 сумма 19 из 100', 'СРО 8 05.11 Эссе о городах Великого шёлкового пути 19 из 20']);
   assert.equal(p.d.querySelector('.univer-app-work-name').title, 'семинар 2', 'the teacher\'s own label stays in the title');
   assert.ok(p.requests.includes('/student/interactive/syllabus/print/9001/2'), 'the printed syllabus is read with GET');
@@ -98,6 +102,16 @@ test('an open course lists its grades and absences by control period, kind and n
   assert.equal(p.d.querySelector('.univer-app-works'), null);
   assert.equal(p.d.querySelector('#l4').innerHTML, original, 'Original keeps the site\'s journal as it was');
   p.close();
+});
+
+test('the line above the list never promises topics the syllabus does not have', async () => {
+  const read = async titles => {
+    const p = page(); p.d.querySelectorAll('td[title]:not([title=""])').forEach((cell, i) => { cell.title = titles[i] || cell.title; });
+    p.w.__univerStudyV1.apply('ru'); p.w.__univerAttendanceV1.apply('ru'); await p.settle(); p.w.__univerAttendanceV1.apply('ru');
+    const out = [p.note().textContent, p.d.querySelectorAll('.univer-app-work-topic').length]; p.close(); return out;
+  };
+  assert.deepEqual(await read(['семинар 2', 'семинар 8']), ['Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.', 3], 'an absence is not a missing topic');
+  assert.deepEqual(await read(['семинар 21', 'семинар 9', 'семинар 3', 'СРО/СРОП 28']), ['Тем нет: таких занятий в вашем силлабусе нет.', 0]);
 });
 
 test('in English the score reads "of", and without a syllabus the grades keep their labels with an honest note', async () => {

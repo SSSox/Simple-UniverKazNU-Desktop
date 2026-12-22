@@ -91,3 +91,10 @@ test('the teacher read is bounded and aborted on release, and the next apply ask
   assert.equal(huge.d.querySelector('.univer-app-teachers'), null);
   huge.w.close();
 });
+
+test('a term the record book lists before anyone is assigned gives way to the last one with teachers', async () => {
+  const p = page(() => ok(RECBOOK.replace('</tbody></table></body>', term('3 Семестр') + row(['1', 'Химия', '5', '', '', '', '', '', '', '', '']) + '</tbody></table></body>')));
+  p.apply(); await settle(); p.apply();
+  assert.match(p.d.querySelector('.univer-app-teachers-meta').textContent, /^2 Семестр/);
+  assert.equal(p.all('.univer-app-teacher').length, 2); p.apply(false); p.w.close();
+});

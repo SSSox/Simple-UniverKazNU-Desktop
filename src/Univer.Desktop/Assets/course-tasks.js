@@ -116,10 +116,13 @@
 
     // Dates: "30.10.2026" (task lists) or "26.10.2026 00:00-30.10.2026 23:00" (the task itself).
     function date(value, endOfDay) {
-        var m = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(value || '');
-        if (!m) return null;
-        return m[4] ? new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]) : endOfDay ? new Date(+m[3], m[2] - 1, +m[1], 23, 59, 59) : new Date(+m[3], m[2] - 1, +m[1]);
+        var found = common.stamps(value)[0]; return found ? edge(found, endOfDay) : null;
     }
+    function edge(found, endOfDay) {
+        var at = found.at; return endOfDay && !found.timed ? new Date(at.getFullYear(), at.getMonth(), at.getDate(), 23, 59, 59) : at;
+    }
+    // «26.10.2026 00:00-30.10.2026 23:00» as [start, end], or null.
+    function span(text) { var two = common.stamps(text); return two.length === 2 ? [edge(two[0]), edge(two[1], true)] : null; }
     function short(when, withYear) {
         var pad = function (n) { return (n < 10 ? '0' : '') + n; };
         var day = pad(when.getDate()) + '.' + pad(when.getMonth() + 1) + (withYear ? '.' + when.getFullYear() : '');
@@ -143,10 +146,9 @@
     function at(value) { return value ? new Date(value) : null; }
     // The site marks the current week with .normal; a week whose period contains today counts too.
     function weekRow(row) {
-        var period = /(\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2})?)\s*[-–]\s*(\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2})?)/.exec(clean(row.cells[2]));
-        var now = Date.now(), end = period ? +date(period[2], true) : 0;
+        var period = span(clean(row.cells[2])), now = Date.now(), end = period ? +period[1] : 0;
         return {id:row.id, number:number(row.cells[1]) || +row.id, tasks:number(row.cells[4]), end:end,
-            current:row.classList.contains('normal') || (!!period && date(period[1]) <= now && now < end)};
+            current:row.classList.contains('normal') || (!!period && period[0] <= now && now < end)};
     }
     function readTasks(url, week, run, cache, lang, force) {
         if (!url) return Promise.reject(new Error('route'));
@@ -512,8 +514,7 @@
         card.appendChild(element('h2', 'univer-app-task-name', name.value));
         var facts = element('div', 'univer-app-task-facts');
         if (when) {
-            var range = /(\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2})?)\s*-\s*(\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2})?)/.exec(when.value);
-            var info2 = range ? status(date(range[1]), date(range[2], true), true) : null;
+            var range = span(when.value), info2 = range ? status(range[0], range[1], true) : null;
             if (info2 && info2.label) { var due = element('span', 'univer-app-task-status', info2.label); due.dataset.state = info2.state; facts.appendChild(due); }
             facts.appendChild(fact(when.label, when.value.replace(/\s*-\s*/, ' – ')));
         }

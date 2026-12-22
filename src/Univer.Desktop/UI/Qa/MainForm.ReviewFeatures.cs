@@ -30,7 +30,7 @@ namespace Univer.Desktop.UI
                     await Task.Delay(150); await SaveReviewCaptureAsync(Path.Combine(output, prefix + "-attendance-subject-wide.png"));
                     var courseWidth = Width; Width = 900; await Task.Delay(150);
                     await SaveReviewCaptureAsync(Path.Combine(output, prefix + "-attendance-subject-narrow.png")); Width = courseWidth;
-                    await AutomationController.EvaluateAsync(main, "document.querySelector('.univer-app-attendance-courses button').click();'all courses'");
+                    // The filter belongs to an open course, so the last one stays open (the page itself opens as a summary).
                     await AutomationController.EvaluateAsync(main, "document.querySelector('.univer-app-attendance-filters [data-kind=seminar]').click();'seminars'");
                     var filtering = await AutomationController.EvaluateAsync(main, "JSON.stringify({otherSectionsHidden:Array.from(document.querySelectorAll('.univer-app-attendance-part[hidden]')).every(n=>n.getBoundingClientRect().height===0),overallVisible:Array.from(document.querySelectorAll('.univer-app-attendance-overall')).every(n=>n.getBoundingClientRect().height>0),summariesOnlySeminars:Array.from(document.querySelectorAll('.univer-app-attendance-summary strong')).every(n=>n.textContent==='Семинары'),hiddenSections:document.querySelectorAll('.univer-app-attendance-part[hidden]').length})");
                     File.AppendAllText(report, "FEATURE lesson filter " + filtering + "\n");

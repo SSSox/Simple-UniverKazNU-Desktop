@@ -6,22 +6,51 @@
     var selected='all', language='ru', state=null;
     var courseKey='univer.desktop.attendance-course.v1:'+location.pathname, selectedCourse='all';
     var hidden=new Map(), labels=new Map(), marked=new Map(), owned=[], identities=new WeakMap(), sequence=0;
-    // The user's own choice per course; without one, details open only when a single course is shown. Nothing of it is
-    // stored (the owner's choice): every visit starts with all courses and all classes, each course as its summary. The
+    // The user's own choice per course; an opened course starts with its class log shown. Nothing of it is stored (the
+    // owner's choice): every visit starts with the summary of all courses. The
     // one course a home-page row asks for (overview.js) is read once and removed; choices kept by earlier versions go too.
     var expanded=new Map(), focusToggle=null, gridOpen=new Map(), focusGrid=null;
     try {
-        var course=sessionStorage.getItem(courseKey); if (course && course.length<=1000) selectedCourse=course;
+        var course=sessionStorage.getItem(courseKey);
+        // F5, or Back from another page, returns to the course that was open: the mark chooseCourse left in this entry of the
+        // history says which. Without it the first Back afterwards would do nothing the student can see.
+        if (!course) { var mark=history.state?.univerCourse; if (typeof mark==='string') course=mark; }
+        if (course && course.length<=1000) selectedCourse=course;
         sessionStorage.removeItem(courseKey); sessionStorage.removeItem('univer.desktop.attendance-kind.v1');
     } catch (_) {}
     function courseText() {
-        return language==='en'?{label:'Courses',all:'All',empty:'No classes yet'}:
-            language==='kz'?{label:'Пәндер',all:'Барлығы',empty:'Сабақтар әлі жоқ'}:{label:'Предметы',all:'Все',empty:'Занятия пока не добавлены'};
+        return language==='en'?{label:'Courses',all:'All courses',empty:'No classes yet',open:'Open the class log',exam:'Exam',total:'Course total',source:'From the attestation page',fromAttestation:'The journal still shows 0 here; these marks are from the attestation page'}:
+            language==='kz'?{label:'Пәндер',all:'Барлық пәндер',empty:'Сабақтар әлі жоқ',open:'Сабақтар журналын ашу',exam:'Емтихан',total:'Пән бойынша қорытынды',source:'Аттестация бетінен алынды',fromAttestation:'Журналда әлі 0 тұр, бұл баллдар аттестация бетінен алынды'}:
+            {label:'Предметы',all:'Все предметы',empty:'Занятия пока не добавлены',open:'Открыть журнал занятий',exam:'Экзамен',total:'Итог по предмету',source:'По данным аттестации',fromAttestation:'В журнале пока стоит 0, эти баллы взяты из аттестации'};
     }
+    /* What the attestation page adds to a course (overview.js attested): the marks the journal still shows as 0, and once
+       the exam is graded the exam, the site's total and its letter. Asked once per document, kept in memory only. */
+    var answers=new Map(), askedTerm='', answerRound=0;
+    function periodsOf(group) {
+        var known=answers.get(group.token); if (known) return known.scores;
+        return group.overall?scores(clean(group.overall)):[];
+    }
+    function finalOf(group) { return answers.get(group.token)?.final||null; }
+    function askAttestation(groups) {
+        var ask=window.__univerOverviewV1?.attested, term=location.pathname.match(/^\/student\/attendance\/full\/?(\d{4}\/\d)?\/?$/);
+        if (typeof ask!=='function'||!term) return;
+        var courses=groups.filter(group=>group.heading&&group.overall).map(group=>({name:group.name,token:group.token,scores:scores(clean(group.overall))}));
+        // The page's own totals are a part of the question: new totals are asked about again, the answer read once.
+        var key=language+'|'+courses.map(c=>c.token+c.scores.map(x=>x.value).join(',')).join(';'); if (askedTerm===key) return;
+        askedTerm=key;
+        Promise.resolve(ask(courses,term[1]||'',language)).then(list=>{
+            if (!state||askedTerm!==key) return;
+            var next=new Map(); (list||[]).forEach(c=>{ if (c.final||c.attested) next.set(c.token,{scores:c.scores,final:c.final||null,attested:!!c.attested}); });
+            if (!next.size&&!answers.size) return;
+            answers=next; answerRound++; apply(language);
+        },()=>{});
+    }
+    // With two or more courses and none chosen the page is the summary alone: one row per course, which opens that course.
+    function listed(groups) { return selectedCourse==='all'&&groups.filter(group=>group.heading).length>1; }
     function text() {
-        return language==='en' ? {all:'All classes', lecture:'Lectures', seminar:'Seminars', sro:'Independent work', filter:'Class type', totals:'Totals by class type', overall:'Overall course total', empty:'No classes of this type', ungraded:'No grades yet', note:'The overall course total includes every class type.', lectureLabel:'Lecture', seminarLabel:'Seminar', sroLabel:'Independent work', overview:'Course summary', showDetails:'Show class log', hideDetails:'Hide class log', kind:'Class type', total:'Total', outOf:'of', works:'Grades by class', workNote:'Topics come from your syllabus by class number. The journal does not list them.', workPending:'Looking up topics in your syllabus…', workNone:'No topics: your syllabus was not found.', workMissing:'not in the syllabus', workMissed:'absent', workExcused:'with a valid reason', periodSum:'total', showGrid:'Show journal grid', hideGrid:'Hide journal grid'} :
-            language==='kz' ? {all:'Барлық сабақтар', lecture:'Дәрістер', seminar:'Семинарлар', sro:'СӨЖ', filter:'Сабақ түрі', totals:'Сабақ түрлері бойынша қорытынды', overall:'Пән бойынша жалпы қорытынды', empty:'Бұл түрдегі сабақтар жоқ', ungraded:'Бағалар әлі қойылмаған', note:'Пән бойынша жалпы қорытынды сабақтардың барлық түрін қамтиды.', lectureLabel:'Дәріс', seminarLabel:'Семинар', sroLabel:'СӨЖ', overview:'Пәндер бойынша қорытынды', showDetails:'Сабақ журналын көрсету', hideDetails:'Сабақ журналын жасыру', kind:'Сабақ түрі', total:'Барлығы', outOf:'/', works:'Сабақтар бойынша бағалар', workNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды. Журналда олар жоқ.', workPending:'Силлабусыңыздан тақырыптар ізделуде…', workNone:'Тақырып жоқ: силлабусыңыз табылмады.', workMissing:'силлабуста бұл сабақ жоқ', workMissed:'қатыспады', workExcused:'дәлелді себеппен', periodSum:'жиыны', showGrid:'Журнал торын көрсету', hideGrid:'Журнал торын жасыру'} :
-            {all:'Все занятия', lecture:'Лекции', seminar:'Семинары', sro:'СРО', filter:'Тип занятий', totals:'Итоги по видам занятий', overall:'Общий итог предмета', empty:'Нет занятий этого вида', ungraded:'Оценки пока не выставлены', note:'Общий итог предмета учитывает все виды занятий.', lectureLabel:'Лекция', seminarLabel:'Семинар', sroLabel:'СРО / СРОП', overview:'Сводка по предметам', showDetails:'Показать журнал занятий', hideDetails:'Скрыть журнал занятий', kind:'Вид занятий', total:'Итого', outOf:'из', works:'Оценки по занятиям', workNote:'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.', workPending:'Ищу темы в вашем силлабусе…', workNone:'Тем нет: ваш силлабус не найден.', workMissing:'в силлабусе нет такого занятия', workMissed:'пропуск', workExcused:'по уважительной причине', periodSum:'сумма', showGrid:'Показать сетку журнала', hideGrid:'Скрыть сетку журнала'};
+        return language==='en' ? {all:'All classes', lecture:'Lectures', seminar:'Seminars', sro:'Independent work', filter:'Class type', totals:'Totals by class type', overall:'Overall course total', empty:'No classes of this type', ungraded:'No grades yet', note:'The overall course total includes every class type.', lectureLabel:'Lecture', seminarLabel:'Seminar', sroLabel:'Independent work', overview:'Course summary', showDetails:'Show class log', hideDetails:'Hide class log', kind:'Class type', total:'Total', outOf:'of', works:'Grades by class', workNote:'Topics come from your syllabus by class number. The journal does not list them.', workPending:'Looking up topics in your syllabus…', workNone:'No topics: your syllabus was not found.', workGaps:'Topics come from your syllabus. Where a grade has none, the syllabus does not list that class.', workOther:'No topics: your syllabus does not list these classes.', workMissed:'absent', workExcused:'with a valid reason', periodSum:'total', showGrid:'Show journal grid', hideGrid:'Hide journal grid'} :
+            language==='kz' ? {all:'Барлық сабақтар', lecture:'Дәрістер', seminar:'Семинарлар', sro:'СӨЖ', filter:'Сабақ түрі', totals:'Сабақ түрлері бойынша қорытынды', overall:'Пән бойынша жалпы қорытынды', empty:'Бұл түрдегі сабақтар жоқ', ungraded:'Бағалар әлі қойылмаған', note:'Пән бойынша жалпы қорытынды сабақтардың барлық түрін қамтиды.', lectureLabel:'Дәріс', seminarLabel:'Семинар', sroLabel:'СӨЖ', overview:'Пәндер бойынша қорытынды', showDetails:'Сабақ журналын көрсету', hideDetails:'Сабақ журналын жасыру', kind:'Сабақ түрі', total:'Барлығы', outOf:'/', works:'Сабақтар бойынша бағалар', workNote:'Тақырыптар силлабусыңыздан сабақ нөмірі бойынша алынды. Журналда олар жоқ.', workPending:'Силлабусыңыздан тақырыптар ізделуде…', workNone:'Тақырып жоқ: силлабусыңыз табылмады.', workGaps:'Тақырыптар силлабусыңыздан алынды. Тақырыбы жоқ сабақ силлабуста көрсетілмеген.', workOther:'Тақырып жоқ: силлабусыңызда мұндай сабақтар көрсетілмеген.', workMissed:'қатыспады', workExcused:'дәлелді себеппен', periodSum:'жиыны', showGrid:'Журнал торын көрсету', hideGrid:'Журнал торын жасыру'} :
+            {all:'Все занятия', lecture:'Лекции', seminar:'Семинары', sro:'СРО', filter:'Тип занятий', totals:'Итоги по видам занятий', overall:'Общий итог предмета', empty:'Нет занятий этого вида', ungraded:'Оценки пока не выставлены', note:'Общий итог предмета учитывает все виды занятий.', lectureLabel:'Лекция', seminarLabel:'Семинар', sroLabel:'СРО / СРОП', overview:'Сводка по предметам', showDetails:'Показать журнал занятий', hideDetails:'Скрыть журнал занятий', kind:'Вид занятий', total:'Итого', outOf:'из', works:'Оценки по занятиям', workNote:'Темы взяты из вашего силлабуса по номеру занятия. В журнале их нет.', workPending:'Ищу темы в вашем силлабусе…', workNone:'Тем нет: ваш силлабус не найден.', workGaps:'Темы взяты из вашего силлабуса. Где темы нет, такого занятия в силлабусе нет.', workOther:'Тем нет: таких занятий в вашем силлабусе нет.', workMissed:'пропуск', workExcused:'по уважительной причине', periodSum:'сумма', showGrid:'Показать сетку журнала', hideGrid:'Скрыть сетку журнала'};
     }
     // Server totals read as "РК1 (100): 51 РК2 (100): 0"; each control period becomes a score tile.
     function scores(value) {
@@ -29,14 +58,8 @@
         while ((match=pattern.exec(value))) found.push({label:match[1].replace(/\s+/g,''),max:match[2]||'',value:match[3]||''});
         return found;
     }
-    // The same chip the home screen shows, so a grade looks alike wherever it is read.
-    function gradeChips(list) {
-        var box=document.createElement('span'); box.className='univer-app-overview-scores';
-        list.forEach(item=>box.appendChild(common.scoreChip(item,language,true)));
-        return box;
-    }
     function absenceText() { return language==='en'?{label:'Absences',lecture:'lectures',seminar:'seminars',sro:'independent work',other:'other',unexcused:'Without a valid reason',excused:'With a valid reason',term:'Absences this term'}:language==='kz'?{label:'Қатыспаған сабақтар',lecture:'дәріс',seminar:'семинар',sro:'СӨЖ',other:'басқа',unexcused:'Дәлелсіз себеппен',excused:'Дәлелді себеппен',term:'Семестрдегі қатыспаған сабақтар'}:{label:'Пропуски',lecture:'лекции',seminar:'семинары',sro:'СРО',other:'другие',unexcused:'Без уважительной причины',excused:'По уважительной причине',term:'Пропуски за семестр'}; }
-    // Absences are the journal's own marks in a class's date cells: «н» without a valid reason, EXCUSED with one (the
+    // Absences are the journal's own marks in a class's date cells: «н» («ж», «n») without a valid reason, EXCUSED with one (the
     // owner's answer of 28 November 2026; the journal itself showed only «н» that day). Anything else in a cell is not counted.
     var EXCUSED=/^(нб|ну)$/i;
     function absences(table) {
@@ -45,7 +68,7 @@
             if (cell.tagName!=='TD') return;
             var mark=clean(cell);
             // The cell shows which it is in the class log too.
-            if (/^н$/i.test(mark)) { count.missed++; markCell(cell,'univer-app-absent'); }
+            if (common.missed(mark)) { count.missed++; markCell(cell,'univer-app-absent'); }
             else if (EXCUSED.test(mark)) { count.excused++; markCell(cell,'univer-app-excused'); }
         }));
         return count;
@@ -160,7 +183,7 @@
                 var number=document.createElement('span'); number.textContent=d; cell.appendChild(number);
                 var marks=document.createElement('span'); marks.className='univer-app-calendar-marks'; marks.setAttribute('aria-hidden','true');
                 if (g) { var dot=document.createElement('i'); dot.dataset.kind='grade'; dot.textContent=String(g); marks.appendChild(dot); }
-                if (a) { var miss=document.createElement('i'); miss.dataset.kind='absent'; miss.textContent='н'; marks.appendChild(miss); }
+                if (a) { var miss=document.createElement('i'); miss.dataset.kind='absent'; miss.textContent=here.find(x=>x.item.absent).item.value; marks.appendChild(miss); }
                 cell.appendChild(marks);
                 cell.addEventListener('click',(k=>()=>{ calendarView.day=k; showCalendar(model()); })(key));
                 grid.appendChild(cell);
@@ -195,7 +218,8 @@
     // A period's name without its "(100)".
     function periodKey(value) { return value.replace(/\s*\(.*$/,'').replace(/\s+/g,''); }
     // Rows are class types, columns the control periods, the last row the course total: one number per place.
-    function scoreTable(columns,rows,periods) {
+    // Once the course has its final mark, what is left to the next mark of a control period helps no one and is not said.
+    function scoreTable(columns,rows,periods,finished) {
         var table=document.createElement('div'); table.className='univer-app-score-table'; table.setAttribute('role','table'); table.setAttribute('aria-label',text().totals);
         table.style.setProperty('--univer-columns',String(columns.length));
         var head=document.createElement('div'); head.className='univer-app-score-head'; head.setAttribute('role','row');
@@ -227,10 +251,11 @@
                 if (isFinite(ratio)) { var bar=document.createElement('span'); bar.className='univer-app-score-bar'; bar.setAttribute('aria-hidden','true'); bar.style.setProperty('--univer-score',(Math.round(Math.max(0,Math.min(1,ratio))*1000)/10)+'%'); score.appendChild(bar); }
                 // The course total out of 100 shows its band and what is left to the next mark.
                 if (level) {
-                    var note=common.bandNote(level,language), next=document.createElement('span'); next.className='univer-app-score-next'; next.setAttribute('aria-hidden','true'); next.textContent=note; score.appendChild(next);
+                    score.dataset.univerBand=level.band; said+='. '+common.bandWords(language)[level.band];
+                    var note=finished?common.bandWords(language)[level.band]:common.bandNote(level,language), next=document.createElement('span'); next.className='univer-app-score-next'; next.setAttribute('aria-hidden','true'); next.textContent=note; score.appendChild(next);
                     // What is left is the part a parent looks for: it stands out; a reached goal or the top band is plain.
-                    if (level.next) next.dataset.univerLeft='true';
-                    score.dataset.univerBand=level.band; said+='. '+common.bandWords(language)[level.band]+(level.next||level.reached?', '+note:'');
+                    if (level.next&&!finished) next.dataset.univerLeft='true';
+                    if (!finished&&(level.next||level.reached)) said+=', '+note;
                 }
                 score.setAttribute('aria-label',said);
                 total.appendChild(score);
@@ -293,9 +318,14 @@
     function hasWorks(group) { return group.lessons.some(lesson=>lesson.tables.some(table=>Array.from(table.querySelectorAll('td[title]')).some(graded))); }
     // In the reading layout an open course shows its list first; the site's grid waits behind a button (Original: as it was).
     function hasRows(group) { return group.lessons.some(lesson=>lesson.tables.some(table=>ownRows(table).some(row=>Array.from(row.cells).some(cell=>absent(cell)||graded(cell))))); }
+    // Classes the syllabus does not number are said once above the list, not under every grade.
+    function workSource(group,plan,t) {
+        var given=group.lessons.flatMap(lesson=>lesson.tables.flatMap(table=>worksOf(table,lesson.type))).filter(item=>!item.absent), known=given.filter(item=>window.__univerSyllabusV1?.matchWork?.(plan.entries,item.label)).length;
+        return known===given.length?t.workNote:known?t.workGaps:t.workOther;
+    }
     function gridHidden(group) { return !!group.heading&&!gridOpen.get(group.token)&&hasRows(group); }
     // An absence is a row of the list too: the journal's «н» (or an excused mark) in a class's date cell.
-    function absent(cell) { var mark=cell.tagName==='TD'?clean(cell):''; return /^н$/i.test(mark)?'missed':EXCUSED.test(mark)?'excused':''; }
+    function absent(cell) { var mark=cell.tagName==='TD'?clean(cell):''; return common.missed(mark)?'missed':EXCUSED.test(mark)?'excused':''; }
     function worksOf(table,type) {
         var rows=ownRows(table), grid=[], found=[];
         rows.forEach((row,r)=>{
@@ -336,10 +366,9 @@
         var date=document.createElement('span'); date.className='univer-app-work-date'; date.textContent=item.date;
         head.append(name,date); main.appendChild(head);
         var entry=!item.absent&&plan.state==='ready'?window.__univerSyllabusV1?.matchWork?.(plan.entries,item.label):null;
-        if (plan.state==='ready' && !item.absent) {
+        if (entry) {
             var topic=document.createElement('span'); topic.className='univer-app-work-topic';
-            if (entry) { topic.textContent=entry.topic.length>220?entry.topic.slice(0,220).replace(/\s+\S*$/,'')+'…':entry.topic; topic.title=entry.topic; }
-            else { topic.textContent=t.workMissing; topic.dataset.missing='true'; }
+            topic.textContent=entry.topic.length>220?entry.topic.slice(0,220).replace(/\s+\S*$/,'')+'…':entry.topic; topic.title=entry.topic;
             main.appendChild(topic);
         }
         var score=document.createElement('span'); score.className='univer-app-work-score';
@@ -632,7 +661,8 @@
     // score yet: what the exam calculator needs from the journal itself.
     function examInput(group) {
         if (!group.heading||!group.formula||!group.overall) return null;
-        var periods=scores(clean(group.overall)), find=n=>periods.find(p=>new RegExp('^(?:РК|АБ|RK)'+n+'$','i').test(p.label)&&p.max==='100');
+        if (finalOf(group)) return null;
+        var periods=periodsOf(group), find=n=>periods.find(p=>new RegExp('^(?:РК|АБ|RK)'+n+'$','i').test(p.label)&&p.max==='100');
         if (periods.some(p=>/^(?:Экз|Exam|Емтих)/i.test(p.label)&&Number(p.value)>0)) return null;
         var a=find(1), b=find(2);
         return a&&b&&Number(a.value.replace(',','.'))>0&&Number(b.value.replace(',','.'))>0?{rk1:a.value,rk2:b.value}:null;
@@ -658,6 +688,24 @@
         var how=document.createElement('p'); how.className='univer-app-exam-need-how'; how.textContent=common.examHow(found.share,language);
         box.append(title,list,how); return box;
     }
+    // A finished course: the exam and the course total with the site's letter, in the place of the exam calculator.
+    function finalBlock(final) {
+        var t=courseText(), box=document.createElement('div'); box.className='univer-app-exam-need univer-app-course-final'; box.setAttribute('role','group'); box.setAttribute('aria-label',t.total);
+        var list=document.createElement('ul'); list.className='univer-app-exam-need-list';
+        [[t.exam,final.exam,''],[t.total,final.total,final.letter]].forEach(part=>{
+            var line=document.createElement('li'), level=common.band(part[1],'100');
+            var bad=common.failed(part[2]), words=common.bandWords(language);
+            if (level) line.dataset.univerBand=bad?'low':level.band;
+            var name=document.createElement('span'); name.className='univer-app-exam-need-name'; name.textContent=part[0]+(part[2]&&level?' · '+words[bad?'failed':level.band].toLocaleLowerCase():'');
+            var value=document.createElement('b'); value.className='univer-app-exam-need-value'; value.textContent=part[1]+' '+text().outOf+' 100';
+            line.append(name,value);
+            if (part[2]) { var letter=document.createElement('span'); letter.className='univer-app-course-letter'; letter.textContent=part[2]; value.appendChild(letter); }
+            list.appendChild(line);
+        });
+        var how=document.createElement('p'); how.className='univer-app-exam-need-how';
+        var link=document.createElement('a'); link.href='/student/attestation/'+(location.pathname.match(/\/full\/(\d{4}\/\d)\/?$/)?.[1]||''); link.textContent=t.source; how.appendChild(link);
+        box.append(list,how); return box;
+    }
     function summary(group,open) {
         var box=document.createElement('section'); box.className='univer-app-attendance-summary';
         var body=document.createElement('div'); body.className='univer-app-summary-body';
@@ -665,7 +713,7 @@
         if (group.overall && selected!=='all') setHidden(boundary(group.overall),true);
         var periods=[];
         if (group.overall && selected==='all') {
-            periods=scores(clean(group.overall));
+            periods=periodsOf(group);
             // The visible copy is passive text. Original restores the unchanged server nodes in their original place.
             setHidden(boundary(group.overall),true);
         }
@@ -692,7 +740,7 @@
         rows.forEach(row=>row.values.forEach((entry,key)=>{
             if (!columns.some(c=>c.key===key)) columns.push({key,label:key,max:entry.period.match(/\(\s*(\d+(?:[.,]\d+)?)\s*\)/)?.[1]||''});
         }));
-        if (columns.length) body.appendChild(scoreTable(columns,rows,periods));
+        if (columns.length) body.appendChild(scoreTable(columns,rows,periods,!!finalOf(group)));
         else rows.forEach(item=>{
             var row=document.createElement('div'); row.className='univer-app-type-row'; row.dataset.kind=item.type;
             var label=document.createElement('span'); label.className='univer-app-type-label'; label.textContent=text()[item.type]; row.appendChild(label);
@@ -700,7 +748,9 @@
             body.appendChild(row);
         });
         // What the exam needs for each mark, under the totals (all class types only: it is about the course total).
-        var exam=selected==='all'?examFor(group):null; if (exam) body.appendChild(examBlock(exam));
+        if (selected==='all'&&answers.get(group.token)?.attested) { var taken=document.createElement('p'); taken.className='univer-app-attendance-taken'; taken.textContent=courseText().fromAttestation; body.appendChild(taken); }
+        var final=selected==='all'?finalOf(group):null, exam=selected==='all'?examFor(group):null;
+        if (final) body.appendChild(finalBlock(final)); else if (exam) body.appendChild(examBlock(exam));
         // Anything the server wrote that is not a recognised period stays readable as its own line.
         if (group.overall && selected==='all' && !periods.length) { var value=document.createElement('p');value.className='univer-app-attendance-overall-value';value.textContent=clean(group.overall);body.appendChild(value); }
         // Absences of the shown class types: hidden when both are zero; otherwise only non-zero kinds as tinted pills.
@@ -726,7 +776,7 @@
         // Where the topics under the grades come from; shown only while the class log is open.
         if (group.heading && hasWorks(group)) {
             var plan=planFor(group), t=text(), source=document.createElement('p'); source.className='univer-app-work-note'; source.dataset.state=plan.state;
-            source.textContent=plan.state==='ready'?t.workNote:plan.state==='pending'?t.workPending:t.workNone;
+            source.textContent=plan.state==='ready'?workSource(group,plan,t):plan.state==='pending'?t.workPending:t.workNone;
             box.appendChild(source);
         }
         if (group.heading && hasRows(group)) {
@@ -746,17 +796,12 @@
         if (group.heading && group.lessons.length && selected==='all') {
             var toggle=document.createElement('button'); toggle.type='button'; toggle.className='univer-app-attendance-details-toggle';
             toggle.setAttribute('aria-expanded',String(open)); toggle.textContent=open?text().hideDetails:text().showDetails;
-            // The card keeps its header, totals and footer in place while opening and closing. Opening widens the card and
-            // slides its neighbours in the grid (with scroll compensation so the button stays put) while the journal rows
-            // unfold below; closing folds the rows shut first, then narrows the card back into its column.
+            // The card keeps its header, totals and footer in place, and the button its place in the window: opening
+            // unfolds the journal rows below, closing folds them shut before they are hidden.
             toggle.addEventListener('click',event=>{
                 var motion=window.__univerMotionUI, animate=event.detail>0, token=group.token, leaving=closing.get(token);
-                var card=group.start?.tagName==='TR'?group.start:null, grid=card?.parentElement||null;
                 var moving=animate&&!!motion&&window.__univerMotion!==false&&!motion.reduced?.();
-                var place=(mutate,settings)=>{
-                    if (moving&&grid&&motion.reflow) { var made; motion.reflow(grid,()=>{ made=mutate(); },Object.assign({anchor:toggle},settings)); return made; }
-                    return compensate(toggle,mutate);
-                };
+                var place=mutate=>compensate(toggle,mutate);
                 if (leaving) {
                     closing.delete(token); expanded.set(token,true); toggle.setAttribute('aria-expanded','true'); toggle.textContent=text().hideDetails;
                     var heights=moving?leaving.map(row=>row.getBoundingClientRect().height):null;
@@ -794,8 +839,8 @@
                     closing.set(token,shown);
                     // The rows fold at one pace, set by the whole log's height (the shared fold pace).
                     var distance=shown.reduce((sum,row)=>sum+row.getBoundingClientRect().height,0);
-                    // A folded row stays out of the layout until the card's change: its run ends before the others are
-                    // measured, and a row back at its full height would throw the courses below down and slide them up again.
+                    // A folded row stays out of the layout until the last one is folded: back at its full height it would
+                    // throw what is below down and up again.
                     shown.forEach(row=>motion.collapse(row,()=>{
                         if (closing.get(token)!==shown) return;
                         shutRow(row); row.style.setProperty('display','none','important');
@@ -803,43 +848,20 @@
                     },{distance}));
                     return;
                 }
-                // The rows stay shut while the grid slides (so the courses below are not moved twice) and grow in the next
-                // frame after the layout adapter's pass, so the height they grow to is final and matches the card's width.
-                // Capture afterCard inside the layout mutation before reflow installs its backwards-filled width animation.
-                var beforeCard=moving&&card?card.getBoundingClientRect():null, afterCard=null;
-                var scrollBefore=window.scrollY||window.pageYOffset||0;
-                var ease=motion?.easing||'cubic-bezier(.45,0,.25,1)', widthDur=300;
-                place(()=>{
-                    change();
-                    if (moving) {
-                        journalOf(token).forEach(shutRow);
-                        if (card) afterCard=card.getBoundingClientRect();
-                    }
-                },{duration:widthDur,easing:ease});
-                var scrollAfter=window.scrollY||window.pageYOffset||0;
-                var cardAnim=moving&&card?.getAnimations?card.getAnimations().slice(-1)[0]:null;
+                // The rows wait shut and grow in the next frame, after the layout adapter's pass, so the height they grow
+                // to is final.
+                var ease=motion?.easing||'cubic-bezier(.45,0,.25,1)';
+                place(()=>{ change(); if (moving) journalOf(token).forEach(shutRow); });
                 if (moving) {
                     var nonce=++openSeq; pendingOpen.set(token,nonce);
-                    Promise.resolve().then(()=>(window.requestAnimationFrame||setTimeout)(()=>{
+                    Promise.resolve().then(()=>common.frame(()=>{
                         if (pendingOpen.get(token)!==nonce || !expanded.get(token) || closing.has(token)) return;
                         pendingOpen.delete(token);
                         var grow=journalOf(token).filter(row=>shut.has(row)); grow.forEach(unshutRow);
                         var distance=grow.reduce((sum,row)=>sum+row.getBoundingClientRect().height,0);
                         var dur=motion.span?motion.span(distance):240;
-                        var widened=beforeCard&&afterCard&&beforeCard.width>0&&afterCard.width-beforeCard.width>=1;
-                        var dx=widened?beforeCard.left-afterCard.left:0;
-                        var bottomOf=r=>typeof r.bottom==='number'?r.bottom:r.top+r.height;
-                        var dy=widened?bottomOf(beforeCard)-(bottomOf(afterCard)-(scrollAfter-scrollBefore)):0;
                         grow.forEach(row=>{
-                            motion.resize(row,1,{distance});
-                            if (widened && row.animate) {
-                                var shift=Math.abs(dx)>=1||Math.abs(dy)>=1?(Math.abs(dy)>=1?'translate('+dx+'px,'+dy+'px)':'translateX('+dx+'px)'):'none';
-                                var from={maxWidth:beforeCard.width+'px',transform:shift,opacity:0.2}, to={maxWidth:afterCard.width+'px',transform:'none',opacity:1};
-                                var anim=row.animate([from,to],{duration:widthDur,easing:ease,fill:'backwards'});
-                                if (anim && cardAnim && typeof cardAnim.startTime==='number') { try { anim.startTime=cardAnim.startTime; } catch (_) {} }
-                                trackRowAnim(row,anim);
-                            }
-                            else motion.reveal(row,'content');
+                            motion.resize(row,1,{distance}); motion.reveal(row,'content');
                             var room=row.hasAttribute('data-univer-journal-end')&&row.animate?getComputedStyle(row).marginBottom:'';
                             if (parseFloat(room)>0) trackRowAnim(row,row.animate([{marginBottom:'0px'},{marginBottom:room}],{duration:dur,easing:ease}));
                         });
@@ -852,7 +874,7 @@
             box.appendChild(toggle);
             if (focusToggle===group.token) { focusToggle=null; box.dataset.univerFocus='true'; }
         }
-        // A closed course is a card: the totals sit inside its heading cell, so the cards can stand side by side.
+        // The course is a card: its totals sit inside its heading cell.
         // Without the reading heading the totals stay in their own row, as before.
         box.dataset.open=String(open);
         var header=courseHeader(group.heading);
@@ -860,44 +882,83 @@
         return insertAfterCell(group.heading||group.lessons[0].cell,box);
     }
     function overview(groups) {
-        var list=state.overview, courses=groups.filter(group=>group.heading);
-        list.replaceChildren(); list.hidden=selectedCourse!=='all'||courses.length<2||selected!=='all';
+        var list=state.overview;
+        list.replaceChildren(); list.hidden=!listed(groups);
         if (list.hidden) return;
         var title=document.createElement('p'); title.className='univer-app-attendance-overview-title'; title.textContent=text().overview;
+        // What the colours of the numbers mean, in one line.
+        var words=common.bandWords(language), scale=document.createElement('p'); scale.className='univer-app-attendance-legend';
+        ['low','fair','good','top'].forEach(name=>{ var item=document.createElement('span'); item.dataset.univerBand=name; item.textContent=common.bandRange(name)+' '+words[name].toLocaleLowerCase(); scale.appendChild(item); });
         var rows=document.createElement('ul'); rows.className='univer-app-attendance-overview-list';
-        courses.forEach(group=>{
-            var row=document.createElement('li');
-            var name=document.createElement('button'); name.type='button'; name.className='univer-app-attendance-overview-name'; name.textContent=group.name;
-            name.addEventListener('click',event=>chooseCourse(group.token,event)); row.appendChild(name);
-            var periods=group.overall?scores(clean(group.overall)):[];
-            if (periods.length) row.appendChild(gradeChips(periods));
+        groups.filter(group=>group.heading).forEach(group=>{
+            var row=document.createElement('li'), main=document.createElement('div'); main.className='univer-app-overview-course-main';
+            // The whole row opens the course: the button's own area covers it (desktop.js).
+            var name=document.createElement('button'); name.type='button'; name.className='univer-app-attendance-overview-name'; name.textContent=group.name; name.title=courseText().open; name.dataset.course=group.token;
+            name.addEventListener('click',event=>chooseCourse(group.token,event)); main.appendChild(name); row.appendChild(main);
+            // The same marks as on the home page (overview.js), so a grade looks alike wherever it is read.
+            var periods=periodsOf(group), shown=periods.length?window.__univerOverviewV1.marks({scores:periods,final:finalOf(group)},language):null;
+            if (shown) {
+                if (shown.parts) { var parts=document.createElement('span'); parts.className='univer-app-overview-course-parts'; parts.textContent=shown.parts; main.appendChild(parts); }
+                row.appendChild(shown.chips);
+            }
             else { var none=document.createElement('span'); none.className='univer-app-attendance-overview-empty'; none.textContent=group.overall?clean(group.overall):text().ungraded; row.appendChild(none); }
             rows.appendChild(row);
         });
-        list.append(title,rows);
+        list.append(title,scale,rows);
     }
     // Every course as the grade summary (grade-report.js) shows it: its name and the server's control periods, or the
     // server's own words when it wrote no period.
     function reportCourses(groups) {
         return groups.filter(group=>group.heading).map(group=>{
-            var periods=group.overall?scores(clean(group.overall)):[];
-            return {name:group.name,periods:periods.map(p=>({label:p.label,max:p.max,value:p.value})),note:!periods.length&&group.overall?clean(group.overall):'',absences:missed(group),excused:excused(group),exam:examFor(group)};
+            var periods=periodsOf(group), final=finalOf(group), t=courseText();
+            var shown=periods.map(p=>({label:p.label,max:p.max,value:p.value}));
+            if (final) shown=shown.filter(p=>/[12]$/.test(p.label)).concat({label:t.exam,max:'100',value:final.exam},{label:text().total,max:'100',value:final.total,letter:final.letter});
+            return {name:group.name,finished:!!final,periods:shown,note:!periods.length&&group.overall?clean(group.overall):'',absences:missed(group),excused:excused(group),exam:examFor(group)};
         });
     }
     function reportText() { return language==='en'?'Print and PDF':language==='kz'?'Басып шығару және PDF':'Печать и PDF'; }
+    /* Opening a course from the summary leaves a mark in the browser's history, so Back returns to the summary as it does
+       from any page (popstate below); a course handed over by another page has none, and Back goes to that page. */
     function chooseCourse(token,event) {
-        var from=document.activeElement;
+        var was=selectedCourse, marked=!!history.state?.univerCourse;
+        show(token,event);
+        if (token===was) return;
+        try {
+            if (token==='all') { if (marked) history.back(); }
+            else if (marked) history.replaceState({univerCourse:token},'');
+            else if (was==='all') history.pushState({univerCourse:token},'');
+        } catch (_) {}
+    }
+    window.addEventListener('popstate',event=>{
+        if (!state) return;
+        var token=event.state?.univerCourse||'all'; if (token!==selectedCourse) show(token,{detail:1});
+    });
+    function show(token,event) {
+        var from=document.activeElement, was=selectedCourse;
         selectedCourse=token;render(model());
-        // The pressed overview row is rebuilt; keyboard focus moves to the same course in the course list.
-        if(from&&from!==document.body&&!from.isConnected){var target=token==='all'?state.allCourse:state.courseButtons.get(token);target?.focus?.({preventScroll:true});}
-        if(event?.detail>0) owned.filter(node=>!node.closest('[hidden]')).forEach(node=>window.__univerMotionUI?.reveal(node,'forward'));
+        // The pressed row or button is gone: keyboard focus moves to the same course in the list or among the buttons.
+        if (from&&from!==document.body&&(!from.isConnected||from.closest('[hidden]'))) {
+            var target=selectedCourse==='all'?Array.from(state.overview.querySelectorAll('button[data-course]')).find(button=>button.dataset.course===was):state.courseButtons.get(selectedCourse);
+            target?.focus?.({preventScroll:true});
+        }
+        if (event?.detail>0) {
+            var motion=window.__univerMotionUI;
+            if (selectedCourse==='all') motion?.reveal(state.overview,'back');
+            else owned.filter(node=>!node.closest('[hidden]')).forEach(node=>motion?.reveal(node,'forward'));
+        }
         if (state.host.getBoundingClientRect().top<0) state.host.scrollIntoView?.({block:'start'});
     }
     function courseControls(groups) {
         var courses=groups.filter(group=>group.heading);
-        if(selectedCourse!=='all'&&!courses.some(group=>group.token===selectedCourse)){selectedCourse='all';}
-        state.courses.hidden=!courses.length;state.courses.setAttribute('aria-label',courseText().label);state.courseCaption.textContent=courseText().label;
-        state.allCourse.textContent=courseText().all;state.allCourse.setAttribute('aria-pressed',String(selectedCourse==='all'));
+        // A mark of a course the page no longer has goes too, or «All courses» would lead off the page.
+        if(selectedCourse!=='all'&&!courses.some(group=>group.token===selectedCourse)){selectedCourse='all';try{if(history.state?.univerCourse)history.replaceState(null,'');}catch(_){}}
+        // The switch between courses and the class-type filter are about an open course; the summary needs neither.
+        var list=listed(groups);
+        state.courses.hidden=courses.length<2||list;state.courses.setAttribute('aria-label',courseText().label);
+        if (state.allLabel.textContent!==courseText().all) state.allLabel.textContent=courseText().all;
+        // A course with its final mark has nothing left to aim at.
+        var opened=courses.length===1?courses[0]:courses.find(group=>group.token===selectedCourse);
+        state.caption.hidden=state.bar.hidden=list; state.goal.hidden=list||!!opened&&!!finalOf(opened); state.filters.toggleAttribute('data-univer-list',list); state.term.parentElement.hidden=selectedCourse!=='all';
         var keep=new Set();
         courses.forEach((group,index)=>{
             keep.add(group.token);var button=state.courseButtons.get(group.token);
@@ -953,12 +1014,12 @@
         courseControls(groups);
         groups.forEach(group=>group.lessons.forEach(lesson=>{if(lesson.type)makeLabel(lesson.link);}));
         var root=document.querySelector('#l4');
-        // With all courses listed, each course starts as its summary; one chosen course shows its class log.
-        var single=selectedCourse!=='all'||groups.filter(group=>group.heading).length<2;
+        // The summary lists the courses; the one chosen (or a page's only one) stands below as a card with its class log open.
+        var list=listed(groups);
         groups.forEach(group=>{
-            var excludeCourse=selectedCourse!=='all'&&selectedCourse!==group.token;
+            var excludeCourse=list&&!!group.heading||selectedCourse!=='all'&&selectedCourse!==group.token;
             // Choosing lectures, seminars or independent work opens every course's log of that type.
-            var open=!group.heading||selected!=='all'||(expanded.has(group.token)?expanded.get(group.token):single);
+            var open=!group.heading||selected!=='all'||expanded.get(group.token)!==false;
             var rows=[];
             group.lessons.forEach(lesson=>{
                 var exclude=excludeCourse||!open||(selected!=='all'&&selected!==lesson.type)||gridHidden(group);
@@ -966,7 +1027,9 @@
             });
             if(excludeCourse&&group.heading)hideRange(group.start,group.end,true,!group.end&&group.overall?boundary(group.overall):null);
             else if(open)markJournal(group,rows);
-            var host=summary(group,open);if(excludeCourse)setHidden(host,true);
+            // A course that is not shown has no card: its rows are hidden with its totals.
+            if (excludeCourse) { if (group.overall) setHidden(boundary(group.overall),true); }
+            else summary(group,open);
         });
         placeWorks(groups);
         overview(groups);
@@ -976,7 +1039,7 @@
         state.report.hidden=!REPORT_PAGE.test(location.pathname)||!report.some(course=>course.periods.length);
         state.reportLabel.textContent=reportText();
         // The goal is offered with the same numbers the summary needs; it speaks the page's language.
-        if (state.goalLanguage!==language) { var picker=common.goalPicker(language); state.goal.replaceWith(picker); state.goal=picker; state.goalLanguage=language; }
+        if (state.goalLanguage!==language) { var picker=common.goalPicker(language); picker.hidden=state.goal.hidden; state.goal.replaceWith(picker); state.goal=picker; state.goalLanguage=language; }
         common.goalPressed(state.goal);
         window.__univerReportV1?.update(report,language);
         state.bar.querySelectorAll('button').forEach(button=>{button.textContent=text()[button.dataset.kind];button.setAttribute('aria-pressed',String(selected===button.dataset.kind));});
@@ -992,7 +1055,7 @@
         if (!/^\/student\/attendance\/(full|show)(\/|$)/.test(location.pathname)) return;
         var groups=model(); if (!groups.length) { if(state)release(); return; }
         if(state&&!state.host.isConnected){release();groups=model();}
-        var signature=language+'|'+groups.map(g=>id(g.heading||g.lessons[0].cell)+':'+(courseHeader(g.heading)?'h':'')+(g.token||'')+g.lessons.map(l=>id(l.link)+clean(l.link)+l.tables.map(t=>id(t)+tableText(t)).join('|')).join('/')+(g.overall?clean(g.overall): '')).join(';')+'|'+groups.map(g=>g.heading&&(hasWorks(g)||examInput(g))?planFor(g).state+(planFor(g).exam||''):'').join(',');
+        var signature=language+'|'+answerRound+'|'+groups.map(g=>id(g.heading||g.lessons[0].cell)+':'+(courseHeader(g.heading)?'h':'')+(g.token||'')+g.lessons.map(l=>id(l.link)+clean(l.link)+l.tables.map(t=>id(t)+tableText(t)).join('|')).join('/')+(g.overall?clean(g.overall): '')).join(';')+'|'+groups.map(g=>g.heading&&(hasWorks(g)||examInput(g))?planFor(g).state+(planFor(g).exam||''):'').join(',');
         if (!state) {
             var bar=document.createElement('div'); bar.className='univer-app-attendance-filters'; bar.setAttribute('role','group');
             var caption=document.createElement('p');caption.className='univer-app-attendance-filter-caption';
@@ -1005,13 +1068,16 @@
             var term=document.createElement('p');term.className='univer-app-attendance-term';term.hidden=true;
             var calendar=document.createElement('section');calendar.className='univer-app-calendar';calendar.hidden=true;
             var courses=document.createElement('nav');courses.className='univer-app-attendance-courses';
-            var courseCaption=document.createElement('p');courseCaption.className='univer-app-attendance-course-caption';
             var courseList=document.createElement('div');courseList.className='univer-app-attendance-course-list';
+            // The way back to the summary stands first, apart from the courses.
             var allCourse=document.createElement('button');allCourse.type='button';allCourse.dataset.course='all';allCourse.addEventListener('click',event=>chooseCourse('all',event));courseList.appendChild(allCourse);
-            courses.append(courseCaption,courseList);
+            var allArrow=document.createElement('span');allArrow.className='univer-app-attendance-back';allArrow.setAttribute('aria-hidden','true');
+            var allLabel=document.createElement('span');allCourse.append(allArrow,allLabel);
+            courses.append(courseList);
             courses.addEventListener('keydown',event=>{
                 if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||!event.target.matches('button[data-course]'))return;
-                event.preventDefault();var buttons=Array.from(courseList.children),index=buttons.indexOf(event.target);
+                var buttons=Array.from(courseList.children).slice(1),index=buttons.indexOf(event.target);if(index<0)return;
+                event.preventDefault();
                 index=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(event.key==='ArrowRight'?1:-1)));
                 buttons[index].focus();buttons[index].click();
             });
@@ -1031,12 +1097,15 @@
             actions.append(goalBox,report);
             // The class-type switch and the summary's button share one row: filters on the left, the action on the right.
             var filterRow=document.createElement('div');filterRow.className='univer-app-attendance-filter-row';filterRow.append(bar,actions);
-            tools.append(term,calendar,limit,courses,caption,filterRow,note,summaryList);
+            // The grades come first; the term's absences and the grades by date follow them.
+            var more=document.createElement('div');more.className='univer-app-attendance-more';more.append(term,calendar);
+            tools.append(limit,courses,caption,filterRow,note,summaryList,more);
             insertAfterCell(groups[0].heading||groups[0].lessons[0].cell,tools,true);
             // The filter bar has its own lifetime; summary rebuilds must not remove it.
-            var host=owned.pop(); state={bar,host,limit,term,calendar,caption,note,courses,courseCaption,courseList,allCourse,courseButtons:new Map(),overview:summaryList,report:actions,reportLabel,goal:goalBox,goalLanguage:language,signature:null};
+            var host=owned.pop(); state={bar,host,filters:filterRow,limit,term,calendar,caption,note,courses,courseList,allCourse,allLabel,courseButtons:new Map(),overview:summaryList,report:actions,reportLabel,goal:goalBox,goalLanguage:language,signature:null};
         }
         if (state.signature!==signature) { state.signature=signature; render(groups); showLimit(groups); showCalendar(groups); }
+        askAttestation(groups);
     }
     function release() {
         tableFacts=new WeakMap(); plans.clear(); planQueue=[]; planBusy=false; planEpoch++;
@@ -1044,7 +1113,7 @@
         marked.forEach((absent,cell)=>{cell.classList.remove('univer-app-sum','univer-app-absent','univer-app-excused','univer-app-empty-col','univer-app-work-lit');if(absent&&!cell.className)cell.removeAttribute('class');}); marked.clear();
         stopClosing(); resetVisibility(); owned.forEach(node=>{window.__univerMotionUI?.stop(node);node.remove();}); owned=[];
         labels.forEach((record,link)=>{record.caption.remove();record.attrs.forEach(a=>{if(a[1]===null)link.removeAttribute(a[0]);else link.setAttribute(a[0],a[1]);});}); labels.clear();
-        state?.host.remove(); state=null;
+        state?.host.remove(); state=null; answers=new Map(); askedTerm='';
         calendarView={open:false,month:'',day:''};
     }
     // Another goal: the totals and an open summary count what is left to it.

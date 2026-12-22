@@ -8,7 +8,8 @@
    control. It hides while a dialog, menu or drag is under way. It is a round arrow (its words are its accessible name and
    tooltip), like the phone's. The site's assistant button (#kc-launch) owns the bottom right corner on pages that have it:
    there «Наверх» stands above it, centred on it, with a gap (the owner's request of 22 Dec 2026, from the phone's
-   screens), and hides while the assistant window is open. */
+   screens), and hides while the assistant window is open. That button is there at every scroll position, so a page that
+   has it keeps its corner free from the start: nothing (a mark, a service's «Подать заявку») ends under it. */
 (function () {
     'use strict';
     if (location.origin !== 'https://univer.kaznu.kz' || window.__univerTopV1 || window !== window.top) return;
@@ -22,14 +23,20 @@
     var EDGE = 24, LIFT = 56, HEIGHT = 44, PAD = 6, SHOW = 1.2, HIDE = 0.9, GAP = 12;
     // The place in use: EDGE/LIFT, or beside the site's assistant button (dock()).
     var edge = EDGE, lift = LIFT;
+    // The room the assistant button takes (0: a page without it). Kept while its window is open, or the column would jump.
+    var chatRoom = 0;
     // The room: html[data-univer-top-room] in steps of 16 px, matched by desktop.js. Controls wider than NARROW and those
     // reaching past the window (inside a box that scrolls sideways) make none.
     var ROOM = 'data-univer-top-room', NARROW = 480, OVERLAP = 24, MIN_ROOM = 144, MAX_ROOM = 320;
     // The button needs a window at least MIN_VIEW tall; the room is given only while MIN_COLUMN px of page (a phone's width)
     // remain beside it. The app's sidebar grows with the zoom: the QA window's page is 656 px at 150% (room made) and
     // 480 px at 200% (no room).
-    // The home routes grow their side gutters with the space beyond this shared tile column (shortcuts.js).
+    // Without the assistant button the home routes grow both side gutters with the space beyond this shared tile column
+    // (shortcuts.js); with it they give the room on the right, as every page.
     var MIN_VIEW = 300, MIN_COLUMN = 360, HOME_COLUMN = 768;
+    // The grades and the exams keep one width from the start: opening a course must not narrow the column under the reader,
+    // and the assistant button must not lie over the rows' right ends (rooms, marks).
+    var STEADY = /^\/student\/(attendance\/(full|show)|my(exam|midterm)\/schedule)(\/|$)/i;
     // Built node by node: the stores' checks refuse HTML text written into the page.
     function icon() {
         var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
@@ -82,12 +89,14 @@
     // A button elsewhere (or none) leaves the usual place. Returns whether the place changed.
     function dock(size) {
         var chat = document.getElementById('kc-launch'), e = EDGE, l = LIFT;
+        if (!chat) chatRoom = 0;
         if (chat && chat.getClientRects().length) {
             var s = getComputedStyle(chat), r = chat.getBoundingClientRect();
             if (s.position === 'fixed' && s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 &&
                 r.right > size.width - 160 && r.bottom > size.height - 200) {
                 e = Math.max(8, Math.round(size.width - r.right + (r.width - HEIGHT) / 2));
                 l = Math.max(8, Math.round(size.height - r.top + GAP));
+                chatRoom = Math.min(MAX_ROOM, Math.ceil((size.width - r.left + GAP) / 16) * 16);
             }
         }
         if (e === edge && l === lift) return false;
@@ -127,8 +136,8 @@
     // The width is the layout one (offsetWidth), so a press, which scales the button, does not change the room.
     function room(size, force) {
         var root = document.documentElement, width = button.offsetWidth || HEIGHT;
-        var need = Math.min(MAX_ROOM, Math.max(MIN_ROOM, Math.ceil((edge + width + 16) / 16) * 16)) + '';
-        var home = root.classList.contains('univer-app-home'), held = root.getAttribute(ROOM);
+        var need = (chatRoom || Math.min(MAX_ROOM, Math.max(MIN_ROOM, Math.ceil((edge + width + 16) / 16) * 16))) + '';
+        var home = root.classList.contains('univer-app-home') && !chatRoom, held = root.getAttribute(ROOM);
         var fits = size.width - need * (home ? 2 : 1) >= (home ? HOME_COLUMN : MIN_COLUMN);
         if (home && size.width >= HOME_COLUMN) {
             if (held !== need) { root.setAttribute(ROOM, need); force = true; }
@@ -136,7 +145,10 @@
         }
         // A room given up leaves the control under the button again: that is checked at once.
         else if (size.height < MIN_VIEW || !fits) { if (held) { root.removeAttribute(ROOM); force = true; lastMark = ''; } }
-        else { cramped = false; if (held) { if (held !== need) root.setAttribute(ROOM, need); return; } }
+        else {
+            cramped = false;
+            if (held || chatRoom || STEADY.test(location.pathname)) { if (held !== need) root.setAttribute(ROOM, need); return; }
+        }
         if (size.height < MIN_VIEW) return;
         var now = Date.now();
         // A clock set back does not stop the checks.
@@ -189,7 +201,7 @@
         configure: function (on, lang) {
             enabled = !!on; language = WORDS[lang] ? lang : 'ru';
             if (enabled) { refresh(); return; }
-            clearTimeout(idle); idle = 0; visible = false; checked = 0; cramped = false; lastMark = ''; lastFound = false; edge = EDGE; lift = LIFT;
+            clearTimeout(idle); idle = 0; visible = false; checked = 0; cramped = false; lastMark = ''; lastFound = false; edge = EDGE; lift = LIFT; chatRoom = 0;
             document.documentElement.removeAttribute(ROOM);
             if (host) { host.remove(); host = null; button = null; }
         },

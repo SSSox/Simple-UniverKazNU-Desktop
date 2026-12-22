@@ -457,7 +457,7 @@ namespace Univer.Desktop.UI
             if (Math.Abs(chromeZoom - zoomPercent / 100f) < 0.001f) return;
             chromeZoom = zoomPercent / 100f;
             var chrome = SidebarZoom;
-            UiZoom.ApplyFonts(sidebar, chrome); UiZoom.ApplyFonts(toolbar, chrome); ArrangeShell(); sidebar.Invalidate();
+            UiZoom.ApplyFonts(toolbar, chrome); ArrangeShell(); sidebar.Invalidate();
             feedback.SetZoom(chrome); toast.SetZoom(chrome); findBar.SetZoom(chrome); noticesPanel.SetZoom(chrome);
             downloadsView?.SetZoom(chromeZoom); offlineView?.SetZoom(chromeZoom); ArrangeToolbar(); RenderNotices(); PlaceFind();
         }

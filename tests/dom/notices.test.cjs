@@ -22,7 +22,7 @@ const routesFor = (...marks) => ({ '/student/rating/': shell(rows), '/student/ra
   '/student/rating/207': answers(...marks) });
 const blocked = '<table class="mt"><tr class="mid"><td class="ct"><span style="color:red">Для просмотра успеваемости необходимо пройти <a href="/student/rating/">анкетирование</a>.</span></td></tr></table>';
 
-function page(html, url, { routes = {}, scripts = [read('notices.js')] } = {}) {
+function page(html, url, { routes = {}, scripts = [read('page-common.js'), read('notices.js')] } = {}) {
   const errors = [], virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(String(error.message)));
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', virtualConsole });

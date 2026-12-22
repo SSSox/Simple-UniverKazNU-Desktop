@@ -79,17 +79,19 @@ async function page(html,{share=40,lang='ru'}={}) {
  dom.window.__univerNative=()=>{};
  const asked=[];
  dom.window.__univerStudyV1={courseHref:()=>'',ownPlan:async name=>{asked.push('plan:'+name);return [];},ownExam:async name=>{asked.push('exam:'+name);return share;}};
- dom.window.eval(['page-common.js','attendance.js','grade-report.js'].map(read).join('\n'));
+ dom.window.eval(['page-common.js','overview.js','attendance.js','grade-report.js'].map(read).join('\n'));
  dom.window.__univerAttendanceV1.apply(lang);
  for (let i=0;i<20;i++) await new Promise(r=>setTimeout(r,0));
  return {w:dom.window,d:dom.window.document,asked,close:()=>dom.window.close()};
 }
+// The page opens as the summary: a course's card is there once the course is chosen (1 is the first one).
+function choose(p,index) {p.d.querySelectorAll('.univer-app-attendance-courses button')[index].click();}
 const rows=p=>Array.from(p.d.querySelectorAll('.univer-app-exam-need li'),li=>[li.querySelector('.univer-app-exam-need-name').textContent,li.querySelector('.univer-app-exam-need-value').textContent,li.dataset.univerGoal||'']);
 
 test('the course card shows what the exam needs for each mark, the chosen goal stands out, and a course without РК2 shows nothing',async()=>{
  const p=await page(journal());
+ choose(p,2);assert.equal(p.d.querySelector('.univer-app-exam-need'),null,'only the course with both РК');choose(p,1);
  const blocks=p.d.querySelectorAll('.univer-app-exam-need');
- assert.equal(blocks.length,1,'only the course with both РК');
  assert.equal(blocks[0].getAttribute('aria-label'),'Сколько нужно на экзамене');
  assert.deepEqual(rows(p),[['Удовлетворительно · 50','50 из 100',''],['Хорошо · 70','67 из 100',''],['Отлично · 90','не набрать','']]);
  assert.match(blocks[0].querySelector('.univer-app-exam-need-how').textContent,/РК1 и РК2 — по 30 %, экзамен — 40 %/);
@@ -107,17 +109,17 @@ test('the course card shows what the exam needs for each mark, the chosen goal s
 });
 
 test('no share in the syllabus, another formula or an exam already scored: no calculator',async()=>{
- let p=await page(journal(),{share:null}); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
- p=await page(journal('([РК1+РК2+ ГЭК] (100))')); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
- p=await page(journal(undefined,'<b>РК1 (100): </b>63 <b>РК2 (100): </b>82 <b>Экз (100): </b>70')); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
+ let p=await page(journal(),{share:null}); choose(p,1); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
+ p=await page(journal('([РК1+РК2+ ГЭК] (100))')); choose(p,1); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
+ p=await page(journal(undefined,'<b>РК1 (100): </b>63 <b>РК2 (100): </b>82 <b>Экз (100): </b>70')); choose(p,1); assert.equal(p.d.querySelectorAll('.univer-app-exam-need').length,0); p.close();
 });
 
 test('the calculator speaks Kazakh and English',async()=>{
- let p=await page(journal(),{lang:'kz'});
+ let p=await page(journal(),{lang:'kz'}); choose(p,1);
  assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 50','100-ден 67','жету мүмкін емес']); p.close();
- p=await page(journal(),{lang:'en'});
+ p=await page(journal(),{lang:'en'}); choose(p,1);
  assert.deepEqual(rows(p).map(r=>r[0]),['Satisfactory · 50','Good · 70','Excellent · 90']); p.close();
  // A Kazakh page names the periods АБ1/АБ2 and the exam Емтих.
- p=await page(journal('([АБ1 + АБ2 + Емтих] (100))','<b>АБ1 (100): </b>63 <b>АБ2 (100): </b>82'),{lang:'kz'});
+ p=await page(journal('([АБ1 + АБ2 + Емтих] (100))','<b>АБ1 (100): </b>63 <b>АБ2 (100): </b>82'),{lang:'kz'}); choose(p,1);
  assert.deepEqual(rows(p).map(r=>r[1]),['100-ден 50','100-ден 67','жету мүмкін емес']); p.close();
 });

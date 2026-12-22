@@ -42,6 +42,9 @@ namespace Univer.Desktop.UI
                 Row("<td class='tt'><table class='inner'><tr><th width='30%'>Дисциплина</th><th width='5%'>Кред.</th><th width='5%'>РК1</th><th width='5%'>РК2</th><th width='5%'>ПА*</th><th width='5%'>Сумма</th><th width='5%'>GPA</th><th width='5%'>Букв.</th><th>Значение</th></tr>" + rows + "</table></td>") +
                 Row("<td class='pd'></td>") + Row(AttestationNote)));
         }
+        // The same sheet with one more course (no other fixture names it: later steps read this address too), failed at its exam: a real red F beside the F that still waits for its exam.
+        private static string FailedAttestation()
+        { return AttestationFixture(false).Replace("<tr><td>GPA(2026", "<tr><td>Религиоведение</td><td>3</td><td>40</td><td>35</td><td>22</td><td>31</td><td>0</td><td>F</td><td>неуд.</td></tr><tr><td>GPA(2026"); }
         internal static string DiscussionFixture()
         {
             var names = new[] { "Без привязки к дисциплине (0)", "Введение в информационную безопасность (2)", "Иностранный язык (0)", "История Казахстана (1)", "Казахский (русский) язык (0)",
@@ -80,12 +83,25 @@ namespace Univer.Desktop.UI
                 Panel(Row("<td class='ct'>Расписание экзаменов</td>", "top") + Row(SemesterLinks("/student/myexam/schedule/", "Расписание экзаменов на 2025-2026 год Весенний семестр", "Расписание экзаменов на 2026-2027 год Весенний семестр")) +
                     Row("<td class='tt'><table class='inner'><tr><th>Название дисциплины</th><th>Преподаватель</th><th>Тип</th><th>Аудитория факультета</th><th>Тип группы</th><th>Ссылки</th></tr><tr><td colspan='6'>Нет данных</td></tr></table></td>")));
         }
+        // The instruction files wait behind the block's heading, so the list or the exams come first; its button opens them.
+        private async Task OpenGuideQaAsync(List<string> results)
+        {
+            const string height = "(function(){var g=document.querySelector('#l4 .univer-app-guide'),b=g&&g.querySelector('.univer-app-guide-toggle');return g?Math.round(g.getBoundingClientRect().height)+'|'+b.getAttribute('aria-expanded'):''})()";
+            var folded = await AutomationController.EvaluateAsync(main, height) ?? "";
+            await AutomationController.EvaluateAsync(main, "document.querySelector('#l4 .univer-app-guide-toggle').click();'open'"); await Task.Delay(500);
+            var open = await AutomationController.EvaluateAsync(main, height) ?? "";
+            int before, after;
+            Check(folded.EndsWith("|false", StringComparison.Ordinal) && open.EndsWith("|true", StringComparison.Ordinal) && int.TryParse(folded.Split('|')[0], out before) && int.TryParse(open.Split('|')[0], out after) && before <= 72 && after > before + 60,
+                "the instruction files stay folded behind their heading and open with its button (" + folded + " → " + open + ")", results);
+        }
         // Native checks of the study-page layouts in real Chromium: geometry, colours and the site's own handler.
         private async Task StudyPagesQaAsync(string qa, List<string> results, string heading)
         {
-            main.LoadHtml(heading + AttestationFixture(false), SitePolicy.Origin + "/student/attestation/"); await WaitQaPresentationAsync();
+            // One course failed at its exam (a red F); in the fixture's own F the exam has no mark yet, so it waits.
+            main.LoadHtml(heading + FailedAttestation(), SitePolicy.Origin + "/student/attestation/"); await WaitQaPresentationAsync();
+            Check(await AutomationController.EvaluateAsync(main, "(function(){var w=document.querySelectorAll('#l4 .univer-app-grade[data-band=wait]');return w.length===1&&w[0].closest('tr').cells[0].textContent==='Психология'&&getComputedStyle(w[0]).backgroundColor!=='rgb(253, 236, 235)'?'waits':''})()") == "waits", "an F whose exam has no mark yet waits for its mark and is not painted as failed", results);
             Check(await AutomationController.EvaluateAsync(main, "(function(){var b=document.querySelector('#l4 .univer-app-grade[data-band=f]'),t=b&&b.closest('table'),n=document.querySelector('#l4 .univer-app-callout'),last=t&&t.rows[t.rows.length-1];" +
-                "return document.querySelectorAll('#l4 .univer-app-grade').length===5&&t.classList.contains('univer-app-matrix')&&b.getBoundingClientRect().height>=20&&getComputedStyle(b).backgroundColor==='rgb(253, 236, 235)'&&" +
+                "return document.querySelectorAll('#l4 .univer-app-grade').length===6&&t.classList.contains('univer-app-matrix')&&b.getBoundingClientRect().height>=20&&getComputedStyle(b).backgroundColor==='rgb(253, 236, 235)'&&" +
                 "!last.querySelector('[data-univer-role],.univer-app-grade')&&getComputedStyle(b.closest('tr').cells[0]).backgroundColor!=='rgb(255, 247, 246)'&&" +
                 "n&&getComputedStyle(n).backgroundColor==='rgb(255, 248, 234)'&&parseFloat(getComputedStyle(n.querySelector('b:last-of-type font')).fontSize)<=14.5?'grades':''})()") == "grades",
                 "live-shaped attestation matrix shows grade badges without tinting rows, keeps its total row and a calm note", results);
@@ -96,6 +112,7 @@ namespace Univer.Desktop.UI
             using (var client = main.GetDevToolsClient()) File.WriteAllBytes(Path.Combine(qa, "study-attestation-narrow.png"), (await client.Page.CaptureScreenshotAsync()).Data);
             Width = 1360;
             main.LoadHtml(heading + DiscussionFixture(), SitePolicy.Origin + "/student/discussion/index/"); await WaitQaPresentationAsync();
+            await OpenGuideQaAsync(results);
             Check(await AutomationController.EvaluateAsync(main, "(function(){var rows=Array.from(document.querySelectorAll('#l4 .univer-app-forum-courses tr.link'));var links=Array.from(document.querySelectorAll('#l4 .univer-app-doc-links a'));" +
                 "return rows.length===11&&rows.every(function(r){var b=r.querySelector('.univer-app-course-open'),c=r.cells[1].getBoundingClientRect(),k=b.getBoundingClientRect();return k.width>40&&k.left>=c.left&&k.right<=c.right+1&&k.top>=c.top-1&&k.bottom<=c.bottom+1})&&" +
                 "links.length===4&&links.every(function(a,i){var r=a.getBoundingClientRect();return getComputedStyle(a).display==='flex'&&links.every(function(o,j){var q=o.getBoundingClientRect();return i===j||r.bottom<=q.top-6||q.bottom<=r.top-6||r.right<=q.left-6||q.right<=r.left-6})})&&" +
@@ -130,6 +147,7 @@ namespace Univer.Desktop.UI
                 "return folded<330&&open>folded+80&&expanded==='true'&&b.getAttribute('aria-expanded')==='false'&&cap&&cap.getClientRects().length?'memo':''})()") == "memo",
                 "the long debts memo opens folded, unfolds with its button and the empty table keeps its heading", results);
             main.LoadHtml(heading + ExamFixture(), SitePolicy.Origin + "/student/myexam/schedule/"); await WaitQaPresentationAsync();
+            await OpenGuideQaAsync(results);
             Check(await AutomationController.EvaluateAsync(main, "(function(){var a=Array.from(document.querySelectorAll('#l4 a.univer-app-doc-link')),red=document.querySelector('#l4 center');" +
                 "return a.length===3&&a.every(function(x){return getComputedStyle(x).display==='flex'})&&red&&red.getClientRects().length&&!red.querySelector('.univer-app-doc-link')?'exam':''})()") == "exam",
                 "exam instruction files become cards while the proctoring lines stay as they are", results);

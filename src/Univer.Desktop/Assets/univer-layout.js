@@ -554,6 +554,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             // The login page keeps an empty decorative tab strip.
             if (moved || (!cleanText(tabRow) && !tabRow.querySelector('a[href],input,select,textarea,button,img,iframe'))) tabRow.classList.add('univer-app-header-row');
         }
+        if (tabs.dataset.univerLang !== selectedLanguage) tabs.dataset.univerLang = selectedLanguage;
         tabs.setAttribute('aria-label', selectedLanguage === 'en' ? 'Main sections' : selectedLanguage === 'kz' ? 'Негізгі бөлімдер' : 'Основные разделы');
         var university = bar.querySelector('.univer-app-university'), footer = document.querySelector('#l5 td.center');
         if (university && footer) moveHeader(university, footer);
@@ -654,7 +655,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
                     a.classList.add('univer-app-page-link');
             });
         }
-        if (/^\/student\/(myschedule|umkd|attendance|attestation)(\/|$)/.test(location.pathname)) shortenSemesters();
+        if (/^\/student\/(myschedule|umkd|attendance|attestation|myexam|mymidterm|testlist)(\/|$)/.test(location.pathname)) shortenSemesters();
         var week = document.getElementById('weekSelect');
         if (week?.tagName === 'SELECT') {
             var controls = week.closest('.ts') || week.parentElement;
@@ -690,6 +691,9 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         document.querySelectorAll('#l4 .ct').forEach(function (cell) {
             if (cell.querySelectorAll(':scope>a.univer-app-page-link').length < 2) return;
             cell.classList.add('univer-app-breadcrumb');
+            // The section is «ОӘК» and «Course materials» in the menu and on its own page; the crumb calls it «ПОӘК» and «EMCD».
+            var root = cell.querySelector(':scope>a.univer-app-page-link').firstChild, name = {kz:'ОӘК', en:'Course materials'}[selectedLanguage];
+            if (name && root?.nodeType === 3 && /^\s*(?:поәк|e?mcd|u?mkd)\s*$/i.test(root.data)) { if (!punctuation.has(root)) punctuation.set(root, root.data); root.data = name; }
             Array.from(cell.childNodes).forEach(function (node) {
                 if (node.nodeType === 3 && /^[\s\\/]+$/.test(node.data) && /[\\/]/.test(node.data)) {
                     if (!punctuation.has(node)) punctuation.set(node, node.data);
@@ -1092,7 +1096,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         });
         if (!records) return;
         document.querySelectorAll('#l4 ul,#l4 ol').forEach(function (list) {
-            if (!list.closest('#tools,#login_frm,#modal_agreement')) list.classList.add('univer-app-list');
+            if (!list.closest('#tools,#login_frm,#modal_agreement,.univer-app-exams,.univer-app-schedule-ended')) list.classList.add('univer-app-list');
         });
         document.querySelectorAll('table.xp').forEach(function (table) { table.classList.add('univer-app-nav-table'); });
         if (/^\/student\/academcalendar\/?$/.test(path)) document.querySelectorAll('#l4 table.xp').forEach(function (table) {
@@ -1114,11 +1118,11 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             if (!own.length || own.some(function (r) { return Array.from(r.cells).some(function (c) { return c.matches('.left,.right,.center'); }); })) return;
             var header = own.find(function (r) { return r.cells.length > 1 && Array.from(r.cells).every(function (c) { return c.tagName === 'TH'; }); });
             var personal = /^\/student\/(bachelor|profile|advicer|mydata)(\/|$)/i.test(path) || path === '/student' || path === '/student/';
-            var pairs = !header && own.some(function (r) { return /:|фио|ф\.и\.о|факульт|кафедр|телефон|e.?mail/i.test(r.cells[0]?.textContent || ''); }) && own.every(function (r) {
+            var pairs = !header && own.some(function (r) { return /:|фио|ф\.и\.о|аты.?жөні|full name|факульт|faculty|кафедр|телефон|phone|e.?mail/i.test(r.cells[0]?.textContent || ''); }) && own.every(function (r) {
                 var cells = Array.from(r.cells);
                 return (cells.length === 2 || cells.length === 4) && cells.every(function (c) { return c.colSpan === 1 && c.rowSpan === 1; }) &&
                     cells.filter(function (_, i) { return i % 2 === 0; }).every(function (c) {
-                        return !c.textContent.trim() || /:\s*$/.test(c.textContent) || /^(фио|ф\.и\.о\.?|факультет|кафедра|(?:рабочий )?телефон|e.?mail|курс|специальность|адрес)$/i.test(c.textContent.trim());
+                        return !c.textContent.trim() || /:\s*$/.test(c.textContent) || /^(фио|ф\.и\.о\.?|аты.?жөні|full name|факультет|faculty|кафедра|chair|(?:рабочий )?телефон|(?:жұмыс )?телефоны?|(?:work )?phone|e.?mail|курс|специальность|мамандығы|speciality|адрес)$/i.test(c.textContent.trim());
                     });
             });
             if ((personal || print) && pairs) { table.classList.add('univer-app-pairs'); return; }
@@ -1157,7 +1161,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
                 if (header) header.classList.add('univer-app-card-header');
             }
             if (!header || Array.from(header.cells).some(function (c) { return c.colSpan !== 1 || c.rowSpan !== 1; })) return;
-            if (own.length === 1 && own[0].cells.length === 1 && !table.querySelector('input,select,textarea,button,a') && /^(данные не найдены|обращени[яе] не найден[ыо]|нет данных|не заполнено расписание midterm|файлы не загружены)$/i.test(cleanText(own[0])))
+            if (own.length === 1 && own[0].cells.length === 1 && !table.querySelector('input,select,textarea,button,a') && window.__univerCommonV1.nothing(cleanText(own[0])))
                 table.closest('.scrool,.scrool200')?.classList.add('univer-app-empty-result');
             if (own.some(function (r) { return r !== header && r.cells.length > 1 && Array.from(r.cells).some(function (c) { return c.colSpan > 1 && c.colSpan < header.cells.length; }); })) {
                 table.classList.add('univer-app-matrix'); wrapTable(table); return;
@@ -1344,14 +1348,14 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         // Single-cell "no data" rows inside real tables become a quiet empty state.
         document.querySelectorAll('#l4 table tr').forEach(function (row) {
             if (row.cells.length !== 1 || row.classList.contains('univer-app-empty-row') || row.querySelector('input,select,textarea,button,a,img')) return;
-            if (/^(нет данных|данные не найдены|файлы не загружены|в журнале нет данных|обращени[яе] не найден[ыо]|нет расписания|no data( found)?|data not found|деректер (жоқ|табылмады))\.?$/i.test(cleanText(row)))
+            if (window.__univerCommonV1.nothing(cleanText(row)))
                 row.classList.add('univer-app-empty-row');
         });
         if(/^\/student\/mydata\/edit\/?$/.test(path))document.querySelectorAll('#l4 .univer-app-form-table').forEach(function(table){
             ownRows(table).forEach(function(row){
                 var cells=Array.from(row.cells);
                 if(!cleanText(row)&&!row.querySelector('input,select,textarea,button,a,img,iframe'))row.classList.add('univer-app-form-spacer');
-                if(cells.length===3&&cells[0].tagName==='TH'&&cells[2].tagName==='TH'&&!cleanText(cells[1])&&!row.querySelector('input,select,textarea,button,a')&&/^(данные|data|деректер)$/i.test(cleanText(cells[0]))&&/^(фото|photo|сурет)$/i.test(cleanText(cells[2])))row.classList.add('univer-app-form-spacer');
+                if(cells.length===3&&cells[0].tagName==='TH'&&cells[2].tagName==='TH'&&!cleanText(cells[1])&&!row.querySelector('input,select,textarea,button,a')&&/^(данные|data|деректер|мәліметтер)$/i.test(window.__univerCommonV1.plain(cleanText(cells[0])))&&/^(фото|photo|сурет)$/i.test(cleanText(cells[2])))row.classList.add('univer-app-form-spacer');
             });
         });
         document.querySelectorAll('#l4 table.cols').forEach(function (table) {
@@ -1423,6 +1427,8 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         if (/^\/my\/faq(\/\d+)?\/?$/.test(path)) { document.querySelectorAll('#l4 td.tt>table.inner').forEach(function (table) {
             if (table.closest('.univer-app-faq') || ownRows(table).length !== 2) return;
             var answer = table.closest('tr'), question = answer?.previousElementSibling?.querySelector('.ct');
+            // The Kazakh and English pages list the questions nobody has translated: no words, no answer, nothing to open.
+            if (question && !cleanText(question) && !cleanText(ownRows(table)[1]) && !table.querySelector('img,iframe,a')) question.closest('tr').classList.add('univer-app-study-empty');
             if (!question || !cleanText(question)) return;
             var box=document.createElement('details'); box.className='univer-app-faq';
             var summary=document.createElement('summary'); summary.textContent=cleanText(question); box.appendChild(summary);
@@ -1504,6 +1510,8 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         window.__univerPolishV1?.apply(selectedLanguage);
         window.__univerGpaV1?.apply(selectedLanguage);
         window.__univerRecordsV1?.apply(selectedLanguage);
+        window.__univerExamsV1?.apply(selectedLanguage);
+        window.__univerPlanV1?.apply(selectedLanguage);
         // Whether a toolbar shows is read in measure(), with the other boxes, once the pass has written everything.
         document.querySelectorAll('.univer-app-modal-toolbar').forEach(function (bar) {
             if (!bar.__univerContainer?.isConnected) bar.remove();
@@ -1578,11 +1586,20 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
                 var footer = table.querySelector('.bottom-center');
                 if (!footer || !footer.textContent.trim()) return;
                 var box = document.createElement('details'); box.className = 'univer-app-category'; box.open = true;
-                var title = document.createElement('summary'); title.textContent = footer.textContent.trim(); box.appendChild(title);
+                var title = document.createElement('summary'); title.textContent = footer.textContent.trim().replace(/^\p{Ll}/u, function (s) { return s.toLocaleUpperCase(); }); box.appendChild(title);
                 var home = document.createComment('univer-original-category');
                 table.parentNode.insertBefore(home, table); table.parentNode.insertBefore(box, table); box.appendChild(table);
                 footer.closest('tr').classList.add('univer-app-menu-footer');
                 categories.push({table:table, box:box, home:home});
+            });
+            // «messages», «catalog of disciplines», «анықтама қызметі»: the site starts many entries in lower case. The
+            // English and the Kazakh menu name some pages otherwise than the tiles and the pages do; a search finds both names.
+            tools.querySelectorAll('li a').forEach(function (a) {
+                var word = Array.from(a.childNodes).find(function (n) { return (n.textContent || '').trim(); }); if (!word || word.nodeType !== 3) return;
+                var known = (MENU[selectedLanguage] || []).find(function (e) { return e[0].test(word.data.trim()); });
+                var said = known ? known[1] : word.data.replace(/^\s*\p{Ll}/u, function (s) { return s.toLocaleUpperCase(); });
+                if (known) menuNames.set(a.closest('li'), word.data);
+                if (said !== word.data) { if (!punctuation.has(word)) punctuation.set(word, word.data); word.data = said; }
             });
             filterMenu();
         }
@@ -1599,6 +1616,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             table.parentNode.insertBefore(box, table); box.appendChild(table);
         });
         adaptUsability();
+        window.__univerSiteV1?.apply(selectedLanguage);
         window.__univerNewsV1?.apply(selectedLanguage);
         adaptFrames();
         if (!later) measure();
@@ -1628,6 +1646,8 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             if (enabled) { watch(); if (pending.length) observed(pending); }
         }
     }
+    var menuNames = new WeakMap(), MENU = {kz:[[/^поәк$/i, 'ОӘК']], en:[[/^emcd$/i, 'Course materials'], [/^browsing history and progress$/i, 'Attendance and grades'],
+        [/^current certification$/i, 'Current attestation'], [/^curriculum$/i, 'Study plan'], [/^transcript$/i, 'Transcript'], [/^student profile$/i, 'Student profile'], [/^debt$/i, 'Debts']]};
     function filterMenu() {
         var menu = document.querySelector('.univer-app-menu');
         if (!menu) return;
@@ -1635,7 +1655,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         var count = 0;
         menu.querySelectorAll('#tools li').forEach(function (item) {
             if (!menuHidden.has(item)) menuHidden.set(item, item.hidden);
-            var matches = !menuHidden.get(item) && (!query || item.textContent.toLocaleLowerCase().replace(/ё/g, 'е').includes(query));
+            var matches = !menuHidden.get(item) && (!query || (item.textContent + ' ' + (menuNames.get(item) || '')).toLocaleLowerCase().replace(/ё/g, 'е').includes(query));
             if (item.hidden === matches) item.hidden = !matches;
             if (matches) count++;
         });
@@ -1667,7 +1687,11 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
         var nodes = Array.from(record.addedNodes).concat(Array.from(record.removedNodes));
         return nodes.length > 0 && nodes.every(darkStyle);
     }
+    // The site's countdowns (exams, tests) rewrite their own text and data-timer every second; nothing around them changes.
+    function ticking(record) { var node = record.target; return !!(node.nodeType === 1 ? node : node.parentNode)?.closest?.('[data-timer]'); }
     function observed(records) {
+        records = records.filter(function (record) { return !ticking(record); });
+        if (!records.length) return;
         for (var i = 0; i < records.length; i++)
             if ((records[i].type !== 'attributes' || records[i].attributeName !== 'style') && !themeOnly(records[i])) { schedule(); return; }
         if (!styleTimer) styleTimer = setTimeout(function () { styleTimer = 0; schedule(); }, 200);
@@ -1766,6 +1790,7 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             usabilityMoves.slice().reverse().forEach(function(move){if(move.home.parentNode)move.home.parentNode.replaceChild(move.node,move.home);}); usabilityMoves=[];
             pageMarkers.forEach(function(value,node){if(value===null)node.removeAttribute('aria-current');else node.setAttribute('aria-current',value);});pageMarkers.clear();
             window.__univerNewsV1?.release();
+            window.__univerSiteV1?.release();
             window.__univerShortcutsV1?.release();
             window.__univerAssistantV1?.release();
             window.__univerStudyV1?.release();
@@ -1774,6 +1799,8 @@ html.univer-mobile.univer-app-document body { padding:24px!important; background
             window.__univerPolishV1?.release();
             window.__univerGpaV1?.release();
             window.__univerRecordsV1?.release();
+            window.__univerExamsV1?.release();
+            window.__univerPlanV1?.release();
             window.__univerAttendanceV1?.release();
             document.querySelectorAll('.univer-app-menu-close,.univer-app-quick,.univer-app-menu-return,.univer-app-catalog,.univer-app-catalog-search,.univer-app-catalog-empty,.univer-app-catalog-download,.univer-app-faq,.univer-app-sort-toggle,.univer-app-semester-nav,.univer-app-academic-meta,.univer-app-video-link').forEach(function(node){node.remove();});
             document.querySelectorAll('#tools li').forEach(function (li) { if (menuHidden.has(li)) li.hidden = menuHidden.get(li); });

@@ -444,145 +444,36 @@ test('a failed journal own-syllabus lookup clears its progress and retries on on
   assert.equal(p.d.querySelector('.univer-app-own-status'),null);
   p.close();
 });
-const twoCards=(()=>{
-  const course=(id,name)=>`<tr><td class="ct" id="${id}">${name} ([РК1 + РК2 + Экз] (100)) 01.09.2026 - 12.12.2026</td></tr><tr><td class="ts"><a class="rt syllabus-info" href="#">Интерактивный силлабус</a></td></tr>`+
-    `<tr><td class="ts"><a class="lt" href="/student/attendance/show/1/2026/1">лекция - Преподаватель</a></td></tr><tr><td><div class="inner"><table class="inner"><tr><th rowspan="2">РК1 (100)</th><th>01.10</th><th>Сумма</th></tr><tr><td>5</td><td>5</td></tr></table></div></td></tr>`+
-    `<tr><td class="ct"><b>РК1 (100): </b>50 <b>РК2 (100): </b></td></tr>`;
-  return `<table><tr id="l4"><td><table class="mt">${course('course-a','История Казахстана')}${course('course-b','Философия')}${course('course-c','Политология')}</table></td></tr></table>`;
-})();
-test('an open syllabus list spans the full row, animates via reflow, compensates scroll, and restores on close and Original',async()=>{
-  const p=context(twoCards,'/student/attendance/full/',common+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/attendance.js','utf8')+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/study-links.js','utf8'));
-  const reflows=[], scrolls=[]; let finishCollapse=null, y=400;
+test('a syllabus list opens under its button: the button keeps its place, a list folding shut grows back from where it is',async()=>{
+  const p=context(attendance,'/student/attendance/full/',study),scrolls=[],resizes=[];let finish=null,y=400,height=180;
   Object.defineProperty(p.w,'scrollY',{configurable:true,get:()=>y});
   p.w.scrollTo=o=>{scrolls.push(o.top);y=o.top;};
-  p.w.fetch=async path=>response(path,path.includes('/0/')?'<table><tr id="l4"><td><table class="inner"><tr class="link" id="321"><td>1</td><td>История Казахстана</td><td>Обязательная</td></tr></table></td></tr></table>':'<div id="l4"><a href="/student/interactive/syllabus/print/22/2">История</a></div>');
-  p.w.__univerMotionUI={
-    reduced:()=>false, stop(){}, resize(){}, reveal(){},
-    collapse(node,done){finishCollapse=()=>{finishCollapse=null;done();};},
-    reflow(parent,mutate,settings){reflows.push([parent,settings?.anchor]);mutate();}
-  };
-  p.w.__univerStudyV1.apply('ru');p.w.__univerAttendanceV1.apply('ru');await wait(20);
-  const row=id=>p.d.getElementById(id).closest('tr'),wide=()=>['course-a','course-b','course-c'].filter(id=>row(id).hasAttribute('data-univer-syllabi-open'));
-  const button=row('course-a').querySelector('.univer-app-course-syllabus');assert.ok(button,'the card has its syllabus button');
-  button.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));await wait(20);
-  assert.deepEqual(wide(),['course-a'],'opening marks the card to span the full row');
-  assert.equal(reflows.length,1,'pointer opening animates through reflow');
-  assert.equal(reflows[0][1],button,'reflow receives the clicked button as scroll anchor');
-  // Closing folds first, then slides the card back into its column.
-  button.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
-  assert.deepEqual(wide(),['course-a'],'stays full width while folding shut');
-  assert.equal(typeof finishCollapse,'function');
-  finishCollapse();
-  assert.deepEqual(wide(),[],'returns to its column once folded');
-  assert.equal(reflows.length,2,'closing reflows back into the grid');
-  // Keyboard activation skips reflow animation but still compensates scroll if the button moved.
-  let btnTop=120; button.getBoundingClientRect=()=>({top:row('course-a').hasAttribute('data-univer-syllabi-open')?btnTop+180:btnTop,left:0,width:140,height:38});
-  reflows.length=0; scrolls.length=0;
-  button.click();
-  assert.deepEqual(wide(),['course-a']);
-  assert.equal(reflows.length,0,'keyboard opening does not animate via reflow');
-  assert.deepEqual(scrolls,[580],'keyboard opening still keeps the button in place');
-  p.w.__univerStudyV1.release();assert.deepEqual(wide(),[],'Original clears the open-row marker');p.close();
+  p.w.fetch=async path=>response(path,path.includes('/0/')?courseList:'<div id="l4"><a href="/student/interactive/syllabus/print/22/2">А</a></div>');
+  p.w.__univerMotionUI={reduced:()=>false,reveal(){},
+    stop(){if(finish){const done=finish;finish=null;done();}},
+    resize(node,before){if(node.classList.contains('univer-app-syllabi'))resizes.push(before);},
+    collapse(node,done){finish=()=>{finish=null;done();};}};
+  p.w.__univerStudyV1.apply('ru');await wait(20);
+  const button=p.d.querySelector('.univer-app-course-syllabus'),press=()=>button.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
+  const shown=()=>!!p.d.querySelector('.univer-app-syllabi:not([hidden])');
+  button.getBoundingClientRect=()=>({top:shown()?300:120,left:0,width:140,height:38});
+  press();assert.equal(shown(),true);assert.deepEqual(scrolls,[580],'the button stays where it was pressed');await wait(20);
+  const panel=p.d.querySelector('.univer-app-syllabi');panel.getBoundingClientRect=()=>({top:0,left:0,width:900,height});
+  press();assert.equal(shown(),true,'the list folds before it is hidden');finish();assert.equal(shown(),false);assert.deepEqual(scrolls,[580,400]);
+  // Pressed again halfway through the fold: the list stays and grows from its live height.
+  resizes.length=0;press();press();height=72;press();
+  assert.equal(shown(),true);assert.equal(resizes.at(-1),72);assert.equal(button.getAttribute('aria-expanded'),'true');
+  // A key does the same without motion.
+  const moves=resizes.length;scrolls.length=0;finish=null;button.click();button.click();
+  assert.equal(resizes.length,moves);assert.equal(scrolls.length,2);assert.equal(shown(),true);
+  p.w.__univerStudyV1.release();assert.equal(p.d.querySelector('.univer-app-syllabi'),null);p.close();
 });
-test('re-opening a closing syllabus list keeps the card full width and grows from its live height, and opening measures target height before reflow widens',async()=>{
-  const p=context(twoCards,'/student/attendance/full/',common+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/attendance.js','utf8')+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/study-links.js','utf8'));
-  const reflows=[], resizes=[]; let finishCollapse=null, panelH=180;
-  p.w.fetch=async path=>response(path,path.includes('/0/')?'<table><tr id="l4"><td><table class="inner"><tr class="link" id="321"><td>1</td><td>История Казахстана</td><td>Обязательная</td></tr></table></td></tr></table>':'<div id="l4"><a href="/student/interactive/syllabus/print/22/2">История</a></div>');
-  p.w.__univerMotionUI={
-    reduced:()=>false,
-    stop(){ if(finishCollapse){ const fn=finishCollapse; finishCollapse=null; fn(); } },
-    resize(node,before,opts){ resizes.push([before,opts?.target]); },
-    reveal(){},
-    collapse(node,done){ finishCollapse=()=>{ finishCollapse=null; done(); }; },
-    reflow(parent,mutate){ reflows.push(true); mutate(); }
-  };
-  p.w.__univerStudyV1.apply('ru');p.w.__univerAttendanceV1.apply('ru');await wait(20);
-  const row=p.d.getElementById('course-a').closest('tr');
-  const button=row.querySelector('.univer-app-course-syllabus');
-  const click=()=>button.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
-  click(); await wait(20);
-  const panel=row.querySelector('.univer-app-syllabi');
-  panel.getBoundingClientRect=()=>({height:panelH,width:1100,top:0,left:0});
-  // Close fully, then re-open: full-width target height is passed to resize.
-  click(); finishCollapse();
-  resizes.length=0; reflows.length=0;
-  click();
-  assert.deepEqual(resizes,[[1,180]],'re-opening passes measured full-width target height to resize');
-  // Start closing, then click mid-close: stop() must NOT narrow the card or hide the panel; grows back from live height (72 px).
-  reflows.length=0; resizes.length=0; panelH=72;
-  click();
-  assert.equal(typeof finishCollapse,'function');
-  click();
-  assert.equal(reflows.length,0,'mid-close reversal does not narrow and re-widen the card');
-  assert.equal(panel.hidden,false,'panel stays visible');
-  assert.equal(row.hasAttribute('data-univer-syllabi-open'),true,'card stays full width');
-  assert.deepEqual(resizes,[[72,undefined]],'grows smoothly from live mid-close height');
-  p.w.__univerStudyV1.release();p.close();
-});
-test('course cards use a dense grid with full-row open syllabi, no dead own-height rules, and padded own syllabus row',()=>{
+test('the student\'s own syllabus is framed, and the card\'s buttons draw their own focus',()=>{
   const css=fs.readFileSync('src/Univer.Desktop/Assets/desktop.js','utf8');
-  const studySrc=fs.readFileSync('src/Univer.Desktop/Assets/study-links.js','utf8');
-  assert.match(css,/grid-auto-flow:dense/);
-  assert.match(css,/data-univer-syllabi-open/);
-  assert.doesNotMatch(css,/data-univer-own-height/);
-  assert.doesNotMatch(studySrc,/ownHeight|data-univer-own-height/);
   assert.match(css,/\.univer-app-syllabi li:is\(\.univer-app-syllabus-own,:has\(\.univer-app-own-tag\)\) \{[^}]*padding:10px 14px!important;[^}]*border:1px solid var\(--u-brand-line\)!important;[^}]*background:var\(--u-brand-soft\)!important;/);
   assert.match(css,/button\.univer-app-attendance-details-toggle:focus-visible \{ outline:none!important;/);
   assert.match(css,/button\.univer-app-course-syllabus:focus-visible \{ outline:none!important;/);
   assert.match(css,/table\.univer-app-matrix \{ border-collapse:separate!important; border-spacing:6px 8px!important;/);
-});
-test('first syllabus open and reopen animate width, slide neighbours and compensate scroll via real reflow',async()=>{
-  const desktop=fs.readFileSync('src/Univer.Desktop/Assets/desktop.js','utf8');
-  const p=context(twoCards,'/student/attendance/full/',common+'\n'+desktop+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/attendance.js','utf8')+'\n'+fs.readFileSync('src/Univer.Desktop/Assets/study-links.js','utf8'));
-  p.d.documentElement.classList.add('univer-mobile');
-  p.w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
-  let y=400; const scrolls=[], anims=[];
-  Object.defineProperty(p.w,'scrollY',{configurable:true,get:()=>y});
-  p.w.scrollTo=o=>{scrolls.push(o.top);y=o.top;};
-  p.w.HTMLElement.prototype.animate=function(frames,options){
-    const rec={node:this,frames:JSON.parse(JSON.stringify(frames)),options,playState:'running',
-      cancel(){this.playState='idle';this.oncancel?.();},
-      finish(){this.playState='finished';this.onfinish?.();}};
-    anims.push(rec); return rec;
-  };
-  p.w.fetch=async path=>response(path,path.includes('/0/')?'<table><tr id="l4"><td><table class="inner"><tr class="link" id="321"><td>1</td><td>История Казахстана</td><td>Обязательная</td></tr><tr class="link" id="322"><td>2</td><td>Философия</td><td>Обязательная</td></tr></table></td></tr></table>':'<div id="l4"><a href="/student/interactive/syllabus/print/22/2">Силлабус</a></div>');
-  p.w.__univerStudyV1.apply('ru');p.w.__univerAttendanceV1.apply('ru');await wait(20);
-  const rowA=p.d.getElementById('course-a').closest('tr'), rowB=p.d.getElementById('course-b').closest('tr'), rowC=p.d.getElementById('course-c').closest('tr');
-  const btnA=rowA.querySelector('.univer-app-course-syllabus'), btnB=rowB.querySelector('.univer-app-course-syllabus');
-  // Mirror desktop.js CSS: a visible .univer-app-syllabi or [data-univer-syllabi-open] immediately widens the row.
-  const isWide=tr=>tr.hasAttribute('data-univer-syllabi-open')||!!tr.querySelector('.univer-app-syllabi:not([hidden])');
-  rowA.getBoundingClientRect=()=>({left:0,top:200-(y-400),width:isWide(rowA)?1200:580,height:240});
-  rowB.getBoundingClientRect=()=>isWide(rowB)?{left:0,top:460-(y-400),width:1200,height:240}:{left:620,top:200-(y-400),width:580,height:240};
-  rowC.getBoundingClientRect=()=>isWide(rowB)?{left:620,top:200-(y-400),width:580,height:240}:{left:0,top:460-(y-400),width:580,height:240};
-  btnB.getBoundingClientRect=()=>({left:isWide(rowB)?1020:900,top:(isWide(rowB)?660:400)-(y-400),width:140,height:38});
-  btnA.getBoundingClientRect=()=>({left:420,top:(isWide(rowA)?520:400)-(y-400),width:140,height:38});
-  // First pointer open: panel must be inserted hidden before reflow measures geometry and anchor position.
-  btnB.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
-  assert.deepEqual(scrolls,[660],'first open compensates scroll for the moved button');
-  const firstB=anims.find(a=>a.node===rowB), firstC=anims.find(a=>a.node===rowC);
-  assert.ok(firstB,'first open animates the widened card');
-  assert.equal(firstB.frames[0].maxWidth,'580px'); assert.equal(firstB.frames[1].maxWidth,'1200px');
-  assert.equal(firstB.frames[0].transform,'translate(620px,0px)');
-  assert.ok(firstC,'first open slides the backfilling neighbour');
-  await wait(20);
-  // Close fully, then reopen: reopening also animates width, slides neighbour, and compensates scroll.
-  anims.length=0; scrolls.length=0;
-  btnB.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
-  const panelB=rowB.querySelector('.univer-app-syllabi');
-  anims.filter(a=>a.node===panelB).forEach(a=>a.finish());
-  assert.deepEqual(scrolls,[400],'closing restores scroll position');
-  anims.length=0; scrolls.length=0;
-  btnB.dispatchEvent(new p.w.MouseEvent('click',{bubbles:true,detail:1}));
-  assert.deepEqual(scrolls,[660],'reopening compensates scroll');
-  const reopenB=anims.find(a=>a.node===rowB), reopenC=anims.find(a=>a.node===rowC);
-  assert.ok(reopenB&&reopenB.frames[0].maxWidth==='580px'&&reopenB.frames[1].maxWidth==='1200px','reopening animates card width');
-  assert.ok(reopenC,'reopening slides neighbour');
-  // First keyboard open on a fresh card skips animation but still compensates scroll.
-  anims.length=0; scrolls.length=0; y=400;
-  btnA.click();
-  assert.equal(anims.length,0,'first keyboard open skips animation');
-  assert.deepEqual(scrolls,[520],'first keyboard open compensates scroll');
-  p.w.__univerStudyV1.release();p.w.__univerAttendanceV1.release();p.close();
 });
 test('an open article\'s «Свернуть» rides the window edge leaving the assistant\'s column, and takes the whole row in its own place',()=>{
   const p=context(newsPage([newsRow('09','Длинная новость')]).replace('<table class="univer-app-news">','<table class="univer-app-news">')+'<button id="kc-launch">AI</button>','/news/student',news);
@@ -614,4 +505,18 @@ test('an open article\'s «Свернуть» rides the window edge leaving the 
     assert.equal(button.hasAttribute('data-univer-docked'),false,'a closed article has no fold to ride');
     assert.equal(button.style.getPropertyValue('--u-dock-room'),'');
   }finally{p.close();}
+});
+test('Firefox runs the page scripts in a world of its own, where a bare window method is refused',()=>{
+  // The bar's place and a course's rows wait for the next frame: called bare, requestAnimationFrame throws there.
+  const p=context(newsPage([newsRow('09','Длинная новость')]),'/news/student',''),frames=[],errors=[];
+  try{
+    p.w.requestAnimationFrame=function(run){'use strict';if(this!==p.w)throw new TypeError("called on an object that does not implement interface Window");return frames.push(run);};
+    p.w.cancelAnimationFrame=function(){'use strict';if(this!==p.w)throw new TypeError("called on an object that does not implement interface Window");};
+    p.w.addEventListener('error',event=>{errors.push(event.message);event.preventDefault();});
+    p.w.eval(news); p.d.documentElement.classList.add('univer-mobile'); newsGeometry(p,()=>2000);
+    p.w.__univerNewsV1.apply('ru'); p.d.querySelector('.univer-app-news-toggle').click();
+    assert.ok(frames.length>0); p.w.__univerNewsV1.release(); assert.deepEqual(errors,[]);
+  }finally{p.close();}
+  for(const name of fs.readdirSync('src/Univer.Desktop/Assets').filter(file=>file.endsWith('.js')))
+    assert.doesNotMatch(fs.readFileSync('src/Univer.Desktop/Assets/'+name,'utf8'),/\(window\.\w+ *(?:\|\||\?)[^()]*\)\(/,name+' calls a window method bare');
 });

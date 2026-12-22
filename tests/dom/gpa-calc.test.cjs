@@ -78,7 +78,10 @@ test('opens filled from the current attestation; a course without its final lett
   // handler counts all three.
   assert.equal(p.d.getElementById('resultCell').textContent, ((4 * 5 + 3.33 * 4 + 1.67 * 3) / 12).toFixed(2));
   assert.equal(notes(p)[0], 'вклад 4 × 5 = 20');
-  assert.equal(notes(p)[2], 'по текущим баллам (РК1 60), итога ещё нет · вклад 1,67 × 3 = 5,01');
+  assert.equal(notes(p)[2], 'итога ещё нет · вклад 1,67 × 3 = 5,01');
+  assert.equal(records(p)[2].querySelector('.univer-app-gpa-sum').textContent, 'вклад 1,67 × 3 = 5,01', 'the sum is one piece: it never breaks across lines');
+  assert.equal(records(p)[2].querySelector('.univer-app-gpa-note').title, 'По текущим баллам: РК1 60');
+  assert.equal(records(p)[0].querySelector('.univer-app-gpa-note').hasAttribute('title'), false);
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, 'из 12 кредитов');
   assert.equal(p.d.querySelector('.univer-app-gpa-status').textContent, 'Заполнено из текущей аттестации: 3 дисциплины. Меняйте любую оценку, чтобы посмотреть, что получится. Итога ещё нет у 1 дисциплины: буква поставлена по текущим баллам.');
   assert.equal(p.d.querySelector('.univer-app-gpa-fill').textContent, 'Обновить из аттестации');
@@ -100,8 +103,8 @@ test('midterms set so far are averaged; a letter the site list lacks, and a cour
     '<tr><td>Логика</td><td>3</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>F</td><td>неуд.</td></tr>' +
     '<tr><td>Социология</td><td>2</td><td>87</td><td>90</td><td></td><td>53</td><td>0</td><td>FX</td><td>неуд.</td></tr>';
   const p = page(attestation(rows)); apply(p); await settle();
-  assert.deepEqual(notes(p).slice(0, 3), ['по текущим баллам (РК1 40), итога ещё нет · FX (0,5) нет в списке сайта: строка не считается',
-    'Ни итога, ни баллов ещё нет: выберите оценку или введите балл', 'по текущим баллам (РК1 87, РК2 90), итога ещё нет · вклад 3,33 × 2 = 6,66']);
+  assert.deepEqual(notes(p).slice(0, 3), ['итога ещё нет · FX (0,5) нет в списке сайта: строка не считается',
+    'Ни итога, ни баллов ещё нет: выберите оценку или введите балл', 'итога ещё нет · вклад 3,33 × 2 = 6,66']);
   assert.equal(records(p)[1].querySelector('.mark-select').value, '');
   assert.equal(records(p)[2].querySelector('.univer-app-gpa-score').value, '89');
   p.close();
@@ -185,7 +188,11 @@ test('«Убрать» moves the rows below up and the site counts again; Origin
   const toggle = p.d.querySelector('.univer-app-gpa-scale-toggle'), scale = p.d.getElementById('scale');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false'); assert.ok(scale.hasAttribute('data-univer-gpa-folded'));
   toggle.click(); assert.equal(toggle.getAttribute('aria-expanded'), 'true'); assert.ok(!scale.hasAttribute('data-univer-gpa-folded'));
+  // The total is a strip across the table at the window's bottom edge, so no course name stands under a small floating box.
+  const bar = p.d.getElementById('resultCell').parentElement;
+  assert.deepEqual([bar.style.width, bar.style.bottom], ['100%', '0px']);
   apply(p, false);
+  assert.equal(bar.getAttribute('style'), null);
   assert.equal(p.d.querySelectorAll('[class*=univer-app-gpa],[data-univer-gpa-folded],[data-univer-gpa-line],#univer-gpa-style').length, 0);
   assert.equal(records(p).filter(r => r.getAttribute('style')).length, 0);
   assert.equal(records(p)[0].querySelector('input[type=text]').getAttribute('style'), 'width:100%;');
@@ -202,6 +209,6 @@ test('Kazakh and English words', async () => {
   assert.equal(p.d.querySelector('.univer-app-gpa-add').textContent, 'Add a course');
   assert.equal(p.d.querySelector('.univer-app-gpa-credits').textContent, 'of 12 credits');
   assert.equal(notes(p)[1], 'share 3.33 × 4 = 13.32');
-  assert.equal(notes(p)[2], 'by current scores (РК1 60), no final grade yet · share 1.67 × 3 = 5.01');
+  assert.equal(notes(p)[2], 'no final grade yet · share 1.67 × 3 = 5.01');
   p.close();
 });

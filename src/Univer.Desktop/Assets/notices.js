@@ -8,7 +8,6 @@
     var REQUIRED = /(необходимо|нужно|требуется|следует|обязательно|должн|пройдите|заполните|ответьте|оцените|қажет|міндетті|тиіс|өтіңіз|толтырыңыз|бағалаңыз|must|need to|required|please (complete|fill|take|answer))/i;
     var TASK = /(анкет|опрос|тест|оцен|сауалнам|тестіл|бағала|survey|questionnaire|test|evaluat|feedback)/i;
     var DONE = /^[+✓✔☑√]$/;
-    var DATE = /\b\d{2}\.\d{2}\.\d{4}\b/g;
     var MESSAGE = '.message,.error,.warning,.alert,.attention,[style*="color"],font[color],p,li,div,span,td,b,strong';
     var SKIP = '#tools,#login_frm,#modal_auth_frm,#modal_agreement,#attentionSt,.news,.univer-app-news,.univer-app-menu,script,style,noscript,select,option,textarea';
     var MAX_LINKS = 120, MAX_SECTIONS = 4, MAX_LISTS = 3;
@@ -18,6 +17,11 @@
     var fetching = false, queuedRefreshes = [];
 
     function clean(value) { return String(value || '').replace(/\s+/g, ' ').trim(); }
+    // The last date of a text as «dd.MM.yyyy» (the app takes no other form), or ''.
+    function lastDay(text) {
+        var last = (window.__univerCommonV1 ? window.__univerCommonV1.stamps(text) : []).pop(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+        return last ? two(last.at.getDate()) + '.' + two(last.at.getMonth() + 1) + '.' + last.at.getFullYear() : '';
+    }
     function red(value) {
         var color = String(value || '').trim().toLowerCase(), m;
         if (/^(red|crimson|darkred|firebrick|orangered)$/.test(color)) return true;
@@ -203,8 +207,7 @@
             if (cells.some(function (value) { return DONE.test(value); })) return;
             list.o++;
             if (list.d.length < 3) {
-                var dates = cells.join(' ').match(DATE);
-                list.d.push({t:name.slice(0, 100), e:dates ? dates[dates.length - 1] : ''});
+                list.d.push({t:name.slice(0, 100), e:lastDay(cells.join(' '))});
             }
         });
         return list;
@@ -247,8 +250,7 @@
                 var cell = line.cells[2];
                 return line.classList.contains('done') || !!cell.querySelector('img[alt*="[+]"]') || DONE.test(clean(cell.textContent));
             })) continue;
-            var dates = Array.from(row.cells).map(function (cell) { return clean(cell.textContent); }).join(' ').match(DATE);
-            open.push({t:clean(row.cells[0].textContent).slice(0, 100), e:dates ? dates[dates.length - 1] : ''});
+            open.push({t:clean(row.cells[0].textContent).slice(0, 100), e:lastDay(Array.from(row.cells).map(function (cell) { return clean(cell.textContent); }).join(' '))});
         }
         return {o:open.length, d:open};
     }

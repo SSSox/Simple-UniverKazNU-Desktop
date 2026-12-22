@@ -12,7 +12,7 @@
     function words() {
         return language === 'en' ? {fill:'Update from attestation', reading:'Reading the attestation…', score:'Score', scoreLabel:'Score 0–100 for ', remove:'Remove', removeLabel:'Remove the row: ', add:'Add a course',
             scale:'Grading scale', share:'share', noCredits:'Not counted: enter the credits', noGrade:'Not counted: choose a grade or enter a score', siteSkipsF:'The site’s calculator does not count F (0)',
-            notListed:' is not in the site’s list: the row is not counted', badScore:'A score is a whole number from 0 to 100', current:function (from) { return 'by current scores' + (from ? ' (' + from + ')' : '') + ', no final grade yet'; }, noTotal:'No final grade and no scores yet: choose a grade or enter a score',
+            notListed:' is not in the site’s list: the row is not counted', badScore:'A score is a whole number from 0 to 100', current:'no final grade yet', byScores:function (from) { return 'By current scores' + (from ? ': ' + from : ''); }, noTotal:'No final grade and no scores yet: choose a grade or enter a score',
             waiting:function (n) { return ' ' + n + (n === 1 ? ' has' : ' have') + ' no final grade yet: the letter follows the current score.'; },
             filled:function (n) { return 'Filled in ' + n + (n === 1 ? ' course' : ' courses') + ' from the current attestation. Change any grade to see what happens.'; },
             left:function (n, m) { return ' ' + n + ' did not fit: the calculator has ' + m + ' rows.'; },
@@ -20,7 +20,7 @@
             credits:function (n, c) { return 'of ' + shown(c) + (c === 1 ? ' credit' : ' credits'); }} :
             language === 'kz' ? {fill:'Аттестациядан жаңарту', reading:'Аттестация оқылып жатыр…', score:'Балл', scoreLabel:'0–100 балл: ', remove:'Алып тастау', removeLabel:'Жолды алып тастау: ', add:'Пән қосу',
             scale:'Бағалау шкаласы', share:'үлесі', noCredits:'Есептелмейді: кредитті көрсетіңіз', noGrade:'Есептелмейді: бағаны таңдаңыз немесе балл енгізіңіз', siteSkipsF:'Сайт калькуляторы F (0) бағасын есептемейді',
-            notListed:' сайт тізімінде жоқ: жол есептелмейді', badScore:'Балл — 0-ден 100-ге дейінгі бүтін сан', current:function (from) { return 'ағымдағы балдар бойынша' + (from ? ' (' + from + ')' : '') + ', қорытынды әлі жоқ'; }, noTotal:'Қорытынды баға да, балл да әлі жоқ: бағаны таңдаңыз немесе балл енгізіңіз',
+            notListed:' сайт тізімінде жоқ: жол есептелмейді', badScore:'Балл — 0-ден 100-ге дейінгі бүтін сан', current:'қорытынды әлі жоқ', byScores:function (from) { return 'Ағымдағы балдар бойынша' + (from ? ': ' + from : ''); }, noTotal:'Қорытынды баға да, балл да әлі жоқ: бағаны таңдаңыз немесе балл енгізіңіз',
             waiting:function (n) { return ' ' + n + ' пәннің қорытынды бағасы әлі жоқ: әріп ағымдағы балл бойынша қойылды.'; },
             filled:function (n) { return 'Ағымдағы аттестациядан ' + n + ' пән толтырылды. Не болатынын көру үшін кез келген бағаны өзгертіңіз.'; },
             left:function (n, m) { return ' ' + n + ' пән сыймады: калькуляторда ' + m + ' жол бар.'; },
@@ -28,7 +28,7 @@
             credits:function (n, c) { return shown(c) + ' кредиттен'; }} :
             {fill:'Обновить из аттестации', reading:'Читаю аттестацию…', score:'Балл', scoreLabel:'Балл 0–100: ', remove:'Убрать', removeLabel:'Убрать строку: ', add:'Добавить дисциплину',
             scale:'Шкала оценок', share:'вклад', noCredits:'Не считается: укажите кредиты', noGrade:'Не считается: выберите оценку или введите балл', siteSkipsF:'Калькулятор сайта не считает F (0)',
-            notListed:' нет в списке сайта: строка не считается', badScore:'Балл — целое число от 0 до 100', current:function (from) { return 'по текущим баллам' + (from ? ' (' + from + ')' : '') + ', итога ещё нет'; }, noTotal:'Ни итога, ни баллов ещё нет: выберите оценку или введите балл',
+            notListed:' нет в списке сайта: строка не считается', badScore:'Балл — целое число от 0 до 100', current:'итога ещё нет', byScores:function (from) { return 'По текущим баллам' + (from ? ': ' + from : ''); }, noTotal:'Ни итога, ни баллов ещё нет: выберите оценку или введите балл',
             waiting:function (n) { return ' Итога ещё нет у ' + n + ' ' + plural(n, 'дисциплины', 'дисциплин', 'дисциплин') + ': буква поставлена по текущим баллам.'; },
             filled:function (n) { return 'Заполнено из текущей аттестации: ' + n + ' ' + plural(n, 'дисциплина', 'дисциплины', 'дисциплин') + '. Меняйте любую оценку, чтобы посмотреть, что получится.'; },
             left:function (n, m) { return ' Не поместилось: ' + n + ' (в калькуляторе ' + m + ' строк).'; },
@@ -58,6 +58,13 @@
             var was = inline.get(node); inline.delete(node);
             if (was === null) node.removeAttribute('style'); else node.setAttribute('style', was);
         }
+    }
+    // The total is a strip across the table's width at the window's bottom edge: the polish's small floating box covered the
+    // course names under it. Inline for the same reason as hide().
+    function dock(bar) {
+        if (!bar || bar.contains(wired.table) || inline.has(bar)) return;
+        inline.set(bar, bar.getAttribute('style'));
+        [['width', '100%'], ['bottom', '0'], ['border-radius', '12px']].forEach(function (rule) { bar.style.setProperty(rule[0], rule[1], 'important'); });
     }
     // The letter scale printed beside the calculator: letter, weight and a "lo-hi" score range per row.
     function readScale() {
@@ -108,7 +115,7 @@
         var line = !!list[0] && getComputedStyle(list[0].row).display === 'table-row';
         if (line !== wired.table.hasAttribute('data-univer-gpa-line')) { if (line) wired.table.setAttribute('data-univer-gpa-line', ''); else wired.table.removeAttribute('data-univer-gpa-line'); }
         list.forEach(function (record, i) {
-            var c = number(record.credit.value), g = weight(record.select), found = scoreOf(record), note = '', state = '', filled = filledRow(record);
+            var c = number(record.credit.value), g = weight(record.select), found = scoreOf(record), note = '', state = '', hint = '', filled = filledRow(record);
             if (filled) {
                 if (found.bad) { note = w.badScore; state = 'off'; }
                 else if (record.missing) { note = record.missing + w.notListed; state = 'off'; }
@@ -117,9 +124,12 @@
                 else if (!(g >= 0)) { note = w.noGrade; state = 'off'; }
                 else if (g === 0) { note = w.siteSkipsF; state = 'off'; }
                 else { note = w.share + ' ' + shown(g) + ' × ' + shown(c) + ' = ' + shown(g * c); state = 'on'; credits += c; counted++; }
-                if (record.current && state !== 'wait') { note = w.current(record.current === true ? '' : record.current) + ' · ' + note; if (state === 'on') state = 'current'; }
+                if (record.current && state !== 'wait') { note = w.current + ' · ' + note; hint = w.byScores(record.current === true ? '' : record.current); if (state === 'on') state = 'current'; }
             }
-            write(record.note, note);
+            // The contribution stays in one piece: a narrow row breaks before it, not inside the sum;
+            // a one-line row has it on a line of its own, without the dot.
+            if (record.note.textContent !== note) { var cut = state === 'current' ? note.indexOf(' · ') : 0; if (cut) { var dot = create('span', 'univer-app-gpa-dot'), sum = create('span', 'univer-app-gpa-sum'); dot.textContent = ' · '; sum.textContent = note.slice(cut + 3); record.note.replaceChildren(note.slice(0, cut), dot, sum); } else write(record.note, note); }
+            if (record.note.title !== hint) { if (hint) record.note.title = hint; else record.note.removeAttribute('title'); }
             if (record.note.dataset.state !== state) record.note.dataset.state = state;
             record.remove.hidden = !filled;
             // A course from the attestation reads as text; a row the student fills keeps the site's input.
@@ -188,7 +198,7 @@
     function attestation(html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
         if (doc.querySelector('#login_frm')) return {signedOut:true};
-        var kinds = [['name', /дисципл|пән|discipline|course/i], ['credit', /^(кред|credit)/i], ['letter', /^(букв|әріп|letter)/i], ['gpa', /^gpa\b/i], ['exam', /^(па|экз|қб|емт|итог|final|exam)/i], ['first', /\D1$/], ['second', /\D2$/]];
+        var kinds = [['name', /дисципл|пән|discipline|course/i], ['credit', common.heads.credit], ['letter', common.heads.letter], ['gpa', common.heads.gpa], ['exam', common.heads.exam], ['first', common.heads.first], ['second', common.heads.second]];
         var result = null;
         doc.querySelectorAll('table').forEach(function (table) {
             if (result || table.querySelector('table')) return;
@@ -272,11 +282,11 @@
             P + ' .univer-app-gpa-extra{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 10px!important;margin-top:6px!important}' +
             P + ' .univer-app-gpa-score{' + B + 'width:72px!important;padding:4px 8px!important;border:1px solid var(--u-line-strong)!important;background:var(--u-surface)!important;color:var(--u-ink)!important}' +
             P + ' .univer-app-gpa-note{order:3!important;flex:1 1 100%!important;color:var(--u-muted)!important;font-size:var(--u-fs-meta,13px)!important;font-variant-numeric:tabular-nums!important}' +
-            P + ' .univer-app-gpa-note[data-state=on]{color:var(--u-ink)!important}' + P + ' .univer-app-gpa-note[data-state=off]{color:var(--u-danger)!important}' +
-            P + ' .univer-app-gpa-remove{' + B + 'margin-inline-start:auto!important;padding:2px 10px!important;border:1px solid var(--u-line)!important;background:transparent!important;color:var(--u-muted)!important;font-size:var(--u-fs-meta,13px)!important;cursor:pointer!important}' +
+            P + ' .univer-app-gpa-sum{display:inline-block!important;white-space:nowrap!important}' + L + ' .univer-app-gpa-dot{display:none!important}' + L + ' .univer-app-gpa-sum{display:block!important}' + P + ' .univer-app-gpa-note[data-state=on]{color:var(--u-ink)!important}' + P + ' .univer-app-gpa-note[data-state=off]{color:var(--u-danger)!important}' +
+            P + ' .univer-app-gpa-remove{' + B + 'flex:none!important;white-space:nowrap!important;margin-inline-start:auto!important;padding:2px 10px!important;border:1px solid var(--u-line)!important;background:transparent!important;color:var(--u-muted)!important;font-size:var(--u-fs-meta,13px)!important;cursor:pointer!important}' +
             P + ' .univer-app-gpa-note:empty,' + P + ' .univer-app-gpa-remove[hidden],' + P + ' .univer-app-gpa-credits[hidden],' + P + ' .univer-app-gpa-score[hidden],' + P + ' table[data-univer-gpa-folded]{display:none!important}' +
             P + ' .univer-app-gpa-credits{color:var(--u-muted)!important;font-size:var(--u-fs-body,15px)!important;font-weight:500!important}' +
-            P + ' .univer-app-gpa-scale-toggle{margin:12px 0!important}' + P + ' .univer-app-gpa-scale-toggle::after{content:""!important;width:8px!important;height:8px!important;border:solid currentColor!important;border-width:0 2px 2px 0!important;transform:rotate(45deg) translateY(-2px)!important;transition:transform .15s!important}' +
+            P + ' .univer-app-gpa-scale-toggle{margin:12px 0!important}' + P + ' .univer-app-gpa-scale-toggle::after{content:""!important;width:8px!important;height:8px!important;border:solid currentColor!important;border-width:0 2px 2px 0!important;transform:rotate(45deg) translateY(-2px)!important;transition:transform .15s}' +
             P + ' .univer-app-gpa-scale-toggle[aria-expanded=true]::after{transform:rotate(-135deg) translate(-2px,0)!important}' +
             '@media (hover:hover){' + P + ' :is(.univer-app-gpa-fill,.univer-app-gpa-scale-toggle,.univer-app-gpa-add):hover{border-color:var(--u-brand)!important;background:var(--u-brand-soft)!important}' + P + ' .univer-app-gpa-remove:hover{color:var(--u-danger)!important;border-color:var(--u-danger)!important}}';
     }
@@ -307,6 +317,7 @@
             wired = {table:table, tools:tools, fill:fillButton, add:add, credits:credits, changed:changed,
                 polishAdd:function () { return Array.from(table.parentNode.children).find(function (n) { return n.classList.contains('up-add'); }) || null; }};
         }
+        dock(result.parentElement);
         // Polish's own «Add a course» shows spare rows by its own count; this calculator's button below the table does it.
         var polishAdd = wired.polishAdd(); if (polishAdd) hide(polishAdd, true);
         if (wired.fill.hidden !== !scale) wired.fill.hidden = !scale;

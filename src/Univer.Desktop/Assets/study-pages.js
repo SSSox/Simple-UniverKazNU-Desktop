@@ -16,9 +16,23 @@
     function mark(node, name) { if (!node.classList.contains(name)) node.classList.add(name); marked.add(node); }
     function role(cell, value) { if (cell.dataset.univerRole !== value) cell.dataset.univerRole = value; roles.add(cell); }
     // Grade tables: the column headings name what each cell holds.
-    var columns = [['name', /дисципл|пән|discipline|course|предмет/i], ['letter', /^(букв|әріп|letter)/i], ['credit', /^(кред|credit)/i],
-        ['score', /^(сумма|балл|итог|жалпы|total|score)/i], ['gpa', /^gpa\b/i], ['mark', /^(рк|ра|па|аб|бк|экз|емт|exam|mid|rc|fc)\s*\d?\s*\*?$/i],
-        ['word', /^(значение|мағына|meaning|traditional|оценка|баға)/i]];
+    var columns = [['name', /дисципл|пән|discipline|course|предмет/i], ['letter', common.heads.letter], ['credit', common.heads.credit],
+        ['score', /^(сумма|балл|итог|жалпы|total|score|sum$)/i], ['gpa', common.heads.gpa], ['mark', /^(рк|rk|ра|па|pa|аб|аа|бк|экз|емт|exam|mid|rc|fc)\s*\d?\s*\*?$/i],
+        ['word', /^(значение|мағына|meaning|value|traditional|оценка|баға)/i]];
+    // The attestation page's short headings in plain words, and what an exam without a mark says instead of the site's 0, F
+    // and «неуд.». The site's own text stays in the cell; the stylesheet shows data-univer-label in its place.
+    var EXAM = common.heads.exam, waitNote = null, labelled = new Set();
+    function gradeText() {
+        return language === 'en' ? {credit:'Credits', gpa:'GPA', first:'RK1', exam:'Exam', score:'Total', letter:'Letter', word:'Grade', wait:'awaiting mark'} :
+            language === 'kz' ? {credit:'Кредит', gpa:'GPA', first:'АБ1', exam:'Емтихан', score:'Қорытынды', letter:'Әріп', word:'Баға', wait:'баға күтілуде'} :
+            {credit:'Кредиты', gpa:'GPA', first:'РК1', exam:'Экзамен', score:'Итог', letter:'Буква', word:'Оценка', wait:'ждёт оценки'};
+    }
+    function say(cell, value) { if (cell.dataset.univerLabel !== value) cell.dataset.univerLabel = value; labelled.add(cell); }
+    // A term that is over keeps its F: an exam still at 0 there was not taken or not passed.
+    function termOpen() {
+        var term = location.pathname.match(/^\/student\/attestation\/(\d{4})\/(\d)\/?$/);
+        return !term || new Date() < new Date(Number(term[1]) + 1, term[2] === '1' ? 1 : 7, 1);
+    }
     function band(letter) { var value = letter.toUpperCase(); return /^A[+-]?$/.test(value) ? 'a' : /^B[+-]?$/.test(value) ? 'b' : /^C[+-]?$/.test(value) ? 'c' : /^D[+-]?$/.test(value) ? 'd' : /^FX?$/.test(value) ? 'f' : ''; }
     // A badge wraps the cell's single text node; release() puts the node back.
     function badge(cell, value) {
@@ -29,31 +43,46 @@
         cell.insertBefore(span, cell.firstChild); span.appendChild(span.nextSibling); wrapped.push(span);
     }
     // Card tables, and grade matrices on the attestation page; the total row keeps the adapter's layout. A mid-semester F
-    // is only interim, so failed letters get a badge colour but their rows are not tinted.
+    // is only interim, so failed letters get a badge colour but their rows are not tinted; before the exam is marked the
+    // badge is neutral and one line over the table says why the GPA is low.
     function grades() {
+        var sheet = /^\/student\/attestation(\/\d{4}\/\d)?\/?$/.test(location.pathname), t = gradeText(), waits = 0, place = null;
         document.querySelectorAll('#l4 table:is(.univer-app-cards,.univer-app-matrix)').forEach(function (table) {
             var rows = ownRows(table), header = rows.find(function (r) { return r.cells.length > 1 && Array.from(r.cells).every(function (c) { return c.tagName === 'TH' && c.colSpan === 1; }); });
             if (!header) return;
             var kinds = Array.from(header.cells).map(function (cell) { var label = clean(cell), found = columns.find(function (c) { return c[1].test(label); }); return found ? found[0] : ''; });
             if (kinds.indexOf('letter') < 0) return;
             mark(table, 'univer-app-grades');
-            Array.from(header.cells).forEach(function (cell, i) { if (kinds[i]) role(cell, kinds[i]); });
+            var exam = sheet ? Array.from(header.cells).findIndex(function (c) { return EXAM.test(clean(c)); }) : -1, open = exam >= 0 && termOpen();
+            Array.from(header.cells).forEach(function (cell, i) {
+                if (kinds[i]) role(cell, kinds[i]);
+                var word = !sheet ? '' : i === exam ? t.exam : kinds[i] === 'mark' ? /\d/.test(clean(cell)) ? '' : t.first : t[kinds[i]];
+                if (word && word !== clean(cell)) say(cell, word + (/\*$/.test(clean(cell)) ? '*' : ''));
+            });
             rows.forEach(function (row) {
                 if (row === header || row.cells.length !== header.cells.length || Array.from(row.cells).some(function (c) { return c.tagName !== 'TD' || c.colSpan !== 1; })) return;
+                var letter = clean(row.cells[kinds.indexOf('letter')]), waiting = open && common.examWaits(clean(row.cells[exam]), letter);
+                if (waiting) { waits++; place = table; }
                 Array.from(row.cells).forEach(function (cell, i) {
                     if (!kinds[i]) return;
                     role(cell, kinds[i]);
+                    if (waiting && (i === exam || kinds[i] === 'gpa')) say(cell, '–');
+                    if (waiting && kinds[i] === 'word') say(cell, t.wait);
                     if (kinds[i] !== 'letter') return;
-                    var value = band(clean(cell)); if (value) badge(cell, value);
+                    var value = band(clean(cell)); if (value) badge(cell, waiting ? 'wait' : value);
                 });
             });
         });
+        if (!waits) { waitNote?.remove(); waitNote = null; return; }
+        var box = place.closest('.univer-app-table-scroll') || place, said = common.examWaitNote(waits, language);
+        if (waitNote && waitNote.isConnected && waitNote.nextElementSibling === box) { if (waitNote.textContent !== said) waitNote.textContent = said; return; }
+        waitNote?.remove(); waitNote = document.createElement('p'); waitNote.className = 'univer-app-exam-wait'; waitNote.setAttribute('role', 'note'); waitNote.textContent = said; box.before(waitNote);
     }
     // "Примечание: …" is set in large red bold on the site; it reads as a short note box instead.
     function notes() {
         document.querySelectorAll('#l4 td.ct').forEach(function (cell) {
             var value = clean(cell);
-            if (value.length < 900 && /^(примечание|ескерту|ескертпе|note)\s*:/i.test(value) && !cell.querySelector('table,input,select,textarea')) mark(cell, 'univer-app-callout');
+            if (value.length < 900 && /^(примечание|ескерту|ескертпе|note|additional information)\s*:/i.test(common.plain(value)) && !cell.querySelector('table,input,select,textarea')) mark(cell, 'univer-app-callout');
         });
     }
     // A heading cell across the whole table (for example "Заявки на повторное изучение дисциплин") stays visible
@@ -99,7 +128,7 @@
             var record = memoButtons.get(cell);
             if (!record) {
                 if (cell.matches('.univer-app-callout,.univer-app-doc-links,.univer-app-doc-cell,.message,.warning') || cell.querySelector('table,input,select,textarea') ||
-                    clean(cell).length < 700 || !/^(внимание|назар|attention|памятка|жадынама)/i.test(clean(cell))) return;
+                    clean(cell).length < 700 || !/^\/student\/fail\/?$/i.test(location.pathname) && !/^(внимание|назар|attention|памятка|жадынама)/i.test(clean(cell))) return;
                 var button = document.createElement('button'); button.type = 'button'; button.className = 'univer-app-memo-toggle';
                 record = {button:button, label:function () {
                     var folded = cell.dataset.univerFolded === 'true';
@@ -456,7 +485,7 @@
                 return;
             }
             var items = [], node = h4.nextElementSibling;
-            while (node && node.tagName !== 'H4') { if (!node.classList.contains('univer-app-own-status')) items.push(node); node = node.nextElementSibling; }
+            while (node && node.tagName !== 'H4') { if (!node.matches('.univer-app-own-status,.univer-app-site-more')) items.push(node); node = node.nextElementSibling; }
             if (items.length && clean(h4)) { section(h4, items, false); ownSection(h4, items); }
         });
         blanks.forEach(function (box) { if (!empty.has(box)) box.removeAttribute('data-univer-empty-section'); });
@@ -684,23 +713,30 @@
         }
     }
     function icon(svg, color) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" + (color || 'black') + "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + svg + '</svg>') + '")'; }
-    // Debts, FX retakes and contracts (the plan's «задолженности, оплата, пересдачи FX»): the three pages get one switch
-    // between them, and the debts page says in one line how many debts its list holds. Read from the page; nothing kept.
-    var DEBT_PAGES = [['fail', '/student/fail/'], ['fx', '/student/failfx/'], ['contracts', '/student/contract/list/']];
+    // Pages that answer one question together get one switch between them: debts, FX retakes and contracts (the plan's
+    // «задолженности, оплата, пересдачи FX»); exams, midterms and tests. The debts page also says in one line how many debts
+    // its list holds. Read from the page; nothing kept.
+    var SWITCHES = {nav:[['fail', '/student/fail/'], ['fx', '/student/failfx/'], ['contracts', '/student/contract/list/']],
+        examNav:[['exams', '/student/myexam/schedule/'], ['midterm', '/student/mymidterm/schedule/'], ['tests', '/student/testlist/']]};
     var debtNav = null, debtSummary = null;
     function debtText() {
-        return language === 'en' ? {nav:'Debts and payment', fail:'Debts', fx:'FX retakes', contracts:'Contracts', none:'No debts', some:function (n, c) { return 'Debts: ' + n + (c ? ' · ' + c + (c === 1 ? ' credit' : ' credits') : ''); }} :
-            language === 'kz' ? {nav:'Қарыздар және төлем', fail:'Қарыздар', fx:'FX қайта тапсыру', contracts:'Шарттар', none:'Академиялық қарыз жоқ', some:function (n, c) { return 'Академиялық қарыздар: ' + n + (c ? ' · ' + c + ' кредит' : ''); }} :
-            {nav:'Задолженности и оплата', fail:'Задолженности', fx:'Пересдача FX', contracts:'Договоры', none:'Задолженностей нет', some:function (n, c) { var a = c % 10, b = c % 100; return 'Задолженностей: ' + n + (c ? ' · ' + c + ' ' + (c % 1 ? 'кредита' : a === 1 && b !== 11 ? 'кредит' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'кредита' : 'кредитов') : ''); }};
+        return language === 'en' ? {examNav:'Exams and tests', exams:'Exams', midterm:'Midterm', tests:'Tests', nav:'Debts and payment', fail:'Debts', fx:'FX retakes', contracts:'Contracts', none:'No debts', some:function (n, c) { return 'Debts: ' + n + (c ? ' · ' + c + (c === 1 ? ' credit' : ' credits') : ''); }} :
+            language === 'kz' ? {examNav:'Емтихандар мен тесттер', exams:'Емтихандар', midterm:'Midterm', tests:'Тесттер', nav:'Қарыздар және төлем', fail:'Қарыздар', fx:'FX қайта тапсыру', contracts:'Шарттар', none:'Академиялық қарыз жоқ', some:function (n, c) { return 'Академиялық қарыздар: ' + n + (c ? ' · ' + c + ' кредит' : ''); }} :
+            {examNav:'Экзамены и тесты', exams:'Экзамены', midterm:'Midterm', tests:'Тесты', nav:'Задолженности и оплата', fail:'Задолженности', fx:'Пересдача FX', contracts:'Договоры', none:'Задолженностей нет', some:function (n, c) { var a = c % 10, b = c % 100; return 'Задолженностей: ' + n + (c ? ' · ' + c + ' ' + (c % 1 ? 'кредита' : a === 1 && b !== 11 ? 'кредит' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'кредита' : 'кредитов') : ''); }};
     }
-    function debtPage() { var p = location.pathname.toLowerCase().replace(/\/+$/, '') + '/'; var found = DEBT_PAGES.find(function (d) { return d[1] === p; }); return found ? found[0] : ''; }
+    // A term's own exam page («/student/myexam/schedule/2026/2») belongs to its section too.
+    function switchPage() {
+        var p = location.pathname.toLowerCase().replace(/\/+$/, '').replace(/^(\/student\/my(?:exam|midterm)\/schedule)\/.*$/, '$1') + '/', found = null;
+        Object.keys(SWITCHES).forEach(function (group) { SWITCHES[group].forEach(function (d) { if (d[1] === p) found = {group:group, page:d[0]}; }); });
+        return found;
+    }
     function debts() {
-        var page = debtPage(), anchor = page && (document.querySelector('#l4 td.center') || document.querySelector('#l4>td'));
+        var shown = switchPage(), page = shown ? shown.page : '', anchor = shown && (document.querySelector('#l4 td.center') || document.querySelector('#l4>td'));
         if (!anchor) { debtNav?.remove(); debtNav = null; debtSummary?.remove(); debtSummary = null; return; }
         var t = debtText(), key = language + page;
         if (!debtNav || !debtNav.isConnected || debtNav.__univerKey !== key) {
-            debtNav?.remove(); debtNav = document.createElement('nav'); debtNav.className = 'univer-app-debt-nav'; debtNav.__univerKey = key; debtNav.setAttribute('aria-label', t.nav);
-            DEBT_PAGES.forEach(function (d) {
+            debtNav?.remove(); debtNav = document.createElement('nav'); debtNav.className = 'univer-app-debt-nav'; debtNav.__univerKey = key; debtNav.setAttribute('aria-label', t[shown.group]);
+            SWITCHES[shown.group].forEach(function (d) {
                 var a = document.createElement('a'); a.href = d[1]; a.textContent = t[d[0]];
                 if (d[0] === page) a.setAttribute('aria-current', 'page');
                 debtNav.appendChild(a);
@@ -748,6 +784,12 @@
 :root.univer-mobile #l4 .univer-app-grade[data-band=c] { background:#fdf3dd; color:#80540a!important; }
 :root.univer-mobile #l4 .univer-app-grade[data-band=d] { background:#fdeee3; color:#a3440e!important; }
 :root.univer-mobile #l4 .univer-app-grade[data-band=f] { background:#fdeceb; color:#b42318!important; }
+:root.univer-mobile #l4 .univer-app-grade[data-band=wait] { background:var(--u-surface-2); color:var(--u-muted)!important; box-shadow:inset 0 0 0 1px var(--u-line); }
+/* The site's short heading or a mark that is not there yet, said in words: its own text stays in the cell unseen. */
+:root:root:root.univer-mobile #l4 .univer-app-grades tr>:is(td,th)[data-univer-label] { font-size:0!important; }
+:root:root:root.univer-mobile #l4 .univer-app-grades tr>:is(td,th)[data-univer-label]::after { content:attr(data-univer-label); font-size:13px; line-height:1.35; white-space:nowrap; }
+:root:root:root.univer-mobile #l4 .univer-app-grades tr>td[data-univer-label] { color:var(--u-muted)!important; }
+:root:root:root.univer-mobile #l4 p.univer-app-exam-wait { box-sizing:border-box; margin:0 0 12px!important; padding:12px 16px!important; border:1px solid var(--u-brand-line); border-radius:12px; background:var(--u-brand-soft); color:var(--u-ink); font-size:14px!important; font-weight:400; line-height:1.5!important; text-align:start; }
 @media (min-width:900px) {
  :root.univer-mobile #l4 .univer-app-grades tr>:is(td,th):is([data-univer-role=credit],[data-univer-role=score],[data-univer-role=gpa],[data-univer-role=mark],[data-univer-role=letter]) { width:1%; white-space:nowrap!important; text-align:center!important; padding-left:14px!important; padding-right:14px!important; }
  :root.univer-mobile #l4 .univer-app-grades td[data-univer-role=name] { color:var(--u-ink)!important; font-weight:500!important; text-align:start!important; }
@@ -840,7 +882,6 @@
 /* A material section's heading folds the files under it: a chevron, the name and the number of files, one button. */
 :root:root:root:root:root.univer-mobile #l4 table.univer-app-materials>tbody>tr>th[data-univer-fold], :root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold] { display:flex!important; align-items:center; gap:10px; box-sizing:border-box; min-height:44px; padding:10px 16px!important; color:var(--u-ink)!important; font-size:14px!important; font-weight:600!important; line-height:1.35!important; text-align:start!important; cursor:pointer; user-select:none; transition:background-color .14s ease, border-radius .26s cubic-bezier(.4,0,.2,1); }
 :root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold] { margin:12px 0 0!important; border:1px solid var(--u-line)!important; border-radius:10px!important; background:var(--u-surface-2)!important; }
-:root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold=open] { border-radius:10px 10px 0 0!important; }
 :root:root:root:root:root.univer-mobile #l4 table.univer-app-materials>tbody>tr>th[data-univer-fold]::before, :root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold]::before { content:''; flex:0 0 18px; height:18px; background:var(--u-muted); -webkit-mask:${fold} center/contain no-repeat; transition:transform .26s cubic-bezier(.22,1,.36,1); }
 :root:root:root:root:root.univer-mobile #l4 table.univer-app-materials>tbody>tr>th[data-univer-fold=closed]::before, :root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold=closed]::before { transform:rotate(-90deg); }
 :root:root:root:root:root.univer-mobile #l4 table.univer-app-materials>tbody>tr>th[data-univer-fold]::after, :root:root:root.univer-mobile #l4 td.tt h4[data-univer-fold]::after { content:attr(data-univer-count); display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:26px; height:22px; margin-left:auto; padding:0 8px; border:1px solid var(--u-line); border-radius:999px; background:var(--u-surface); color:var(--u-muted); font-size:12px; font-weight:600; }
@@ -936,6 +977,8 @@
         }); splits = [];
         wrapped.forEach(function (span) { if (span.parentNode) span.replaceWith(...span.childNodes); }); wrapped = [];
         roles.forEach(function (cell) { delete cell.dataset.univerRole; }); roles.clear();
+        labelled.forEach(function (cell) { delete cell.dataset.univerLabel; }); labelled.clear();
+        waitNote?.remove(); waitNote = null;
         memoButtons.forEach(function (record, cell) { record.button.remove(); delete cell.dataset.univerFolded; }); memoButtons.clear();
         links.forEach(function (link) { var parent = link.parentNode; if (parent) { link.replaceWith(...link.childNodes); parent.normalize(); } }); links = [];
         hinted.forEach(function (link) { link.removeAttribute('title'); }); hinted.clear();

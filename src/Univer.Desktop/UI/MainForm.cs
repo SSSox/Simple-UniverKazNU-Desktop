@@ -32,17 +32,19 @@ namespace Univer.Desktop.UI
         private readonly ModernButton menu = new ModernButton(), back = new ModernButton(), forward = new ModernButton(), refresh = new ModernButton(), mode = new ModernButton(), zoomIn = new ModernButton(), zoomOut = new ModernButton(), find = new ModernButton();
         private FindBar findBar;
         private readonly ModernButton sideHome = new ModernButton(), downloadsButton = new ModernButton(), sideSettings = new ModernButton(), website = new ModernButton();
-        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton(), recbookButton = new ModernButton(), debtsButton = new ModernButton(), advisorButton = new ModernButton();
-        // A sidebar row: its name (its hint is Name + "Hint"), the page it opens and the part of the site that counts as its own.
+        private readonly ModernButton scheduleButton = new ModernButton(), materialsButton = new ModernButton(), journalButton = new ModernButton(), moodleButton = new ModernButton(), attestationButton = new ModernButton(), distanceButton = new ModernButton(), bachelorButton = new ModernButton(), gpaButton = new ModernButton(), planButton = new ModernButton(), recbookButton = new ModernButton(), debtsButton = new ModernButton(), examsButton = new ModernButton(), advisorButton = new ModernButton();
+        // A sidebar row: its name (its hint is Name + "Hint"), the page it opens and the parts of the site that count as its own
+        // (addresses begin with one of them, "|" between).
         private sealed class Section
         {
             public readonly ModernButton Button; public readonly UiIcon Icon; public readonly string Name, Target, Pages;
             public Section(ModernButton button, UiIcon icon, string name, string target = null, string pages = null) { Button = button; Icon = icon; Name = name; Target = target; Pages = pages; }
+            public bool Owns(string path) { return Pages != null && Pages.Split('|').Any(page => path.StartsWith(page, StringComparison.OrdinalIgnoreCase)); }
         }
         // The two groups of the sidebar, top to bottom.
         private Section[] portal, tools;
         // Rows of `portal` that close the main and the study groups; the materials group runs to the end.
-        private const int MainEnd = 3, StudyEnd = 10;
+        private const int MainEnd = 3, StudyEnd = 11;
         private System.Collections.Generic.IEnumerable<Section> Sections { get { return portal.Concat(tools); } }
         private readonly ToolTip tips = new ToolTip();
         private readonly ContextMenuStrip viewMenu = new ContextMenuStrip();
@@ -67,6 +69,16 @@ namespace Univer.Desktop.UI
         // The sidebar follows the page zoom within a range that keeps the workspace usable.
         private float SidebarZoom { get { return Math.Max(0.8f, Math.Min(1.6f, appliedZoom / 100f)); } }
         private int SZ(int value) { return (int)Math.Round(value * layoutScale * SidebarZoom); }
+        // The sidebar's own scale: the zoom above, as far as the window is tall enough for every row (SidebarRows).
+        private SidebarRows sidebarRows = SidebarRows.Of(860, 1, 17, 4);
+        private int SR(float value) { return (int)Math.Round(value * layoutScale * sidebarRows.Zoom); }
+        private void FitSidebar()
+        {
+            if (sidebar.Height < D(200)) return; // a minimised window
+            var before = sidebarRows.Zoom;
+            sidebarRows = SidebarRows.Of(sidebar.Height / layoutScale, SidebarZoom, portal.Length + tools.Length, 4);
+            if (Math.Abs(before - sidebarRows.Zoom) > .001f) UiZoom.ApplyFonts(sidebar, sidebarRows.Zoom);
+        }
         private ChromiumWebBrowser Active { get { return document ?? main; } }
         // An awaited step runs on the page it began on: a rotation, a navigation or the end of the session during the
         // await makes it stale.
@@ -230,7 +242,7 @@ namespace Univer.Desktop.UI
         private SelectionPlate sectionPlate;
         private void BuildShell()
         {
-            sectionPlate = new SelectionPlate(sidebar, () => SZ(Kit.RadiusSmall));
+            sectionPlate = new SelectionPlate(sidebar, () => SR(Kit.RadiusSmall));
             sidebar.Dock = DockStyle.Left; sidebar.Width = 240; sidebar.BackColor = Theme.Surface;
             brand.Text = "Univer"; brand.Font = Theme.Display(Theme.Title); brand.ForeColor = Theme.Ink; brand.AutoEllipsis = true;
             university.Font = Theme.Font(Theme.Caption); university.ForeColor = Theme.Muted; university.AutoEllipsis = true;
@@ -242,14 +254,15 @@ namespace Univer.Desktop.UI
                 // Four groups top to bottom (GroupEnds below): main, study, materials, then the app's own tools.
                 // The read notice is confirmed once at startup; news go straight to the news list afterwards.
                 new Section(bachelorButton, UiIcon.Person, "bachelor", "/student/bachelor/", "/student/bachelor"),
-                new Section(sideHome, UiIcon.Home, "home", "/news/student"),
+                new Section(sideHome, UiIcon.Home, "home", "/news/student", "/news"),
                 new Section(advisorButton, UiIcon.People, "advisor", "/student/advicer/", "/student/advicer"),
                 new Section(scheduleButton, UiIcon.Calendar, "schedule", "/student/myschedule/", "/student/myschedule"),
+                new Section(examsButton, UiIcon.Exams, "exams", "/student/myexam/schedule/", "/student/myexam|/student/mymidterm|/student/testlist"),
                 new Section(journalButton, UiIcon.Journal, "journal", "/student/attendance/full/", "/student/attendance"),
                 new Section(attestationButton, UiIcon.Award, "attestation", "/student/attestation/", "/student/attestation"),
                 // The record book is a print document: it opens in the viewer (NavigateSection).
                 new Section(recbookButton, UiIcon.RecordBook, "recbook", "/student/recbook/", "/student/recbook"),
-                new Section(debtsButton, UiIcon.Receipt, "debts", "/student/fail/", "/student/fail"),
+                new Section(debtsButton, UiIcon.Receipt, "debts", "/student/fail/", "/student/fail|/student/contract"),
                 new Section(gpaButton, UiIcon.Calculator, "gpa", "/my/calculatorgpa/", "/my/calculatorgpa"),
                 new Section(planButton, UiIcon.Plan, "plan", "/student/educplan/", "/student/educplan"),
                 new Section(materialsButton, UiIcon.Book, "materials", "/student/umkd/", "/student/umkd"),
@@ -264,7 +277,6 @@ namespace Univer.Desktop.UI
                 button.Look = ButtonLook.Navigation; button.Height = 32; button.Plate = sectionPlate; button.Icon = section.Icon; sidebar.Controls.Add(button);
                 if (target != null) button.Click += (s, e) => NavigateSection(target);
             }
-            sideHome.Selected = true;
             sidebar.Controls.Add(brand); sidebar.Controls.Add(university); sidebar.Controls.Add(localAccount);
             sidebar.Paint += (s, e) => PaintSidebar(e.Graphics);
             tips.ShowAlways = true; Theme.Tips(tips);
@@ -294,7 +306,7 @@ namespace Univer.Desktop.UI
             toast.Expired += () => { if (messages.Current?.Key == toast.Key) { messages.Dismiss(); RenderFeedback(); } };
             Controls.Add(workspace); Controls.Add(sidebar);
             BuildLock();
-            Resize += (s, e) => ArrangeShell(); toolbar.Resize += (s, e) => ArrangeToolbar(); sidebar.Resize += (s, e) => ArrangeSidebar();
+            Resize += (s, e) => ArrangeShell(); toolbar.Resize += (s, e) => ArrangeToolbar(); sidebar.Resize += (s, e) => { var scale = sidebarRows.Zoom; FitSidebar(); if (scale != sidebarRows.Zoom) ArrangeShell(); else ArrangeSidebar(); };
             menu.Click += async (s, e) => await ToggleSidebarAsync();
             back.Click += (s, e) => Back(); forward.Click += (s, e) => Forward();
             refresh.Click += (s, e) => RefreshCurrent();
@@ -331,39 +343,39 @@ namespace Univer.Desktop.UI
         private void ArrangeShell()
         {
             var expand = prefs.Sidebar && (ClientSize.Width >= D(1060) || manualExpanded);
-            var target = SZ(expand ? 240 : 64); toolbar.Height = SZ(44);
+            FitSidebar(); var target = SR(expand ? 240 : 64); toolbar.Height = SZ(44);
             // Resize Chromium once; animating width forces a complete website reflow on every frame.
             sidebarExpanded = expand; sidebar.Width = target;
             ArrangeSidebar(); ArrangeToolbar(); sidebar.Invalidate();
             // The toolbar button names the action it performs now: show the names or fold the panel back to icons.
             SetButtonLabel(menu, expand ? "collapseSidebar" : "expandSidebar"); UpdateSidebarTips();
         }
+        // Where a hairline parts the groups when a short window has no room for their names.
+        private readonly System.Collections.Generic.List<int> groupLines = new System.Collections.Generic.List<int>();
         private void ArrangeSidebar()
         {
             // Expanded labels and the compact rail share the same row positions.
-            var full = SZ(sidebarExpanded ? 240 : 64);
-            brand.SetBounds(SZ(54), SZ(13), full - SZ(62), SZ(20)); brand.Visible = sidebarExpanded;
-            university.SetBounds(SZ(54), SZ(32), full - SZ(62), SZ(18)); university.Visible = sidebarExpanded;
-            portalGroup.Visible = studyGroup.Visible = materialsGroup.Visible = appGroup.Visible = sidebarExpanded;
+            var full = SR(sidebarExpanded ? 240 : 64); var captions = sidebarRows.Captions;
+            brand.SetBounds(SR(54), SR(13), full - SR(62), SR(20)); brand.Visible = sidebarExpanded;
+            university.SetBounds(SR(54), SR(32), full - SR(62), SR(18)); university.Visible = sidebarExpanded;
+            portalGroup.Visible = studyGroup.Visible = materialsGroup.Visible = appGroup.Visible = sidebarExpanded && captions;
             // Group captions keep their rows in the icon rail too; a caption sits closer to its rows than to the group above.
-            var width = full - SZ(24); var y = SZ(68);
-            // Every section stays reachable: a short window at a large zoom tightens the rows instead of losing the last ones.
-            var rows = portal.Length + tools.Length;
-            var captions = SZ(22); var gap = SZ(14); var extras = 4 * captions + 3 * gap;
-            var step = Math.Max(SZ(26), Math.Min(SZ(40), (sidebar.Height - y - SZ(56) - SZ(44) - extras) / rows)); var height = step - Math.Max(SZ(2), Math.Min(SZ(4), step / 10));
+            var width = full - SR(24); var y = SR(SidebarRows.Head); groupLines.Clear();
+            var step = (int)(sidebarRows.Step * layoutScale * sidebarRows.Zoom);
+            var height = step - Math.Max(SR(2), Math.Min(SR(4), step / 10));
+            Action<Label, bool> group = (label, first) =>
+            {
+                if (captions) { if (!first) y += SR(SidebarRows.Gap); label.SetBounds(SR(22), y, width - SR(20), SR(18)); y += SR(SidebarRows.Caption); }
+                else if (!first) { groupLines.Add(y + (SR(SidebarRows.Divider) - (step - height)) / 2); y += SR(SidebarRows.Divider); }
+            };
             for (var i = 0; i < portal.Length; i++)
             {
-                if (i == 0 || i == MainEnd || i == StudyEnd)
-                {
-                    if (i > 0) y += gap - SZ(2);
-                    (i == 0 ? portalGroup : i == MainEnd ? studyGroup : materialsGroup).SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += captions;
-                }
-                portal[i].Button.SetBounds(SZ(12), y, width, height); y += step;
+                if (i == 0 || i == MainEnd || i == StudyEnd) group(i == 0 ? portalGroup : i == MainEnd ? studyGroup : materialsGroup, i == 0);
+                portal[i].Button.SetBounds(SR(12), y, width, height); y += step;
             }
-            y += gap - SZ(2);
-            appGroup.SetBounds(SZ(22), y, width - SZ(20), SZ(18)); y += captions;
-            foreach (var section in tools) { section.Button.SetBounds(SZ(12), y, width, height); y += step; }
-            localAccount.SetBounds(SZ(38), sidebar.Height - SZ(40), full - SZ(48), SZ(24)); localAccount.Visible = sidebarExpanded;
+            group(appGroup, false);
+            foreach (var section in tools) { section.Button.SetBounds(SR(12), y, width, height); y += step; }
+            localAccount.SetBounds(SR(38), sidebar.Height - SR(40), full - SR(48), SR(24)); localAccount.Visible = sidebarExpanded;
             foreach (var section in Sections) { section.Button.Compact = !sidebarExpanded; section.Button.Invalidate(); }
             sectionPlate.Snap();
         }
@@ -392,17 +404,18 @@ namespace Univer.Desktop.UI
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using (var pen = new Pen(Theme.Current.Line)) g.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
+            using (var pen = new Pen(Theme.Current.Line)) foreach (var line in groupLines) g.DrawLine(pen, SR(22), line, sidebar.Width - SR(22), line);
             sectionPlate.Draw(g, 0, 0);
             // A drawn monogram stays legible in the compact rail, where the wordmark is hidden.
-            var mark = new RectangleF(sidebarExpanded ? SZ(16) : (sidebar.Width - SZ(28)) / 2f, SZ(18), SZ(28), SZ(28));
-            using (var path = Theme.Rounded(mark, SZ(Kit.RadiusSmall + 1))) using (var fill = new SolidBrush(Theme.Accent)) g.FillPath(fill, path);
-            var monogramSize = Theme.Emphasis * SidebarZoom;
+            var mark = new RectangleF(sidebarExpanded ? SR(16) : (sidebar.Width - SR(28)) / 2f, SR(18), SR(28), SR(28));
+            using (var path = Theme.Rounded(mark, SR(Kit.RadiusSmall + 1))) using (var fill = new SolidBrush(Theme.Accent)) g.FillPath(fill, path);
+            var monogramSize = Theme.Emphasis * sidebarRows.Zoom;
             if (monogramFont == null || monogramFont.Size != monogramSize) { monogramFont?.Dispose(); monogramFont = Theme.Display(monogramSize); }
             TextRenderer.DrawText(g, "U", monogramFont, Rectangle.Round(mark), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (sidebarExpanded)
             {
                 var dot = credentials == null ? Theme.Muted : prefs.AutoLoginPaused ? Theme.Current.Pending : Theme.Success;
-                using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, SZ(23), localAccount.Top + localAccount.Height / 2f - SZ(3), SZ(6), SZ(6));
+                using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, SR(23), localAccount.Top + localAccount.Height / 2f - SR(3), SR(6), SR(6));
             }
         }
         private void PaintToolbar(Graphics g)
@@ -561,8 +574,9 @@ namespace Univer.Desktop.UI
             var address = Active?.Address;
             var path = SitePolicy.Trusted(address) ? new Uri(address).AbsolutePath.TrimEnd('/') : "";
             // The chosen row goes first: the plate then slides to it instead of fading out with the row it leaves. A viewer
-            // lights only its own section (the record book); other documents light none.
-            var chosen = DownloadsVisible || document != null && !SitePolicy.RecordBook(address) ? null : portal.FirstOrDefault(s => s.Pages != null && path.StartsWith(s.Pages, StringComparison.OrdinalIgnoreCase)) ?? (document == null ? portal.First(s => s.Name == "home") : null);
+            // lights only its own section (the record book); other documents light none, and neither does a page no row opens:
+            // «Новости» lit over the calendar told the student they were in the news.
+            var chosen = DownloadsVisible || document != null && !SitePolicy.RecordBook(address) ? null : portal.FirstOrDefault(s => s.Owns(path));
             if (chosen != null) chosen.Button.Selected = true;
             foreach (var section in portal) if (section != chosen) section.Button.Selected = false;
             downloadsButton.Selected = DownloadsVisible;

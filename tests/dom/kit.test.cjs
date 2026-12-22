@@ -26,6 +26,18 @@ test('a segmented group gets one thumb under its chosen option, and it follows t
   p.w.close();
 });
 
+test('a group that is not shown is left untouched: every refresh would otherwise start an adapter pass', () => {
+  const p = page(modes); const group = p.d.querySelector('.univer-app-schedule-modes');
+  p.kit.configure(true);
+  Object.defineProperty(p.w.HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 0; } });
+  p.kit.refresh();
+  assert.equal(group.querySelector('.univer-kit-thumb'), null); assert.ok(!group.classList.contains('univer-kit-slid'));
+  const seen = new p.w.MutationObserver(() => {}); seen.observe(p.d.documentElement, { subtree: true, childList: true, attributes: true });
+  p.kit.refresh(); p.kit.configure(true);
+  assert.equal(seen.takeRecords().length, 0);
+  seen.disconnect(); p.w.close();
+});
+
 test('Original removes every thumb and leaves the site buttons as they were', () => {
   const p = page(modes); const group = p.d.querySelector('.univer-app-schedule-modes'), buttons = Array.from(group.children);
   p.kit.configure(true); p.kit.configure(false);

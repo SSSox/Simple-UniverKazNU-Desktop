@@ -69,6 +69,8 @@ namespace Univer.Desktop.Tests
         [Theory]
         [InlineData("Пән", "Кредит", "АБ1", "АБ2", "Емт*", "Жалпы балл")]
         [InlineData("Discipline", "Credits", "MT1", "MT2", "Exam*", "Total score")]
+        [InlineData("Пән", "Кред.", "АБ1", "АБ2", "АА*", "Сумма")]
+        [InlineData("Discipline", "Cred.", "RK", "RK2", "PA*", "sum")]
         [InlineData("Дисциплина", "Кред.", "РА1", "БК", "Экз.", "Балл")]
         public void TheSitesOtherLanguagesNameTheirScoreColumnsToo(string course, string credits, string first, string second, string exam, string total)
         {

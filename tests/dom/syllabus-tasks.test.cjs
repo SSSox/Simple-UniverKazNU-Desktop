@@ -1304,6 +1304,16 @@ test('an account mark change in the same document rejects stale preference write
 const weights = (exam, total = 100) => '<table><tbody><tr><td><p><span>Формативное и суммативное оценивание</span></p></td><td><p><span>Баллы % содержание</span></p></td></tr>' +
   '<tr><td><p><span>Активность на лекциях</span></p></td><td><p><span>5</span></p></td></tr><tr><td><p><span>Работа на практических занятиях</span></p></td><td><p><span>25</span></p></td></tr>' +
   `<tr><td><p><span>Итоговый контроль (экзамен)</span></p></td><td><p><span>${exam}</span></p></td></tr><tr><td><p><span>ИТОГО</span></p></td><td><p><span>${total}</span></p></td></tr></tbody></table>`;
+test('the syllabus names its rows in its own language, the schedule says them in the app\'s', async () => {
+  for (const [language, seminar] of [['kz', 'семинар 4 · макс. балл: 7'], ['en', 'seminar 4 · max. points: 7']]) {
+    const p = page(schedule(lessons), { routes: routes() });
+    apply(p, true, language); await until(done(p));
+    const shown = Array.from(p.d.querySelectorAll('.univer-app-lesson .univer-app-syl-meta')).map(node => node.textContent);
+    assert.ok(shown.some(text => text.startsWith(seminar.split(' · ')[0])), language + ': ' + shown.join(' | '));
+    assert.ok(shown.every(text => !/лекция|СРО(?![Пп])/.test(text)), language + ': ' + shown.join(' | '));
+  }
+});
+
 test('the printed syllabus gives the exam share only from its weights table that adds up to 100', async () => {
   const base = syllabus({ groups: [group(MINE)], weeks: [week(4, [entry('лекция', 'лекция 4', 'Тема', 1)])] });
   const p = page('', { routes: { '/student/interactive/syllabus/print/9101/2': base + weights(40), '/student/interactive/syllabus/print/9102/2': base,

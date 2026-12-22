@@ -89,7 +89,7 @@ namespace Univer.Desktop.UI
                 CheckNoticesNow();
                 until = DateTime.UtcNow.AddSeconds(25);
                 while (noticeRefreshing && DateTime.UtcNow < until) await Task.Delay(100);
-                Check(!noticeRefreshing && noticeFailed && noticesPanel.StatusForQa == Strings.Get("noticesCheckFailed", "ru"),
+                Check(!noticeRefreshing && noticeFailed && (noticesPanel.RowsForQa > 0 ? noticesPanel.StatusForQa == Strings.Get("noticesCheckFailed", "ru") : noticesPanel.StatusForQa == "" && noticesPanel.EmptyForQa == Strings.Get("noticesUnknown", "ru")),
                     "a check that cannot read a section says so in the panel instead of silently ending", results);
                 QaSnapshot(Path.Combine(qa, "notices-failed.png"), noticesPanel.Width, noticesPanel.Height, bitmap => noticesPanel.DrawToBitmap(bitmap, new Rectangle(Point.Empty, noticesPanel.Size)));
                 page("/ssc/", NoticeQaPage("<p>Е-услуги</p>", ""));

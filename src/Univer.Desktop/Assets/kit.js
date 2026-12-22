@@ -8,7 +8,11 @@
     var allowed = function () { return enabled && window.__univerMotion !== false && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; };
     var place = function (group) {
         var chosen = group.querySelector('button[aria-pressed=true]'), thumb = group.querySelector(':scope>.univer-kit-thumb');
-        if (!chosen || !chosen.offsetWidth) { thumb?.remove(); group.classList.remove('univer-kit-slid'); return; }
+        if (!chosen || !chosen.offsetWidth) {
+            // Removing a class that is not there still tells the observers about a change: a hidden group would start a pass on every tick.
+            thumb?.remove(); if (group.classList.contains('univer-kit-slid')) group.classList.remove('univer-kit-slid');
+            return;
+        }
         var fresh = !thumb;
         if (fresh) { thumb = document.createElement('span'); thumb.className = 'univer-kit-thumb'; thumb.setAttribute('aria-hidden', 'true'); group.prepend(thumb); group.classList.add('univer-kit-slid'); }
         var x = chosen.offsetLeft, y = chosen.offsetTop, width = chosen.offsetWidth, height = chosen.offsetHeight;

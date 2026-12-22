@@ -537,6 +537,10 @@
 /* All sections: each section is a small outlined row, with its count and pin at the row's end. */
 :root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category :is(table.tool,table.tool>tbody,table.tool>tbody>tr:not(.univer-app-menu-footer),table.tool>tbody>tr>td:not(.bottom-center)) { display:block!important; width:auto!important; margin:0!important; padding:0!important; border:0!important; background:none!important; }
 :root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category ul { display:flex!important; flex-direction:column; gap:6px; box-sizing:border-box; width:auto!important; margin:0!important; padding:10px!important; list-style:none!important; }
+:root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category.univer-app-useful ul { display:grid!important; grid-template-columns:repeat(auto-fill,minmax(min(100%,216px),1fr)); gap:8px; }
+/* The assistant's round button waits while the sections are open: it stood over their pins. */
+:root.univer-mobile #kc-launch { transition:opacity .16s ease; }
+:root.univer-mobile:has(.univer-app-menu[open]) #kc-launch { opacity:0!important; pointer-events:none!important; }
 :root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category li:not([hidden]) { display:grid!important; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; column-gap:2px; width:100%; min-height:40px; box-sizing:border-box; margin:0!important; padding:0 4px 0 0!important; border:1px solid var(--u-line)!important; border-radius:8px; background:var(--u-surface)!important; transition:border-color .12s ease,background-color .12s ease; }
 :root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category li:not([hidden]):hover { border-color:var(--u-brand-line,#bfd3ea)!important; background:var(--u-brand-soft)!important; }
 :root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category li:has(a[aria-current=page]) { border-color:var(--u-brand)!important; background:var(--u-brand-soft)!important; }
@@ -554,7 +558,7 @@
 :root:root:root.univer-mobile :is(#tools,.univer-app-menu) .univer-app-category li:has(>.univer-app-pin-row~.univer-app-pin-row)>.univer-app-pin-row:has(a[aria-current=page]) { border-color:var(--u-brand); background:var(--u-brand-soft); }
 
 /* Page body. */
-:root.univer-mobile #l4 td.center { padding:8px 32px 40px!important; background:transparent!important; }
+:root.univer-mobile #l4 td.center { padding:8px 24px 40px!important; background:transparent!important; }
 :root.univer-mobile #l4 td.center>*, :root.univer-mobile #l5 td.center>* { max-width:var(--u-page); margin-left:auto!important; margin-right:auto!important; box-sizing:border-box; }
 /* One column for the header, the page and the footer. Study panels are blocks as wide as their cell, so the cell itself
    is narrowed: in a wide window nothing stretches past the column, whatever the site put on the page. The schedule is
@@ -572,6 +576,13 @@
 /* Room for «Наверх» (back-to-top.js): a page with a small control under the button's place gets side padding as wide
    as the button and its gaps, so the button stands beside the page. Centred columns narrow on both sides; the schedule's
    full-width week and a narrow window only on the right. On screen only: the button is not printed. */
+/* The steps under 144 are the site's assistant button's (back-to-top.js): it stands on the right only, so the left edge stays
+   in line with the header and the footer. */
+:root.univer-mobile[data-univer-top-room="64"] { --u-top-room:64px; --u-top-left:0px; --u-foot-room:64px; }
+:root.univer-mobile[data-univer-top-room="80"] { --u-top-room:80px; --u-top-left:0px; --u-foot-room:80px; }
+:root.univer-mobile[data-univer-top-room="96"] { --u-top-room:96px; --u-top-left:0px; --u-foot-room:96px; }
+:root.univer-mobile[data-univer-top-room="112"] { --u-top-room:112px; --u-top-left:0px; --u-foot-room:112px; }
+:root.univer-mobile[data-univer-top-room="128"] { --u-top-room:128px; --u-top-left:0px; --u-foot-room:128px; }
 :root.univer-mobile[data-univer-top-room="144"] { --u-top-room:144px; }
 :root.univer-mobile[data-univer-top-room="160"] { --u-top-room:160px; }
 :root.univer-mobile[data-univer-top-room="176"] { --u-top-room:176px; }
@@ -585,10 +596,10 @@
 :root.univer-mobile[data-univer-top-room="304"] { --u-top-room:304px; }
 :root.univer-mobile[data-univer-top-room="320"] { --u-top-room:320px; }
 @media screen and (min-width:900px) {
- :root:root.univer-mobile[data-univer-top-room]:not(.univer-app-schedule-page) #l4 td.center { padding-left:max(32px, calc((100% - var(--u-page)) / 2), var(--u-top-room))!important; padding-right:max(32px, calc((100% - var(--u-page)) / 2), var(--u-top-room))!important; }
- :root:root.univer-mobile[data-univer-top-room][data-univer-page=attestation] #l4 td.center { padding-left:max(32px, calc((100% - 960px) / 2), var(--u-top-room))!important; padding-right:max(32px, calc((100% - 960px) / 2), var(--u-top-room))!important; }
+ :root:root.univer-mobile[data-univer-top-room]:not(.univer-app-schedule-page) #l4 td.center { padding-left:max(24px, calc((100% - var(--u-page)) / 2), var(--u-top-left, var(--u-top-room)))!important; padding-right:max(24px, calc((100% - var(--u-page)) / 2), var(--u-top-room))!important; }
+ :root:root.univer-mobile[data-univer-top-room][data-univer-page=attestation] #l4 td.center { padding-left:max(24px, calc((100% - 960px) / 2), var(--u-top-left, var(--u-top-room)))!important; padding-right:max(24px, calc((100% - 960px) / 2), var(--u-top-room))!important; }
 }
-@media screen { :root:root.univer-mobile.univer-app-schedule-page[data-univer-top-room] #l4 td.center { padding-right:max(32px, var(--u-top-room))!important; } }
+@media screen { :root:root.univer-mobile.univer-app-schedule-page[data-univer-top-room] #l4 td.center { padding-right:max(24px, var(--u-top-room))!important; } }
 /* Right only at any width (a fractional 899–900 px viewport included); from 900 px the rules above outweigh it. */
 @media screen {
  :root:root.univer-mobile[data-univer-top-room] #l4 td.center { padding-right:max(16px, var(--u-top-room))!important; }
@@ -862,7 +873,6 @@
 :root.univer-mobile #l4 .univer-app-attendance-tools { margin:0 0 8px; }
 :root.univer-mobile #l4 .univer-app-attendance-courses { margin:0 0 14px; padding:0 0 14px; border-bottom:1px solid var(--u-line); text-align:left; }
 :root.univer-mobile #l4 .univer-app-attendance-courses[hidden] { display:none!important; }
-:root.univer-mobile #l4 p.univer-app-attendance-course-caption { margin:0 0 8px!important; color:var(--u-muted); font-size:13px!important; }
 :root.univer-mobile #l4 .univer-app-attendance-course-list { display:flex; flex-wrap:wrap; gap:6px; }
 :root.univer-mobile #l4 .univer-app-attendance-courses button { max-width:100%; min-height:38px!important; padding:8px 14px!important; border:1px solid var(--u-line)!important; border-radius:8px!important; background:#fff!important; color:var(--u-ink)!important; font:600 14px/1.4 var(--u-font)!important; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 :root.univer-mobile #l4 .univer-app-attendance-courses button:hover { background:var(--u-brand-soft)!important; border-color:var(--u-brand-line)!important; }
@@ -890,9 +900,14 @@
 :root.univer-mobile #l4 p.univer-app-attendance-overall { margin:0 0 8px!important; font-size:var(--u-fs-meta)!important; font-weight:500; color:var(--u-muted); }
 :root.univer-mobile #l4 p.univer-app-attendance-overall-value { color:var(--u-ink); font-size:var(--u-fs-section)!important; font-weight:500; }
 /* Control periods (РК1, РК2, exam) are score tiles: the number leads, the maximum and a bar give scale. */
-:root.univer-mobile #l4 :is(.univer-app-attendance-overview,.univer-app-attendance-filter-note,.univer-app-attendance-overall-value,.univer-app-attendance-actions)[hidden] { display:none!important; }
+:root.univer-mobile #l4 :is(.univer-app-attendance-overview,.univer-app-attendance-filters,.univer-app-attendance-filter-caption,.univer-app-attendance-filter-note,.univer-app-attendance-overall-value,.univer-app-attendance-actions,.univer-app-attendance-more,.univer-app-goal)[hidden] { display:none!important; }
 /* «Печать и PDF» opens the grade summary (grade-report.js): one quiet button at the right of the class-type row. */
 :root.univer-mobile #l4 .univer-app-attendance-filter-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; }
+/* The summary has no filters: the button stands in its heading row, on the same line as the title. */
+:root:root.univer-mobile #l4 .univer-app-attendance-filter-row[data-univer-list] { position:relative; z-index:2; display:block; height:0; }
+:root:root.univer-mobile #l4 .univer-app-attendance-filter-row[data-univer-list] .univer-app-attendance-actions { position:absolute; top:8px; right:12px; }
+:root:root:root.univer-mobile #l4 .univer-app-attendance-filter-row[data-univer-list]~.univer-app-attendance-overview { margin-top:0; }
+:root:root:root.univer-mobile #l4 .univer-app-attendance-filter-row[data-univer-list]:has(.univer-app-attendance-actions:not([hidden]))~.univer-app-attendance-overview>.univer-app-attendance-overview-title { padding-right:176px; }
 :root.univer-mobile #l4 .univer-app-attendance-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:0 0 0 auto; }
 /* The goal level: «Нет» and three levels, one pressed; what is left on the totals is counted to it. One :root more than
    the generic #l4 control rule below, which has the same weight and comes later. */
@@ -1002,7 +1017,7 @@
 :root.univer-mobile .univer-app-video-link { display:inline-flex; align-items:center; gap:8px; min-height:40px; box-sizing:border-box; padding:8px 16px; margin:8px 0; border:1px solid var(--u-line); border-radius:10px; background:#fff; box-shadow:var(--u-shadow); color:var(--u-ink); font-weight:500; text-decoration:none; }
 :root.univer-mobile .univer-app-video-link::before { content:'▶'; font-size:11px; }
 :root.univer-mobile #l5, :root.univer-mobile #l5 td.center, :root.univer-mobile #copyright, :root.univer-mobile #copyright>tbody>tr>td { background:transparent!important; border:0!important; }
-:root.univer-mobile #l5 td.center { padding:8px 32px 32px!important; }
+:root.univer-mobile #l5 td.center { padding:8px max(24px, var(--u-foot-room, 0px)) 32px 24px!important; }
 :root.univer-mobile #l5 td.center>#copyright { width:100%!important; margin:0 auto 12px!important; }
 :root.univer-mobile #copyright td { padding:0!important; text-align:start!important; }
 :root.univer-mobile #copyright td { color:var(--u-muted)!important; font-size:12px!important; }
@@ -1063,6 +1078,9 @@
  :root.univer-mobile .univer-app-table-scroll :is(.univer-app-cards,.univer-app-courses,.univer-app-materials) :is(td,th) { border-bottom:0!important; padding:0!important; }
  :root.univer-mobile .univer-app-table-scroll :is(.univer-app-courses,.univer-app-materials)>tbody>tr:is(.link,.file) { box-shadow:var(--u-shadow); border-color:var(--u-line)!important; border-radius:12px!important; }
  :root.univer-mobile #l4 td.center { padding:16px 16px 32px!important; }
+ :root.univer-mobile #l5 td.center { padding-left:16px!important; padding-right:max(16px, var(--u-foot-room, 0px))!important; }
+ /* A day needs room for a subject's name and its button. */
+ :root.univer-mobile .univer-app-schedule[data-all-days=true] { grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
  :root.univer-mobile #l1 .header { padding:0 16px!important; }
 }
 @media (max-width:1040px) {
@@ -1082,7 +1100,7 @@
  :root.univer-mobile :is(.univer-app-sections,.univer-app-menu,.univer-app-actions .univer-app-account) { display:none!important; }
  :root.univer-mobile.univer-app-document body { max-width:none!important; margin:0!important; padding:0!important; border:0; box-shadow:none; }
 }
-:root.univer-app-still * { scroll-behavior:auto!important; animation:none!important; transition:none!important; }
+:root.univer-app-still *, :root.univer-app-still *::before, :root.univer-app-still *::after { scroll-behavior:auto!important; animation:none!important; transition:none!important; }
 /* The app-drawn list for single-choice selects. */
 .univer-app-select { position:fixed; z-index:950; box-sizing:border-box; overflow:auto; max-width:calc(100vw - 16px); padding:6px; border:1px solid #c8d3df; border-radius:8px; background:#fff; box-shadow:0 12px 36px rgba(16,40,70,.12);
   font:14px/1.4 'Segoe UI Variable Text','Segoe UI',Tahoma,system-ui,sans-serif; color:#16283b; outline:2px solid var(--u-brand,#1b5fa6); outline-offset:2px; }
@@ -1118,7 +1136,7 @@
 }
 @media (prefers-reduced-motion:reduce) {
  :root.univer-mobile *, :root.univer-mobile *::before, :root.univer-mobile *::after { animation:none!important; scroll-behavior:auto!important; }
- :root.univer-mobile :is(a,button,summary,label,select,textarea,input) { transition:none!important; }
+ :root.univer-mobile :is(a,button,summary,label,select,textarea,input), :root.univer-mobile *::before, :root.univer-mobile *::after { transition:none!important; }
  :root.univer-mobile .univer-app-quick a:hover { transform:none!important; }
  :root.univer-mobile :is(button:not(.univer-app-unpin),input[type=button],input[type=submit],input[type=reset],.univer-app-quick a):active { transform:none!important; }
 }
@@ -1181,7 +1199,12 @@
 :root:root:root.univer-mobile #l1 .header .univer-app-tabs>a { box-sizing:border-box; height:36px!important; padding:0 20px!important; border-radius:10px!important; background:transparent!important; color:var(--u-ink)!important; box-shadow:none!important; font-size:15px!important; font-weight:600!important; }
 :root:root:root.univer-mobile #l1 .header .univer-app-tabs>a:hover { background:var(--u-brand-soft)!important; color:var(--u-brand)!important; }
 :root:root:root.univer-mobile #l1 .header .univer-app-tabs>a.active, :root:root:root.univer-mobile #l1 .header .univer-app-tabs>a.active:hover { background:var(--u-brand)!important; color:#fff!important; box-shadow:0 1px 3px rgba(16,40,70,.28)!important; }
+:root:root:root.univer-mobile #l1 .header .univer-app-tabs>a.active.univer-app-tab-elsewhere { background:transparent!important; color:var(--u-ink)!important; box-shadow:none!important; }
+:root:root:root.univer-mobile #l1 .header .univer-app-tabs>a.active.univer-app-tab-elsewhere:hover { background:var(--u-brand-soft)!important; color:var(--u-brand)!important; box-shadow:none!important; }
 :root:root:root.univer-mobile #l1 .header .univer-app-tabs>a:focus-visible { outline:2px solid var(--u-brand); outline-offset:2px; }
+/* The Kazakh tabs are 60 px wider: in a narrow window they give up room first, so the header stays one line. */
+@media (min-width:861px) and (max-width:1180px) { :root:root:root.univer-mobile #l1 .header .univer-app-tabs[data-univer-lang=kz]>a { padding:0 11px!important; } }
+@media (min-width:861px) and (max-width:960px) { :root:root:root.univer-mobile #l1 .header .univer-app-tabs[data-univer-lang=kz]>a.univer-app-tab-icon::before { display:none!important; } }
 :root:root:root.univer-mobile #l1 .univer-app-sections, :root:root:root.univer-mobile .univer-app-actions .univer-app-account>summary { height:var(--u-control)!important; border-radius:12px!important; font-size:var(--u-control-font)!important; }
 :root:root:root.univer-mobile .univer-app-actions .links>a { height:var(--u-control)!important; border-radius:12px!important; }
 :root:root:root.univer-mobile #l1 .univer-app-flags { box-sizing:border-box; height:var(--u-control); padding:3px; border-radius:12px; }
@@ -1239,8 +1262,29 @@
 :root:root.univer-mobile #l4 ul.univer-app-attendance-overview-list>li:first-child { border-top:0; }
 :root:root.univer-mobile #l4 button.univer-app-attendance-overview-name { flex:1 1 160px; min-height:0!important; padding:0!important; color:var(--u-brand)!important; font:500 14px/1.4 var(--u-font)!important; }
 :root:root.univer-mobile #l4 .univer-app-attendance-overview-empty { flex:0 0 auto; }
+/* The journal opens as this summary: what the colours mean in one line, then a course a row. The whole row opens the
+   course: the name's button reaches over it, and a chevron at the end says so. */
+:root:root.univer-mobile #l4 p.univer-app-attendance-legend { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0!important; padding:12px 20px 0; color:var(--u-muted); font-size:12.5px!important; line-height:1.45!important; font-variant-numeric:tabular-nums; }
+:root:root.univer-mobile #l4 .univer-app-attendance-legend>span { display:inline-flex; align-items:center; gap:6px; }
+:root:root.univer-mobile #l4 .univer-app-attendance-legend>span::before { content:''; flex:none; width:10px; height:10px; border-radius:3px; background:var(--univer-band); }
+:root:root:root.univer-mobile #l4 ul.univer-app-attendance-overview-list>li { position:relative; min-height:48px; box-sizing:border-box; padding:6px 24px 6px 0!important; }
+:root:root:root.univer-mobile #l4 ul.univer-app-attendance-overview-list>li::after { content:''; position:absolute; top:50%; right:4px; width:7px; height:7px; border-top:1.6px solid var(--u-muted); border-right:1.6px solid var(--u-muted); transform:translateY(-50%) rotate(45deg); transition:transform .2s cubic-bezier(.2,0,0,1),border-color .2s ease; pointer-events:none; }
+:root:root:root.univer-mobile #l4 ul.univer-app-attendance-overview-list>li:hover::after { border-color:var(--u-brand); transform:translate(3px,-50%) rotate(45deg); }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name { flex:none; width:auto!important; height:auto!important; background:none!important; box-shadow:none!important; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name::after { content:''; position:absolute; z-index:1; inset:1px -12px; border-radius:8px; background:var(--u-brand); opacity:0; transition:opacity .16s ease; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name:hover { text-decoration:none; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name:hover::after { opacity:.06; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name:active::after { opacity:.1; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name:focus-visible { outline:none!important; }
+:root:root:root.univer-mobile #l4 button.univer-app-attendance-overview-name:focus-visible::after { opacity:1; background:none; box-shadow:inset 0 0 0 2px var(--u-brand); }
+/* The way back to the summary stands first among the open course's neighbours, with an arrow. */
+:root:root.univer-mobile #l4 .univer-app-attendance-courses button[data-course=all] { display:inline-flex!important; align-items:center; gap:10px; color:var(--u-brand)!important; }
+:root:root.univer-mobile #l4 .univer-app-attendance-back { flex:none; width:7px; height:7px; margin-inline-start:2px; border-left:1.8px solid currentColor; border-bottom:1.8px solid currentColor; transform:rotate(45deg); transition:transform .2s cubic-bezier(.2,0,0,1); }
+:root:root.univer-mobile #l4 .univer-app-attendance-courses button[data-course=all]:hover .univer-app-attendance-back { transform:translateX(-2px) rotate(45deg); }
+/* The term's absences and the grades by date come after the grades. */
+:root:root.univer-mobile #l4 .univer-app-attendance-more { margin:16px 0 0; }
 /* What the filters choose is said in plain words, in the same voice as the courses above them. */
-:root:root.univer-mobile #l4 :is(p.univer-app-attendance-course-caption,p.univer-app-attendance-filter-caption) { flex-basis:auto; margin:0 0 8px!important; padding:0; color:var(--u-ink); font-size:14px!important; font-weight:600; }
+:root:root.univer-mobile #l4 p.univer-app-attendance-filter-caption { flex-basis:auto; margin:0 0 8px!important; padding:0; color:var(--u-ink); font-size:14px!important; font-weight:600; }
 /* The journal of a course: as wide as its marks, with lines you can see and the total standing out. */
 :root:root.univer-mobile #l4 .univer-app-table-scroll:has(>table.univer-app-matrix) { width:fit-content; max-width:100%; }
 :root:root.univer-mobile #l4 .univer-app-table-scroll>table.univer-app-matrix { width:auto!important; min-width:0!important; }
@@ -1253,6 +1297,11 @@
 /* A lesson reads alike on the home screen and in the schedule: the time first, then what, where and who. */
 :root:root:root.univer-mobile :is(.univer-app-overview-lesson,.univer-app-lesson) time { display:flex!important; flex-direction:column; align-items:flex-start; flex:0 0 56px; box-sizing:border-box; min-width:0; margin:0; padding:0!important; border-radius:0!important; background:none!important; color:var(--u-ink)!important; line-height:1.2; font-variant-numeric:tabular-nums; }
 :root:root:root.univer-mobile :is(.univer-app-overview-lesson,.univer-app-lesson) time>b { color:var(--u-ink); font-size:17px; font-weight:700; }
+/* Exams ahead: the day over the hour, a column wide enough for the longest month name. */
+:root:root:root:root.univer-mobile .univer-app-overview-coming .univer-app-overview-lesson { cursor:default; }
+:root:root:root:root.univer-mobile .univer-app-overview-coming .univer-app-overview-lesson time { flex-basis:96px; white-space:nowrap; }
+:root:root:root:root.univer-mobile .univer-app-overview-coming .univer-app-overview-lesson time>b { font-size:14px; font-weight:600; line-height:1.4; }
+:root:root:root:root.univer-mobile .univer-app-overview-coming .univer-app-overview-lesson time>span { color:var(--u-text); font-size:14px; }
 :root:root:root.univer-mobile :is(.univer-app-overview-lesson,.univer-app-lesson) time>span { margin-top:2px; color:var(--u-muted); font-size:13px; font-weight:400; }
 :root:root:root:root.univer-mobile a.univer-app-lesson-name { display:inline!important; min-height:0!important; height:auto!important; margin:0!important; padding:0!important; border:0!important; background:none!important; box-shadow:none!important; color:var(--u-ink)!important; font-size:15px!important; font-weight:600!important; line-height:1.35!important; text-decoration:none!important; }
 :root:root:root:root.univer-mobile :is(.univer-app-overview-lesson,.univer-app-lesson):hover a.univer-app-lesson-name, :root:root:root:root.univer-mobile a.univer-app-lesson-name:focus-visible { color:var(--u-brand)!important; }
@@ -1353,12 +1402,18 @@
 :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td[data-univer-kind=link]::after { content:''; width:16px; height:16px; background:currentColor; -webkit-mask:${icons.link} center/contain no-repeat; }
 :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file:has(>td[data-univer-kind=link])>td:nth-child(5) { visibility:hidden; }
 @media (max-width:860px) {
- :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file { grid-template-columns:34px minmax(0,1fr) 80px; }
  :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(4), :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(6) { display:none!important; }
- :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(5) { grid-column:3; }
- :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(2) { grid-row:1; }
- :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:last-child { grid-column:2/4; grid-row:3; justify-content:flex-start; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file { grid-template-columns:34px minmax(0,1fr) 112px 80px 32px; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(5) { grid-column:4; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file::after { grid-column:5; }
+}
+/* The stars get a line of their own only where a name would be too narrow beside them, and are visible there: hidden until
+   the pointer comes, they left an empty line under every file. */
+@media (max-width:640px) {
  :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file { grid-template-columns:34px minmax(0,1fr) 80px 32px; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:nth-child(5) { grid-column:3; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file>td:last-child { grid-column:2/4; grid-row:3; justify-content:flex-start; }
+ :root:root:root:root.univer-mobile #l4 table.univer-app-materials .stars { opacity:1; }
  :root:root:root:root.univer-mobile #l4 table.univer-app-materials tr.file::after { grid-column:4; }
 }
 /* A course on the grades page: its name, one small table of numbers, and the class log folded under it. */
@@ -1367,7 +1422,7 @@
 :root:root:root.univer-mobile #l4 .univer-app-course-meta { display:flex; flex-wrap:wrap; gap:0 12px; margin-top:2px; color:var(--u-muted); font-size:13px; }
 :root:root:root:root.univer-mobile #l4 button.univer-app-course-syllabus { height:36px!important; min-height:36px!important; padding:0 12px!important; border-radius:10px!important; font-size:13px!important; }
 :root:root:root.univer-mobile #l4 .univer-app-attendance-summary { display:block; width:100%; max-width:560px; box-sizing:border-box; margin:0 0 6px!important; padding:0; overflow:hidden; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface); box-shadow:none; }
-:root:root:root.univer-mobile #l4 .univer-app-score-table>div { display:grid; grid-template-columns:minmax(120px,1fr) repeat(var(--univer-columns,2),92px); align-items:center; min-height:38px; box-sizing:border-box; padding:4px 16px; border:0; border-top:1px solid var(--u-line); }
+:root:root:root.univer-mobile #l4 .univer-app-score-table>div { display:grid; grid-template-columns:minmax(120px,1fr) repeat(var(--univer-columns,2),136px); align-items:center; min-height:38px; box-sizing:border-box; padding:4px 16px; border:0; border-top:1px solid var(--u-line); }
 :root:root:root.univer-mobile #l4 .univer-app-score-table>div>:not(:first-child) { text-align:end; }
 :root:root:root.univer-mobile #l4 .univer-app-score-head { min-height:34px!important; border-top:0!important; background:var(--u-surface-2); color:var(--u-muted); font-size:12px; font-weight:600; }
 :root:root:root.univer-mobile #l4 .univer-app-score-head small { margin-left:5px; color:var(--u-muted); font-size:12px; font-weight:400; }
@@ -1392,16 +1447,12 @@
 :root:root:root:root:root.univer-mobile #l4 button.univer-app-attendance-details-toggle:focus-visible { outline:none!important; box-shadow:inset 0 0 0 2px var(--u-brand)!important; }
 :root:root:root:root.univer-mobile #l4 tr.univer-app-attendance-part>td { padding-top:0!important; padding-bottom:0!important; }
 :root:root:root:root.univer-mobile #l4 tr.univer-app-attendance-part:has(>td.pd), :root:root:root:root.univer-mobile #l4 tr:has(>td.pd):has(+tr.univer-app-attendance-part) { display:none!important; }
-/* Course cards. A closed course takes one column of a dense grid; opening either its syllabus list or its class log
-   spans the whole row while other closed cards backfill any gap so no empty column stays behind. Every course card
-   keeps the exact same header, totals and footer layout whether closed or open: the syllabus list and the lesson
-   journal unfold cleanly below the footer inside the same card. */
-:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr)); grid-auto-flow:dense; column-gap:16px; align-items:stretch; }
-:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr { display:table; grid-column:1/-1; width:100%; min-width:0; }
-:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary) { display:flex; grid-column:auto; }
-:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:is([data-univer-syllabi-open],[data-univer-journal=top],:has(>td.ct>.univer-app-syllabi:not([hidden])),:has(>td.ct>.univer-app-attendance-summary[data-open=true])) { grid-column:1/-1; }
-:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto 1fr; grid-auto-rows:auto; flex:1; min-width:0; height:auto!important; box-sizing:border-box; margin:0 0 16px; padding:0!important; overflow:hidden; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface)!important; text-align:left; font-weight:400; }
-:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:is([data-univer-syllabi-open],:has(>td.ct>.univer-app-syllabi:not([hidden]))):not([data-univer-journal=top])>td.ct { margin-bottom:24px; }
+/* The course card. The open course stands alone at the full width; its header, totals and footer keep one layout whether
+   the class log is shown or not: the syllabus list and the journal unfold below the footer inside the same card. */
+:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary) { display:grid; grid-template-columns:minmax(0,1fr); }
+:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr { display:table; width:100%; min-width:0; }
+:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary) { display:flex; }
+:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto 1fr; grid-auto-rows:auto; flex:1; min-width:0; height:auto!important; box-sizing:border-box; margin:0 0 16px; padding:0!important; overflow:hidden; border:1px solid var(--u-line)!important; border-radius:12px; background:var(--u-surface)!important; text-align:left; font-weight:400; }
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct>.univer-app-course-heading, :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct>.univer-app-attendance-summary { display:contents; }
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct .univer-app-course-title { grid-column:1/-1; padding:12px 16px; }
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct .univer-app-summary-body { grid-column:1/-1; order:1; align-self:start; }
@@ -1409,6 +1460,7 @@
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct button.univer-app-attendance-details-toggle { grid-column:1; order:2; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 :root:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct button.univer-app-course-syllabus { grid-column:2; order:3; justify-content:flex-end; height:38px!important; min-height:38px!important; padding:0 16px!important; border:0!important; border-top:1px solid var(--u-line)!important; border-radius:0!important; background:transparent!important; color:var(--u-muted)!important; }
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct:not(:has(.univer-app-attendance-details-toggle)) button.univer-app-course-syllabus { grid-column:1/-1; }
+:root:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct :is(button.univer-app-attendance-details-toggle,button.univer-app-attendance-grid-toggle) { border-radius:0!important; }
 :root:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct button.univer-app-course-syllabus:is(:hover,[aria-expanded=true]) { background:var(--u-brand-soft)!important; color:var(--u-ink)!important; }
 :root:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct button.univer-app-course-syllabus:focus-visible { outline:none!important; box-shadow:inset 0 0 0 2px var(--u-brand)!important; }
 :root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)>td.ct .univer-app-syllabi { grid-column:1/-1; order:4; margin:0; padding:14px 16px 16px; border:0; border-top:1px solid var(--u-line); border-radius:0; background:var(--u-surface-2); }
@@ -1427,9 +1479,9 @@
 :root:root:root:root:root.univer-mobile #l4 .univer-app-matrix .univer-app-empty-col { display:none!important; }
 /* An open course and its class log are one card (attendance.js marks the rows): the course row keeps the card's exact
    header, totals and footer, each class type unfolds below as a clearly titled block of date-above-mark chips, and the
-   last row closes the card with at least 24 px before the next course. */
-:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)[data-univer-journal=top]>td.ct { margin-bottom:0; border-bottom:0; border-radius:12px 12px 0 0; }
-:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal]:not([data-univer-journal=top]) { display:block!important; grid-column:1/-1; box-sizing:border-box; width:100%; min-width:0; margin:0; padding:0 16px!important; overflow:hidden; border:1px solid var(--u-line)!important; border-top:0!important; border-bottom:0!important; border-radius:0!important; background:var(--u-surface)!important; box-shadow:none!important; }
+   last row closes the card. */
+:root:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr:has(>td.ct>.univer-app-attendance-summary)[data-univer-journal=top]>td.ct { margin-bottom:0; border-bottom:0!important; border-radius:12px 12px 0 0; }
+:root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal]:not([data-univer-journal=top]) { display:block!important; box-sizing:border-box; width:100%; min-width:0; margin:0; padding:0 16px!important; overflow:hidden; border:1px solid var(--u-line)!important; border-top:0!important; border-bottom:0!important; border-radius:0!important; background:var(--u-surface)!important; box-shadow:none!important; }
 :root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal]:not([data-univer-journal=top])>td { display:block; box-sizing:border-box; width:auto!important; min-width:0; height:auto!important; padding:0!important; border:0!important; background:none!important; text-align:left; }
 :root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal]:not([data-univer-journal=top])>td:is(.lt,.rt):empty { display:none!important; }
 :root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal=head]>td:not(:empty) { padding:14px 0 8px!important; border-top:1px solid var(--u-line)!important; }
@@ -1466,7 +1518,7 @@
  :root:root:root:root:root.univer-mobile #l4 tbody:has(>tr>td.ct>.univer-app-attendance-summary)>tr[data-univer-journal]:not([data-univer-journal=top]) { padding:0 12px!important; }
 }
 /* A phone-wide course card: the totals' columns narrow so РК2 stays inside the card instead of being cut off. */
-@media (max-width:420px) {
+@media (max-width:640px) {
  :root:root:root:root.univer-mobile #l4 .univer-app-score-table>div { grid-template-columns:minmax(88px,1fr) repeat(var(--univer-columns,2),minmax(72px,auto)); padding:4px 10px; column-gap:6px; }
 }
 /* Absences: compact tinted pills for non-zero kinds only (red for unexcused, amber for excused), tucked cleanly under the totals. */
@@ -1489,6 +1541,13 @@
 :root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li[data-state=out] .univer-app-exam-need-value { color:var(--u-muted); font-weight:500; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-exam-need-list>li[data-univer-goal=true] :is(.univer-app-exam-need-name,.univer-app-exam-need-value) { color:var(--univer-band-ink); }
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-exam-need-how { margin:8px 0 0!important; padding:0!important; border:0!important; color:var(--u-muted); font-size:12px!important; line-height:1.4!important; }
+/* A finished course: the exam and the course total in their own colours, the site's letter beside the total. */
+:root:root:root:root:root.univer-mobile #l4 .univer-app-course-final .univer-app-exam-need-list>li[data-univer-band] { border-color:var(--univer-band-line); background:var(--univer-band-soft); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-course-final li[data-univer-band] :is(.univer-app-exam-need-name,.univer-app-exam-need-value) { color:var(--univer-band-ink); }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-course-final .univer-app-exam-need-value { display:flex; align-items:center; gap:8px; font-size:16px; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-course-letter { flex:none; padding:3px 7px; border-radius:6px; background:var(--u-surface); color:var(--univer-band-ink,var(--u-muted)); font-size:13px; font-weight:600; line-height:1.1; }
+:root:root:root:root:root.univer-mobile #l4 .univer-app-course-final .univer-app-exam-need-how>a { color:var(--u-brand)!important; font-size:12.5px!important; }
+:root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-taken { margin:0!important; padding:0 16px 10px!important; border:0!important; color:var(--u-muted); font-size:12.5px!important; line-height:1.4!important; }
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-term { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 12px!important; padding:10px 16px!important; border:1px solid var(--u-line); border-radius:12px; background:var(--u-surface); color:var(--u-text); font-size:14px!important; line-height:1.4!important; text-align:start; }
 :root:root:root:root:root.univer-mobile #l4 p.univer-app-attendance-term[hidden] { display:none!important; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-attendance-term-title { margin-right:2px; color:var(--u-ink); font-size:13px; font-weight:600; }
@@ -1548,7 +1607,6 @@
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-name { color:var(--u-ink); font-size:15px; font-weight:700; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-date { color:var(--u-muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-topic { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:var(--u-muted); font-size:13px; overflow-wrap:anywhere; }
-:root:root:root:root:root.univer-mobile #l4 .univer-app-work-topic[data-missing] { font-style:italic; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-score { white-space:nowrap; text-align:end; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-score>b { color:var(--u-ink); font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
 :root:root:root:root:root.univer-mobile #l4 .univer-app-work-score>small { margin-left:4px; color:var(--u-muted); font-size:12.5px; }
@@ -1594,9 +1652,13 @@
 /* Collapse and the page numbers ride the bottom edge of the window while their block is on screen and stop where they
    stand in the page, so a long article or a long list is left without scrolling to its end. */
 /* The site keeps the news in div.inner with overflow:auto, which scrolls sideways by a few pixels and is the scroller
-   sticky would stick to. The same block is the reading column: about a sheet of paper wide however wide the window is. */
-:root:root.univer-mobile #l4 div.inner:has(>table.univer-app-news) { overflow:visible!important; max-width:900px; margin-left:auto!important; margin-right:auto!important; }
+   sticky would stick to. In a wide window the same block is the reading column, about a sheet of
+   paper wide; below 1200 px it keeps the tiles' edges, where 35 px of inset only looked crooked. */
+:root:root.univer-mobile #l4 div.inner:has(>table.univer-app-news) { overflow:visible!important; }
+@media (min-width:1200px) {
+:root:root.univer-mobile #l4 div.inner:has(>table.univer-app-news) { max-width:900px; margin-left:auto!important; margin-right:auto!important; }
 :root:root.univer-mobile #l4 table.mt:has(table.univer-app-news) { max-width:900px!important; margin-left:auto!important; margin-right:auto!important; }
+}
 /* Collapse is the same quiet button as Show in full. While it rides the window edge a white band with a fade lies
    under it across the card, so the text ends above it the way a folded article ends. */
 :root:root.univer-mobile #l4 .univer-app-news tr.news { overflow:clip; }
@@ -1616,6 +1678,8 @@
 :root.univer-mobile.univer-app-still #l4 .univer-app-news button.univer-app-news-toggle { transition:none!important; }
 /* The page numbers ride the same edge on the right, clear of Collapse on the left. */
 /* The floating pager sits centred under the reading column on a tinted plate with a deeper shadow, so it reads apart from the white news cards it floats over. */
+/* In a low window the pages stay at the list's end: riding the edge they covered the search. */
+@media (max-height:700px) { :root:root:root.univer-mobile #l4 .univer-app-news-pager:not(.univer-app-news-pager-top) { position:static; } }
 :root:root.univer-mobile #l4 .univer-app-news-pager:not(.univer-app-news-pager-top) { position:sticky; bottom:12px; z-index:7; width:fit-content; max-width:100%; box-sizing:border-box; margin:4px auto 16px!important; padding:6px; border:1px solid var(--u-brand-line); border-radius:14px; background:var(--u-brand-soft); box-shadow:0 12px 32px rgba(16,40,70,.22),0 2px 6px rgba(16,40,70,.12); }
 :root.univer-mobile .univer-app-news-pager>.univer-app-news-step { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:var(--u-control); min-width:var(--u-control); height:var(--u-control); padding:0!important; border:1px solid var(--u-line); border-radius:10px; background:#fff; color:var(--u-ink); text-decoration:none; }
 :root.univer-mobile .univer-app-news-pager>.univer-app-news-step::before { content:''; width:18px; height:18px; background:currentColor; -webkit-mask:${icons.back} center/contain no-repeat; }

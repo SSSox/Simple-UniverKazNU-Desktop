@@ -88,11 +88,11 @@
         };
         var mobile = window.__univerMobileV1;
         if (mobile && mobile.quiet) mobile.quiet(write); else write();
-        if (Date.now() < dockUntil) dockFrame = (window.requestAnimationFrame || setTimeout)(dock);
+        if (Date.now() < dockUntil) dockFrame = common.frame(dock);
     }
     function scheduleDock(follow) {
         if (follow === true) dockUntil = Math.max(dockUntil, Date.now() + DOCK_FOLLOW);
-        if (!dockFrame) dockFrame = (window.requestAnimationFrame || setTimeout)(dock);
+        if (!dockFrame) dockFrame = common.frame(dock);
     }
     function dockScroll() { scheduleDock(false); }
     function dockFollow() { scheduleDock(true); }
@@ -497,7 +497,7 @@
         cancel(); if (!state) return;
         clearTimeout(foldTimer); foldTimer = null; window.removeEventListener('resize',scheduleFolds);
         window.removeEventListener('scroll',dockScroll); window.removeEventListener('resize',dockFollow);
-        if (dockFrame) { (window.requestAnimationFrame ? cancelAnimationFrame : clearTimeout)(dockFrame); dockFrame = 0; }
+        if (dockFrame) { common.unframe(dockFrame); dockFrame = 0; }
         document.querySelectorAll('button.univer-app-news-toggle[' + DOCK + ']').forEach(button => button.removeAttribute(DOCK));
         foldObserver?.disconnect(); foldObserver = null;
         folds.forEach(unfold); folds.clear(); foldSources = new WeakMap(); expanded = new WeakMap();

@@ -69,11 +69,9 @@
     }
 
     /* Reading the pages. */
-    // Latin letters typed in place of the Cyrillic ones they look like ("БOӨЖ").
-    function cyrillic(value) { return /[а-яёәіңғүұқөһ]/.test(value) ? value.replace(/o/g, 'о').replace(/c/g, 'с').replace(/p/g, 'р').replace(/e/g, 'е').replace(/a/g, 'а') : value; }
     // The kind of a class from its name on the schedule or in the syllabus, in the site's three languages.
     function kindOf(label) {
-        var value = cyrillic(fold(label || ''));
+        var value = fold(label || '');
         if (/сро|срс|бөж|сөж|бмөж|iws|siw|самостоятельн|өзіндік|independent/.test(value)) return 'sro';
         if (/лекц|дәріс|lecture/.test(value)) return 'lecture';
         if (/семинар|seminar/.test(value)) return 'seminar';
@@ -84,7 +82,6 @@
     // "СРОП 2", "ОБӨЖ 1." or "IWST 3" at the start names a consultation; "СРО 1", "БӨЖ 2" or "IWS 1" the work itself.
     function marker(value) {
         var token = (fold(value || '').replace(/^[^a-zа-яёәіңғүұқөһ]+/, '').match(/^[^\s\d.:,;()«»"“”]+/) || [''])[0];
-        token = cyrillic(token);
         if (/^(сроп|срсп|обөж|боөж|осөж|соөж|бмөж|оөж|iwst|siwt|tsis|tsiw|iwsp)$/.test(token)) return 'srop';
         if (/^(сро|срс|бөж|сөж|iws|siw|sis)$/.test(token)) return 'sro';
         return '';
@@ -617,10 +614,11 @@
     /* What a journal grade was given for. The journal labels each graded cell only with the teacher's words, "семинар 2"
        or "СРО1." (no topic); the same words name that class in the student's printed syllabus, and "СРО/СРОП 8" is the
        independent work of week 8 (seen live 10 Dec 2026). Only the exact name, spaces and dots aside, or that week counts. */
-    function workKey(value) { return cyrillic(fold(value || '')).replace(/[\s.:№#]+/g, ''); }
+    // The journal names the class in the language of the page («дәріс 8», «lecture 8»), the syllabus in its own.
+    function workKey(value) { return fold(value || '').replace(/[\s.:№#]+/g, '').replace(/^(?:дәріс|lecture)(?=\d)/, 'лекция').replace(/^seminar(?=\d)/, 'семинар').replace(/^(?:срс|бөж|сөж|iws|siw)(?=\d)/, 'сро'); }
     function matchWork(entries, label) {
         if (!Array.isArray(entries) || !label) return null;
-        var key = workKey(label), combined = key.match(/^(?:сро|срс|бөж|сөж|iws)\/(?:сроп|срсп|обөж|оөж|iwst)(\d{1,2})$/);
+        var key = workKey(label), combined = key.match(/^(?:сро|срс|бөж|сөж|iws|siw)\/(?:сроп|срсп|обөж|бмөж|оөж|iwst)(\d{1,2})$/);
         if (combined) return entries.find(function (entry) { return entry.kind === 'sro' && entry.week === +combined[1]; }) || null;
         return entries.find(function (entry) { return entry.name && entry.kind !== 'srop' && workKey(entry.name) === key; }) || null;
     }
@@ -1040,8 +1038,15 @@
         if (animate && before > 0) motion()?.resize(node, before);
     }
     // "семинар 10 · макс. балл: 20": the entry's own name and its score. label stands for a missing name.
+    // The syllabus names its rows in its own language («лекция 1» in a Russian one); the page says them in the app's.
+    var SPOKEN = [[/^(?:лекция|дәріс|lecture)(?![\p{L}])/iu, {ru:'лекция', kz:'дәріс', en:'lecture'}], [/^(?:семинар|seminar)(?![\p{L}])/iu, {ru:'семинар', kz:'семинар', en:'seminar'}],
+        [/^(?:СРО|СРС|БӨЖ|СӨЖ|IWS|SIW)(?![\p{L}/])/iu, {ru:'СРО', kz:'БӨЖ', en:'IWS'}]];
+    function spoken(name) {
+        var word = SPOKEN.find(function (s) { return s[0].test(name); });
+        return word && language !== 'ru' ? name.replace(word[0], word[1][language] || word[1].ru) : name;
+    }
     function meta(entry, label) {
-        var L = text(), parts = entry.name || label ? [entry.name || label] : [];
+        var L = text(), parts = entry.name || label ? [entry.name ? spoken(entry.name) : label] : [];
         if (entry.score > 0) parts.push(L.points(entry.score));
         return parts.join(' · ');
     }

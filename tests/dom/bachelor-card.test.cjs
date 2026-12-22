@@ -108,3 +108,66 @@ test('on the nested page the card goes into the inner content cell, not above th
     assert.equal(inner.firstElementChild, p.card, 'and first there until the sections bar comes');
   } finally { await settle(p); p.close(); }
 });
+
+// The whole Бакалавр page as the site serves it on 22 Dec 2026: the GPA list, the journal's totals and the attestation, where
+// a course whose exam has no mark yet stands with 0 and F.
+const JOURNAL = '<body><div id="l4">' + [['Социология', '87', '50'], ['Психология', '90', '90'], ['Философия', '70', '60']].map(c =>
+  '<div class="ct">' + c[0] + ' (лекция) 01.09.2026-20.12.2026</div><div class="ct"><b>РК1 (100): ' + c[1] + ' РК2 (100): ' + c[2] + '</b></div>').join('') + '</div></body>';
+const sheet = rows => '<body><div id="l4"><table><tr><th>№</th><th>Дисциплина</th><th>РК1</th><th>РК2</th><th>ПА*</th><th>Сумма</th><th>Букв.</th></tr>' +
+  rows.map((r, i) => '<tr><td>' + (i + 1) + '</td>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</table></div></body>';
+const WAITING = sheet([['Социология', '87', '50', '65', '67', 'C+'], ['Психология', '90', '90', '0', '54', 'F'], ['Философия', '70', '60', '20', '47', 'F']]);
+const GPA = '<table class="mt"><tr><td class="ct message"><ul><li>Переводной GPA = 1,46</li><li>Общий GPA = 1,46</li></ul></td></tr></table>';
+const NOTE = '<table class="mt"><tr><td class="ct" id="hello"><img src="/i.png">Здравствуйте<br><b>Синтетический Иван</b>. Вы находитесь на главной странице вкладки "Бакалавр"<ul><li><a href="/files/manual.pdf">Руководство пользователя</a></li></ul></td></tr></table>';
+async function home(attestation, lang = 'ru', head = GPA + NOTE) {
+  const dom = new JSDOM('<body><table><tr id="l4"><td class="center">' + head + '</td></tr></table></body>', {url: 'https://univer.kaznu.kz/student/bachelor/', runScripts: 'outside-only', pretendToBeVisual: true});
+  const w = dom.window, d = w.document;
+  w.fetch = async url => ({ok: true, status: 200, url: 'https://univer.kaznu.kz' + url, text: async () => /attestation/.test(url) ? attestation : /attendance/.test(url) ? JOURNAL : '<body></body>'});
+  const gpa = d.createElement('div'); gpa.className = 'univer-app-gpa'; d.querySelector('table.mt').before(gpa);
+  w.eval(read('page-common.js')); w.eval(read('overview.js'));
+  w.__univerOverviewV1.apply(lang);
+  await new Promise(r => w.setTimeout(r, 120));
+  return {w, d, gpa, note: () => d.querySelector('.univer-app-overview-gpa-note'), close: () => w.close()};
+}
+
+test('under the GPA the page says how many exams have no mark yet, a failed exam is not one of them', async () => {
+  const p = await home(WAITING);
+  try {
+    assert.equal(p.note().previousElementSibling, p.gpa);
+    assert.match(p.note().textContent, /^У 1 предмета пока нет оценки за экзамен\..* GPA сейчас занижен\.$/);
+    p.w.__univerOverviewV1.release();
+    assert.equal(p.note(), null);
+  } finally { p.close(); }
+  const done = await home(WAITING.replace('<td>0</td><td>54</td><td>F</td>', '<td>80</td><td>86</td><td>A-</td>'));
+  try { assert.equal(done.note(), null, 'every exam marked: nothing to explain'); } finally { done.close(); }
+  const en = await home(WAITING, 'en');
+  try { assert.match(en.note().textContent, /^1 course has no exam mark yet\./); } finally { en.close(); }
+});
+
+test('the note about the GPA comes back with the kept grades before the site answers', async () => {
+  const p = await home(WAITING);
+  try {
+    p.w.__univerOverviewV1.release();
+    p.w.localStorage.setItem('univer.app.account.v1', 'abc');
+    p.w.__univerOverviewV1.apply('ru'); await new Promise(r => p.w.setTimeout(r, 120));
+    assert.equal(JSON.parse(p.w.localStorage.getItem('univer.desktop.overview.v1')).grades.list.filter(c => c.waits).length, 1);
+    p.w.__univerOverviewV1.release();
+    p.w.fetch = () => new Promise(() => {});
+    p.w.__univerOverviewV1.apply('ru');
+    assert.ok(p.note(), 'drawn at once from the last visit');
+  } finally { p.w.__univerOverviewV1.release(); await settle(p); p.close(); }
+});
+
+test('with the card in place the second greeting keeps only its manual link; Original gives the cell back', async () => {
+  const p = await home(WAITING);
+  try {
+    const cell = p.d.querySelector('#hello');
+    assert.equal(p.d.querySelector('.univer-app-overview-card-name').textContent, 'Синтетический Иван');
+    assert.equal(cell.style.getPropertyValue('font-size'), '0px');
+    assert.equal(cell.querySelector('b').style.display, 'none');
+    assert.equal(cell.querySelector('ul').style.getPropertyValue('font-size'), '14px');
+    p.w.__univerOverviewV1.release();
+    assert.equal(p.d.querySelectorAll('#hello[style],#hello [style]').length, 0);
+  } finally { p.close(); }
+  const plain = await home(WAITING, 'ru', GPA + '<table class="mt"><tr><td class="ct" id="hello"><img src="/i.png"><b>Синтетический Иван</b></td></tr></table>');
+  try { assert.equal(plain.d.querySelector('#hello').getAttribute('style'), null, 'no link in the cell: it is left as it is'); } finally { plain.close(); }
+});

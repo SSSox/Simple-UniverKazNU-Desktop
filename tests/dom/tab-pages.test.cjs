@@ -441,3 +441,16 @@ test('a Bachelor cell with the Wi-Fi pair and an Office 365 pair shows both acco
   assert.equal(p.w.localStorage.length,0,'nothing kept');
   apply(p,false); assert.equal(p.d.querySelector('.univer-app-credentials'),null); p.close();
 });
+
+test('on the GPA calculator the site lights its first tab: «Новости» is not shown as the open section, and Original lights it again', () => {
+  const p = page('<p>Калькулятор</p>', 'https://univer.kaznu.kz/my/calculatorgpa/');
+  p.d.querySelector('#tab-home').className = 'active'; p.d.querySelector('#tab-b').className = '';
+  apply(p);
+  assert.ok(p.d.querySelector('#tab-home').classList.contains('univer-app-tab-elsewhere'));
+  assert.ok(!p.d.querySelector('#tab-b').classList.contains('univer-app-tab-elsewhere'));
+  apply(p, false);
+  assert.equal(p.d.querySelector('#tab-home').className, 'active');
+  p.close();
+  const news = page('<p>Новость</p>', 'https://univer.kaznu.kz/news/student/1/'); apply(news);
+  assert.ok(!news.d.querySelector('#tab-home').classList.contains('univer-app-tab-elsewhere')); news.close();
+});

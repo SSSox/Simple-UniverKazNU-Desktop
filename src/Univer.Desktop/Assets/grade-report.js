@@ -92,13 +92,13 @@
         '.scale [data-band]{background:var(--soft);color:var(--ink)}' +
         '.course{padding:14px 0 12px;border-top:1px solid #e3e8ee;break-inside:avoid}.how+.course{padding-top:18px;border-top:0}' +
         'h3{margin:0 0 8px;font-size:16px;font-weight:600;line-height:1.3}' +
-        '.row{display:grid;grid-template-columns:52px minmax(0,1fr) 88px 200px;align-items:center;gap:14px;min-height:40px}' +
+        '.row{display:grid;grid-template-columns:62px minmax(0,1fr) 118px 190px;align-items:center;gap:14px;min-height:40px}' +
         '.label{color:#5b6b7c;font-size:13px;font-weight:500}' +
         '.track{position:relative;height:10px;overflow:hidden;border-radius:5px;background:#e8ecf0}' +
         '.fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--band,#9aa8b6)}' +
         // The marks are plain white strips: a gradient with clear stops printed to PDF as dark lines in MuPDF-based readers.
         '.track .mark{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff}' +
-        '.value{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.value b{font-size:18px;font-weight:600;color:var(--ink,#16283b)}.value small{margin-left:4px;color:#5b6b7c;font-size:12px}' +
+        '.value{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.value b{font-size:18px;font-weight:600;color:var(--ink,#16283b)}.value small{margin-left:4px;color:#5b6b7c;font-size:12px}.value .letter{display:inline-block;margin-left:8px;padding:1px 6px;border-radius:6px;background:var(--soft,#eef2f6);color:var(--ink,#16283b);font-size:12.5px;font-style:normal;font-weight:600}' +
         '.note{font-size:13px;line-height:1.35}.note b{display:block;color:var(--ink,#16283b);font-weight:600}.note span{color:#3d4f61}' +
         // What is left to the mark is what a parent looks for first: a soft plate in the band's own tint.
         '.note .left{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:6px;background:var(--soft,#eef2f6);color:var(--ink,#16283b);font-weight:600;white-space:nowrap}' +
@@ -201,21 +201,23 @@
         read.textContent = ['top', 'good', 'fair', 'low'].map(function (name) { return common.bandWords(language)[name] + ' ' + common.bandRange(name); }).join('; ');
         return [box, ticks, read];
     }
-    function row(period) {
-        var line = element('div', 'row'), found = common.band(period.value, period.max), names = common.bandWords(language);
+    // A finished course has nothing left to a mark: its rows say the level alone, and the total the site's letter.
+    function row(period, finished) {
+        var line = element('div', 'row'), found = common.band(period.value, period.max), names = common.bandWords(language), failed = common.failed(period.letter);
         line.appendChild(element('span', 'label', period.label));
         var track = element('span', 'track'), fill = element('span', 'fill'); track.setAttribute('aria-hidden', 'true');
         // A score on another scale still shows its share, in the plain colour: no band is guessed for it.
         var share = Number(String(period.value).replace(',', '.')) / Number(String(period.max).replace(',', '.'));
-        if (found) { fill.style.width = found.score + '%'; track.appendChild(fill); line.dataset.band = found.band; }
+        if (found) { fill.style.width = found.score + '%'; track.appendChild(fill); line.dataset.band = failed ? 'low' : found.band; }
         else if (isFinite(share) && share >= 0) { fill.style.width = Math.min(1, share) * 100 + '%'; track.appendChild(fill); }
         [50, 70, 90].forEach(function (at) { var mark = element('i', 'mark'); mark.style.left = at + '%'; track.appendChild(mark); });
         line.appendChild(track);
         var value = element('span', 'value'); value.appendChild(element('b', '', period.value || '–'));
         if (period.max) value.appendChild(element('small', '', words().outOf + ' ' + period.max));
+        if (period.letter) value.appendChild(element('i', 'letter', period.letter));
         line.appendChild(value);
         var note = element('span', 'note');
-        if (found) { note.appendChild(element('b', '', names[found.band])); if (found.next || found.reached) note.appendChild(element('span', found.next ? 'left' : '', common.bandNote(found, language))); }
+        if (found) { note.appendChild(element('b', '', failed ? names.failed : names[found.band])); if (!finished && (found.next || found.reached)) note.appendChild(element('span', found.next ? 'left' : '', common.bandNote(found, language))); }
         line.appendChild(note);
         return line;
     }
@@ -273,7 +275,7 @@
         if (term) { term.classList.add('term'); first.insertBefore(term, first.lastChild); }
         var blocks = courses.map(function (course) {
             var block = element('section', 'course'); block.appendChild(element('h3', '', course.name));
-            if (course.periods.length) course.periods.forEach(function (period) { block.appendChild(row(period)); });
+            if (course.periods.length) course.periods.forEach(function (period) { block.appendChild(row(period, course.finished)); });
             else block.appendChild(element('p', 'none', course.note || w.none));
             var lost = missedLine(w, w.absences, course.absences, course.excused);
             if (lost) block.appendChild(lost);

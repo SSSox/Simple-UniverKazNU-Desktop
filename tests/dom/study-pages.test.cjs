@@ -97,12 +97,34 @@ test('the live attestation matrix with its total row gets badges and column role
   const table = p.d.getElementById('grades');
   assert.ok(table.classList.contains('univer-app-matrix'), 'the adapter keeps it a matrix');
   assert.ok(table.classList.contains('univer-app-grades'));
-  assert.deepEqual(Array.from(p.d.querySelectorAll('.univer-app-grade')).map(b => b.dataset.band), ['f', 'a']);
+  assert.deepEqual(Array.from(p.d.querySelectorAll('.univer-app-grade')).map(b => b.dataset.band), ['wait', 'a'], 'an F before the exam is marked is not a failed course');
   assert.deepEqual(Array.from(table.rows[0].cells).map(c => c.dataset.univerRole || ''), ['name', 'credit', 'mark', 'mark', 'mark', 'score', 'gpa', 'letter', 'word']);
   assert.equal(p.d.getElementById('total').querySelector('[data-univer-role],.univer-app-grade'), null);
   apply(p, false);
   assert.equal(p.d.querySelectorAll('.univer-app-grade,[data-univer-role]').length, 0);
   p.close();
+});
+
+test('the attestation says in words which exams have no mark yet and why the GPA is low; a marked exam and a finished term keep their F', () => {
+  const failed = '<tr id="fx"><td>Физика</td><td>5</td><td>89</td><td>60</td><td>28</td><td>56</td><td>0,5</td><td>FX</td><td>неуд.</td></tr>';
+  const html = liveAttestation.replace('<tr id="total">', failed + '<tr id="total">');
+  const at = (path, lang = 'ru', source = html) => { const p = page(source, 'https://univer.kaznu.kz/student/attestation/' + path); apply(p, true, lang); return p; };
+  const said = p => p.d.querySelector('.univer-app-exam-wait'), labels = row => Array.from(row.cells).map(c => c.dataset.univerLabel || '');
+  let p = at('');
+  const table = p.d.getElementById('grades');
+  assert.equal(said(p).textContent, 'У 1 предмета пока нет оценки за экзамен. До неё сайт показывает F и считает предмет за 0, поэтому GPA сейчас занижен.');
+  assert.deepEqual(labels(table.rows[0]), ['', 'Кредиты', '', '', 'Экзамен*', 'Итог', '', 'Буква', 'Оценка']);
+  assert.deepEqual(labels(table.rows[1]), ['', '', '', '', '–', '', '–', '', 'ждёт оценки']);
+  assert.deepEqual(labels(table.rows[2]).join(''), '');
+  assert.equal(labels(p.d.getElementById('fx')).join(''), ''); assert.equal(p.d.querySelector('#fx .univer-app-grade').dataset.band, 'f', 'an exam with 28 is failed');
+  assert.equal(table.rows[1].cells[8].textContent, 'неуд.', 'the site\'s own words stay in the page');
+  apply(p); assert.equal(p.d.querySelectorAll('.univer-app-exam-wait').length, 1);
+  apply(p, false); assert.equal(said(p), null); assert.equal(p.d.querySelectorAll('[data-univer-label]').length, 0); p.close();
+  p = at('', 'kz'); assert.match(said(p).textContent, /^1 пән бойынша/); assert.equal(table.rows.length > 0 && labels(p.d.getElementById('grades').rows[1])[8], 'баға күтілуде'); p.close();
+  p = at('', 'en'); assert.match(said(p).textContent, /^1 course has no exam mark yet/); p.close();
+  p = at('2020/1/'); assert.equal(said(p), null, 'an exam still at 0 in a finished term was not passed'); assert.equal(p.d.querySelector('.univer-app-grade').dataset.band, 'f'); p.close();
+  p = at('', 'ru', liveAttestation.replace('<td>99</td><td>0</td><td>0</td><td>30</td><td>0</td><td>F</td><td>неуд.</td>', '<td>99</td><td>80</td><td>73</td><td>83</td><td>3</td><td>B</td><td>хор.</td>'));
+  assert.equal(said(p), null, 'nothing to say once every exam is marked'); p.close();
 });
 
 test('distance courses: document cards, course badges, an Open button using the site handler and a list search', () => {
